@@ -466,3 +466,13 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .told-copy{font-family:inherit;font-weight:800;font-size:12px;border:1.5px solid #F2B705;background:#FFFBEA;color:#8A6100;border-radius:99px;padding:2px 9px;cursor:pointer;margin-left:4px;white-space:nowrap}
   .told-copy:hover{background:#FFF1BF}
 </style>`);
+/* ---------- 上の5つのボタン：大きな丸にならないように（2026/11/29 店長「すっごい大きい丸になってて嫌」）
+   ・高さを決めて（36px）、角は少しだけ丸く、文字は1行（はみ出す分は「…」、全部はマウスをのせると出る） ---------- */
+document.head.insertAdjacentHTML("beforeend", `<style>
+  #hdrBtns{align-items:center !important}
+  #hdrBtns .hbtn{height:36px !important;min-height:0 !important;border-radius:12px !important;white-space:nowrap !important;overflow:hidden !important;text-overflow:ellipsis !important;padding:0 8px !important;line-height:1 !important}
+  #hdrBtns #fsBar{gap:4px} #hdrBtns #fsBar > *{white-space:nowrap !important;flex:0 0 auto}
+  #hdrBtns #fsBar span{writing-mode:horizontal-tb !important}
+  #hdrBtns #fsBar button{height:26px !important;min-height:0 !important;padding:0 8px !important;line-height:1 !important}
+</style>`);
+setTimeout(() => { document.querySelectorAll("#hdrBtns .hbtn").forEach(b => { if(!b.title) b.title = b.textContent.trim(); }); }, 1500);
