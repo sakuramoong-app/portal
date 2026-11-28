@@ -31,10 +31,12 @@ function mailParse(t){
 // 予約の日：今年（その月日がもう2か月以上前なら来年）
 function mailDay(o){
   if(!o.month || !o.date) return "";
-  const now = new Date(Date.now() + 9 * 3600000); let y = now.getUTCFullYear();
+  const now = new Date(Date.now() + 9 * 3600000); let y = o.year || now.getUTCFullYear();
   const cand = new Date(Date.UTC(y, o.month - 1, o.date));
-  if(cand < new Date(now.getTime() - 60 * 86400000)) y++;
-  return `${y}-${String(o.month).padStart(2, "0")}-${String(o.date).padStart(2, "0")}`;
+  if(!o.year && cand < new Date(now.getTime() - 60 * 86400000)) y++;
+  // 朝6時より前（深夜1:35 など）は、前の日の営業日（受付の日付は営業日。2026/11/29）
+  const d = new Date(Date.UTC(y, o.month - 1, o.date)); if(o.hh != null && o.hh < 6) d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
 }
 // 予約フォームのオプション名 → このお店のオプション
 function mailOptCode(label, g){
@@ -69,8 +71,15 @@ function mailApply(o, quiet){
   // 媒体：メールで来た予約なので「公式メール予約」＋ 見たサイト（2026/11/18）
   if(Array.isArray(M.media)){
     const pick = code => { const m = M.media.find(x => x.code === code); if(m && !mediaSel.includes(code)) toggleMedia(code); return !!m; };
-    if(pick("official_mail")) done.push("媒体（公式メール予約）");
+    if(o.media){ const m = M.media.find(x => x.code === o.media); if(pick(o.media)) done.push("媒体（" + (m ? m.label : o.media) + "）"); else left.push("媒体（" + o.media + "）"); }   // ヘブン・ぴゅあらば・じゃぱんのネット予約
+    else if(pick("official_mail")) done.push("媒体（公式メール予約）");
     if(o.site){ const code = mailSiteCode(o.site); if(code && pick(code)) done.push("媒体（" + o.site + "）"); else left.push("媒体（" + o.site + "）"); }
+  }
+  // 売上店舗：メールにお店の名前があれば、えらぶ（ネット予約のメール。2026/11/29）
+  if(o.store && $("f_store") && !$("f_store").value){
+    const k = mailStoreKey(o.store);
+    if(k){ $("f_store").value = k; try{ onStore(); }catch(e){} done.push("売上店舗"); }
+    else left.push("売上店舗（" + o.store + "）");
   }
   // 売上店舗がえらばれていれば：キャスト・コース・オプション
   const store = $("f_store") && $("f_store").value;
@@ -116,6 +125,7 @@ function mailOpen(){
 }
 function mailGo(){
   const t = $("mailText").value, o = mailParse(t);
+  if(o.chat){ alert("これは「新着チャット」のお知らせです（予約ではありません）。\nじゃぱんのネット予約管理画面で、お客さんのメッセージを見てください。\n\n本文：" + (o.chatText || "（なし）")); return; }
   if(!o.phone && !o.month && !o.cast){ toast("予約メールの形ではないようです（電話番号・ご利用日時・ご希望のキャストが見つかりません）"); return; }
   document.getElementById("mailBg").remove();
   mailApply(o);
@@ -355,3 +365,107 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .fsres i.ok{background:#E5F6EC;color:#1E7A3C} .fsres i.ng{background:#FFE8EC;color:#c0392b} .fsres i.unk{background:#F1EEF0;color:#7a6a70} .fsres i.num{background:#EEEBFF;color:#2E2770}
   .fskx{border:none;background:none;font-weight:900;color:#9C8B8F;cursor:pointer;padding:0 4px}
 </style>`);
+
+/* ============================================================
+   ✉ ネット予約のメールも貼れる（2026/11/29 店長）：シティヘブン（ネット予約）・ぴゅあらば（WEB予約）・じゃぱんネット予約（風じゃ・デリじゃ）
+   ・メールの形を見分けて、名前・電話・メール・日時・キャスト・コース・オプション・お店・場所・要望を読む
+   ・媒体はネット予約（ヘブンネット予約・ぴゅあネット予約・風じゃネット予約）、売上店舗はメールのお店の名前からえらぶ
+   ・公式HPの予約フォームのメールは、今までどおり（店ごとに少しちがう書き方も、なるべく読む）
+   ・じゃぱんの「新着チャット」は予約ではないので、受付には入れない
+   ============================================================ */
+const mailZen = s => String(s || "").replace(/[０-９]/g, d => String.fromCharCode(d.charCodeAt(0) - 0xFEE0));
+const mailDigits = s => mailZen(s).replace(/[^\d]/g, "");
+// 「▼見出し」「■見出し：」の次の行（または同じ行）の中身。次の見出しまで
+//   ヘブン（▼の見出し）は ▼ まで全部。ぴゅあらばは「お名前：」のような次の見出し（数字のない短い言葉＋：）でも止まる
+function mailBlock(t, head){
+  const heaven = /\n▼/.test(t);
+  const re = new RegExp("(?:^|\\n)[▼■◆]?[ \\t\\u3000]*" + head + "[ \\t\\u3000]*[：:]?[ \\t\\u3000]*([^\\n]*)((?:\\n(?![▼■◆━-]" + (heaven ? "" : "|[^\\n\\d：:]{1,12}[：:]") + ").*)*)");
+  const m = t.match(re); if(!m) return "";
+  return (m[1] + "\n" + m[2]).trim();
+}
+// お店の名前 → 売上店舗（「ニューハーフ・…デリヘルのラナ鴬谷店」→ ラナ鶯谷）
+function mailStoreNorm(s){ return mailZen(String(s || "")).normalize("NFKC").replace(/鴬/g, "鶯").replace(/^.*デリヘル(の)?\s*/, "").replace(/\s|様|店$/g, "").replace(/店$/, ""); }
+function mailStoreKey(s){
+  const n = mailStoreNorm(s); if(!n || !Array.isArray(M.stores)) return "";
+  const cands = M.stores.filter(x => !x.dummy).map(x => ({ k: x.key, names: [x.label].concat(x.aliases || []).map(mailStoreNorm).filter(Boolean) }));
+  const hit = cands.find(c => c.names.some(a => a === n)) || cands.find(c => c.names.some(a => n.includes(a) || a.includes(n)));
+  return hit ? hit.k : "";
+}
+// 「2026年11月29日（日）12:00」「2026/11/13 ( 金 ) 20:30」「11月11日（水） 01:35」
+function mailWhen(s){
+  s = mailZen(s);
+  const m = s.match(/(?:(\d{4})\s*[年\/]\s*)?(\d{1,2})\s*[月\/]\s*(\d{1,2})\s*日?[^\d]*?(\d{1,2})\s*[:：時]\s*(\d{1,2})?/);
+  return m ? { year: m[1] ? Number(m[1]) : 0, month: Number(m[2]), date: Number(m[3]), hh: Number(m[4]), mm: Number(m[5] || 0) } : null;
+}
+// オプションの行（「AF希望, 逆AF希望, キャストに軽く…」）→ { label, yes }。AF・逆AF は、書いていなければ「希望なし」
+function mailOptList(s){
+  const parts = String(s || "").split(/\s*[,、，]\s*(?![^（(]*[）)])/).map(x => x.trim()).filter(x => x && !/^(なし|無し|特になし)$/.test(x));
+  const out = [], raf = parts.some(x => /逆\s*AF/i.test(x)), af = parts.some(x => /(^|[^逆])AF/i.test(x.replace(/逆\s*AF/ig, "")));
+  out.push({ label: "AF（希望）", yes: af }, { label: "逆AF（希望）", yes: raf });
+  parts.filter(x => !/AF/i.test(x)).forEach(x => out.push({ label: x.replace(/[（(].*$/, "").trim() + "（ネット予約）", yes: true }));
+  return out;
+}
+{ const __mpOld = mailParse; mailParse = function(t){
+  t = String(t || "").replace(/\r/g, "");
+  // ---------- シティヘブン（ネット予約・仮予約） ----------
+  if(/シティヘブン|cityheaven/i.test(t) && /◆予約内容◆|▼来店日時/.test(t)){
+    const o = { src: "heaven", media: "heaven_net", opts: [] };
+    Object.assign(o, mailWhen(mailBlock(t, "来店日時")) || {});
+    o.store = mailBlock(t, "店舗名").split("\n")[0];
+    o.cast = mailBlock(t, "キャスト").split("\n")[0];
+    const co = mailBlock(t, "コース"); o.courseText = co.split("\n")[0]; o.course = (mailZen(co).match(/(\d+)\s*分/) || [])[1] || "";
+    o.opts = mailOptList(mailBlock(t, "オプション").replace(/\n/g, ", "));
+    o.name = mailBlock(t, "お名前").split("\n")[0].replace(/\s*様$/, "");
+    o.phone = mailDigits(mailBlock(t, "お客様電話番号").split("\n")[0]);
+    o.email = (mailBlock(t, "お客様メールアドレス").match(/\S+@\S+/) || [""])[0];
+    const hotel = mailBlock(t, "ホテル名").split("\n")[0], fee = mailBlock(t, "交通費").split("\n")[0];
+    o.place = hotel || (fee.match(/^(.+?)(駅周辺|周辺)/) || [])[1] || "";
+    const req = mailBlock(t, "ご連絡希望時間・ご要望").replace(/連絡希望時間：指定なし\s*/g, "").trim();
+    o.other = [o.courseText && "コース：" + o.courseText, fee && "交通費：" + fee, req].filter(Boolean).join("\n");
+    o.site = "ヘブン"; return o;
+  }
+  // ---------- ぴゅあらば（WEB予約サービス） ----------
+  if(/ぴゅあらば/.test(t) && /ご希望日時|予約リクエスト/.test(t)){
+    const o = { src: "pure", media: "pure_net", opts: [] };
+    Object.assign(o, mailWhen(mailBlock(t, "ご希望日時")) || {});
+    o.store = (t.match(/^\s*(\S[^\n]*?)様\s*$/m) || [])[1] || "";
+    o.cast = mailBlock(t, "ご希望の女の子").split("\n")[0];
+    const co = mailBlock(t, "ご希望コース"); o.courseText = co.split("\n")[0]; o.course = (mailZen(co).match(/(\d+)\s*分/) || [])[1] || "";
+    o.name = (t.match(/お名前[：:]\s*([^\n]+)/) || [])[1] || ""; o.name = o.name.replace(/\s*様$/, "").trim();
+    o.phone = mailDigits((t.match(/電話番号[：:]\s*([^\n]+)/) || [])[1] || "");
+    o.email = ((t.match(/メールアドレス[：:]\s*([^\n]+)/) || [])[1] || "").match(/\S+@\S+/) ? (t.match(/メールアドレス[：:]\s*(\S+@\S+)/) || [])[1] : "";
+    const fee = mailBlock(t, "交通費").replace(/\n+/g, " "), placeKind = mailBlock(t, "派遣希望の場所").split("\n"), nom = mailBlock(t, "指名料").split("\n")[0];
+    o.place = (placeKind.slice(1).join(" ").trim() || placeKind[0] || "").trim();
+    const req = mailBlock(t, "ご要望").trim();
+    o.other = [o.courseText && "コース：" + o.courseText, nom && "指名料：" + nom, fee && "交通費：" + fee, placeKind.join(" ").trim() && "派遣希望の場所：" + placeKind.join(" ").trim(), req && "ご要望：" + req].filter(Boolean).join("\n");
+    o.site = "ぴゅあらば"; return o;
+  }
+  // ---------- じゃぱんネット予約（風俗じゃぱん・デリヘルじゃぱん） ----------
+  if(/じゃぱん/.test(t) && /■店舗情報/.test(t)){
+    if(/新着チャット/.test(t)){ const b = t.match(/本文[：:]\s*([\s\S]*?)(?:\n\s*新着メッセージ|\n\s*予約詳細|$)/); return { chat: true, chatText: b ? b[1].trim() : "", opts: [] }; }
+    const o = { src: "japan", media: "fuja_net", opts: [] };
+    const dt = (t.match(/日時\s*[：:]\s*([^\n]+(?:\n[^\n■：:]+)?)/) || [])[1] || "";
+    Object.assign(o, mailWhen(dt) || {});
+    const end = mailZen(dt).match(/[～〜~]\s*(?:\d{1,2}月\d{1,2}日[^\d]*)?(\d{1,2}):(\d{2})/);
+    if(end && o.hh != null){ let mins = (Number(end[1]) * 60 + Number(end[2])) - (o.hh * 60 + o.mm); if(mins <= 0) mins += 1440; o.course = String(mins); }
+    const shop = (t.match(/■店舗情報\s*\n([\s\S]*?)\n\s*掲載エリア/) || [])[1] || ""; o.store = shop.replace(/\n/g, "").trim();
+    o.area = ((t.match(/掲載エリア\s*[：:]\s*([^\n]+)/) || [])[1] || "").trim();
+    o.name = ((t.match(/お名前\s*[：:]\s*([^\n]+)/) || [])[1] || "").replace(/\s*様\s*$/, "").trim();
+    o.phone = mailDigits((t.match(/電話番号\s*[：:]\s*([^\n]+)/) || [])[1] || "");
+    o.cast = ((t.match(/女の子\s*[：:]\s*([^\n]+)/) || [])[1] || "").trim();
+    o.courseText = ((t.match(/コース\s*[：:]\s*([^\n]+)/) || [])[1] || "").trim();
+    o.place = o.area;
+    o.other = [o.courseText && "コース：" + o.courseText, /デリヘルじゃぱん/.test(t) ? "デリヘルじゃぱんのネット予約" : "風俗じゃぱんのネット予約"].filter(Boolean).join("\n");
+    o.site = /デリヘルじゃぱん/.test(t) ? "デリじゃ" : "風じゃ"; return o;
+  }
+  // ---------- 公式HPの予約フォーム（今までの形）＋ お店ごとに少しちがう書き方 ----------
+  const o = __mpOld.apply(this, arguments);
+  if(!o.name){ const m = t.match(/お名前\s*[：:⇒]\s*([^\n]+)/); if(m) o.name = m[1].replace(/\s*様\s*$/, "").trim(); }
+  if(!o.phone){ const m = t.match(/(?:電話番号|TEL|電話)\s*[：:⇒]\s*([0-9０-９\-－ ]{10,})/i); if(m) o.phone = mailDigits(m[1]); }
+  if(!o.email){ const m = t.match(/(?:メールアドレス|メール|E-?mail)\s*[：:⇒]\s*(\S+@\S+)/i); if(m) o.email = m[1]; }
+  if(!o.month){ const m = t.match(/(?:ご利用日時|ご希望日時|予約日時|来店日時|日時)\s*[：:]\s*([^\n]+)/); const w = m && mailWhen(m[1]); if(w) Object.assign(o, w); }
+  if(!o.cast){ const m = t.match(/(?:ご希望のキャスト|ご希望の女の子|キャスト|女の子)\s*[：:]\s*(?:(\d+)\s*[:：])?\s*([^\n]+)/); if(m){ o.castNo = m[1] || ""; o.cast = m[2].trim(); } }
+  if(!o.course){ const m = t.match(/コース[^\n：:]*[：:]\s*[^\n]*?(\d+)\s*分/); if(m) o.course = m[1]; }
+  if(!o.store){ const m = t.match(/(?:店舗名|店舗|お店)\s*[：:]\s*([^\n]+)/); if(m) o.store = m[1].trim(); }
+  return o;
+}; }
