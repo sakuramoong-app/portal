@@ -76,8 +76,8 @@ function mailApply(o, quiet){
     if(o.site){ const code = mailSiteCode(o.site); if(code && pick(code)) done.push("媒体（" + o.site + "）"); else left.push("媒体（" + o.site + "）"); }
   }
   // 売上店舗：メールにお店の名前があれば、えらぶ（ネット予約のメール。2026/11/29）
-  if(o.store && $("f_store") && !$("f_store").value){
-    const k = mailStoreKey(o.store);
+  if((o.store || o.storeKey) && $("f_store") && !$("f_store").value){
+    const k = o.storeKey && M.stores.some(s => s.key === o.storeKey) ? o.storeKey : mailStoreKey(o.store);
     if(k){ $("f_store").value = k; try{ onStore(); }catch(e){} done.push("売上店舗"); }
     else left.push("売上店舗（" + o.store + "）");
   }
@@ -406,7 +406,8 @@ function mailOptList(s){
   return out;
 }
 { const __mpOld = mailParse; mailParse = function(t){
-  t = String(t || "").replace(/\r/g, "");
+  t = String(t || "").replace(/\r/g, "").replace(/&#(\d+);/g, (x, n) => { try{ return String.fromCodePoint(Number(n)); }catch(e){ return x; } });   // 「&#12316;」などの文字
+  arguments[0] = t;
   // ---------- シティヘブン（ネット予約・仮予約） ----------
   if(/シティヘブン|cityheaven/i.test(t) && /◆予約内容◆|▼来店日時/.test(t)){
     const o = { src: "heaven", media: "heaven_net", opts: [] };
@@ -467,5 +468,61 @@ function mailOptList(s){
   if(!o.cast){ const m = t.match(/(?:ご希望のキャスト|ご希望の女の子|キャスト|女の子)\s*[：:]\s*(?:(\d+)\s*[:：])?\s*([^\n]+)/); if(m){ o.castNo = m[1] || ""; o.cast = m[2].trim(); } }
   if(!o.course){ const m = t.match(/コース[^\n：:]*[：:]\s*[^\n]*?(\d+)\s*分/); if(m) o.course = m[1]; }
   if(!o.store){ const m = t.match(/(?:店舗名|店舗|お店)\s*[：:]\s*([^\n]+)/); if(m) o.store = m[1].trim(); }
+  mailOfficialMore(t, o);
   return o;
 }; }
+/* ---------- 公式HPの予約フォームは、お店ごとに項目がちがう（2026/11/29 店長が全店の見本をくれた）
+   ・サクラ／ラナ／ドレス／ピーチ：「AF（無料）: 〇」の形（今までどおり）。「〇黒」「1枚」のような書きこみは備考に
+   ・キューティー：「コース: 女装レズコース」「時間: 120分」「AF/逆AFの希望: 逆AF」「キス: 〇」・身長・体重・お洋服・ウィッグ
+   ・逆AF倶楽部：「希望オプション: AF 逆ＡＦ 前立腺マッサージ …」と1行にならぶ
+   ・極門：「AF希望ですか？（入門コースのみ）: AF弱」「叩かれたいですか: はい中」などの質問 → 答えは備考に。コースは「入門120分」「会員《極》100分」
+   ・エイティーン：「AF: 〇」「逆AF（75分以上～）: ×」「90分コース」
+   ・お店の形がはっきりしているもの（キューティー・逆AF倶楽部・極門・エイティーン）は、売上店舗もえらぶ ---------- */
+function mailOfficialMore(t, o){
+  if(!/希望オプション/.test(t)) return;
+  const N = s => String(s || "").normalize("NFKC");
+  const sec = t.match(/希望オプション[：:]([^\n]*)\n?([\s\S]*?)(?=\nどちらのサイトをご覧|\nその他[：:]|$)/);
+  if(!sec) return;
+  const opts = [], notes = [];
+  let af = null, raf = null;
+  const yesv = v => /^[〇○◯]/.test(v) || /^はい/.test(v);
+  // 1行にならぶ（逆AF倶楽部）
+  const inline = N(sec[1]).trim();
+  if(inline){
+    const toks = inline.split(/\s+/).filter(Boolean);
+    af = toks.includes("AF"); raf = toks.includes("逆AF");
+    toks.filter(x => x !== "AF" && x !== "逆AF").forEach(x => { if(/お客様/.test(x)) notes.push(x); else opts.push({ label: x + "（希望）", yes: true }); });
+    o.storeKey = o.storeKey || "gyakuanal";
+  }
+  // 1行ずつ「項目: 中身」
+  sec[2].split("\n").forEach(l => {
+    const m = l.match(/^(.*?):[ \t]?(.*)$/); if(!m) return;
+    const label = m[1].trim(), v = N(m[2]).trim(), nl = N(label);
+    if(!label || !v) return;
+    if(/AF\s*[\/／・]\s*逆AF/.test(nl)){ af = /どちらも|両方/.test(v) || /(^|[^逆])AF/.test(v); raf = /どちらも|両方|逆AF/.test(v); return; }
+    if(/逆AF/.test(nl)){ raf = yesv(v) || (/逆AF/.test(v) && !/無し|なし/.test(v)); if(!/^[〇○◯×✕]$/.test(v) && !/^(無し|なし)$/.test(v)) notes.push(label.replace(/[（(].*$/, "") + "：" + v); opts.push({ label: "逆AF（希望）", yes: raf }); return; }
+    if(/(^|[^逆])AF/.test(nl)){ af = yesv(v) || (/AF/.test(v) && !/無し|なし/.test(v)); if(!/^[〇○◯×✕]$/.test(v) && !/^(無し|なし)$/.test(v)) notes.push(label.replace(/[（(？?].*$/, "") + "：" + v); opts.push({ label: "AF（希望）", yes: af }); return; }
+    if(/^[〇○◯]/.test(v)){ opts.push({ label: /（(無料|有料)/.test(label) ? label : label + "（希望）", yes: true }); const ex = v.replace(/^[〇○◯]\s*/, ""); if(ex) notes.push(label.replace(/[（(].*$/, "") + "：" + ex); return; }
+    if(/^[×✕xX]$/.test(v)){ opts.push({ label: /（(無料|有料)/.test(label) ? label : label + "（希望）", yes: false }); return; }
+    if(/^(なし|無し|不要|いいえ)$/.test(v)) return;
+    notes.push(label.replace(/[（(].*$/, "").replace(/[？?]$/, "") + "：" + v);
+  });
+  // AF・逆AF は1つずつ（ラジオ用）
+  const rest = opts.filter(x => !/^(逆)?AF（/.test(x.label));
+  const head = [];
+  if(af !== null || raf !== null){ head.push({ label: "AF（無料）", yes: !!af }, { label: "逆AF（無料）", yes: !!raf }); }
+  o.opts = head.concat(rest);
+  // コース：キューティーは「時間: 120分」、極門は「入門120分」など、名前つきは備考にも
+  const ct = (t.match(/\nコース(?:時間)?[：:][ \t]*([^\n]*)/) || [])[1] || "";
+  const tm = (t.match(/\n時間[：:][ \t]*(\d+)\s*分/) || [])[1];
+  if(tm) o.course = tm;
+  if(!o.course){ const mm = N(ct).match(/(\d+)\s*分/); if(mm) o.course = mm[1]; }
+  if(ct && !/^\s*\d+\s*分(コース)?\s*$/.test(ct)) notes.unshift("コース：" + ct.trim() + (tm ? "（" + tm + "分）" : ""));
+  // お店の形
+  if(!o.storeKey){
+    if(/AF希望ですか？（入門/.test(t)) o.storeKey = "gokumon";
+    else if(/AF\/逆AFの希望|女装レズコース/.test(t)) o.storeKey = "cutie";
+    else if(/逆AF（75分以上/.test(t)) o.storeKey = "eighteen";
+  }
+  if(notes.length) o.other = notes.join("\n") + (o.other ? "\n" + o.other : "");
+}

@@ -689,7 +689,7 @@ function resCard(r, i){
     : `<span class="st ${r.status}">${STATUS[r.status] || r.status}</span>`;
   const told = r.cast_notified_at   // 押すと「キャストまだ」⇔「キャストOK」（伝えたか）
     ? `<button class="told on" onclick="toggleNotified(${r.id})" title="${esc(r.cast_notified_by || "")} ${whenShort(r.cast_notified_at)}に伝えた。押すと取り消し">✅ キャストOK</button>`
-    : `<button class="told" onclick="toggleNotified(${r.id})" title="キャストに伝えたら押す">⚠️ キャストまだ</button>`;
+    : `<button class="told" onclick="toggleNotified(${r.id})" title="キャストに伝えたら押す">⚠️ キャストまだ</button>` + (ed ? `<button class="told-copy" onclick="rcCopyCastMsg(${r.id})" title="開かなくても、キャストに送る文をコピー（2026/11/29）">📋 伝える文</button>` : "");
   const ops = (r.options || []).filter(o=>!["af", "gyakuaf"].includes(o.code)).map(o=>(typeof KBF !== "undefined" && !/^[🎁👥]/.test(o.label) ? KBF.opIcon(o.label) : "") + o.label + (o.qty > 1 ? "×" + o.qty : "")).join("／");   // 11/28 店長：区切りは「／」
   const afw = r.af_wish === "ask" || r.rev_af_wish === "ask" ? "AF・逆AFはキャストと相談" : [r.af_wish === "yes" ? "AF" : "", r.rev_af_wish === "yes" ? "逆AF" : ""].filter(Boolean).join("／");   // ask＝キャストと相談（11/27）
   const cardStep = r.payment !== "cash" || isSplitPay(r) ? cardSel(r).replace(/^<br>/, "") : "";

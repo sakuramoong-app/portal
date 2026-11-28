@@ -445,3 +445,24 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   #formBg.needOn .need{box-shadow:0 0 0 3px #E0314B !important}
 </style>`);
 setInterval(() => { const f = $("formBg"); if(f && f.classList.contains("show")) f.classList.toggle("needOn"); }, 600);
+
+/* ---------- 📋 伝える文（2026/11/29 店長）：「⚠️ キャストまだ」の予約は、開かなくてもキャストに送る文をコピーできる
+   ・受付を見えないように開いて、いつもの「キャストに送る文」を作ってコピー → すぐ閉じる（何も保存しない） ---------- */
+function rcCopyCastMsg(id){
+  const bg = $("formBg"); if(!bg) return;
+  bg.style.visibility = "hidden";
+  try{ openForm(id); }catch(e){ bg.style.visibility = ""; toast("文を作れませんでした：" + (e.message || e)); return; }
+  setTimeout(() => {
+    let t = "";
+    try{ recalc(); t = ($("msg") && $("msg").value) || ""; }catch(e){}
+    bg.classList.remove("show"); bg.style.visibility = "";
+    if(!t.trim()){ toast("キャストに送る文が空でした。「開く」から確かめてください"); return; }
+    const ok = () => toast("📋 キャストに送る文をコピーしました（送ったら「⚠️ キャストまだ」を押して ✅ に）");
+    if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok, () => { window.prompt("コピーできなかったので、ここから選んでコピーしてください", t); });
+    else window.prompt("ここから選んでコピーしてください", t);
+  }, 400);
+}
+document.head.insertAdjacentHTML("beforeend", `<style>
+  .told-copy{font-family:inherit;font-weight:800;font-size:12px;border:1.5px solid #F2B705;background:#FFFBEA;color:#8A6100;border-radius:99px;padding:2px 9px;cursor:pointer;margin-left:4px;white-space:nowrap}
+  .told-copy:hover{background:#FFF1BF}
+</style>`);
