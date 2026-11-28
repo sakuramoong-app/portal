@@ -186,6 +186,7 @@
     <div class="who">担当：<span id="currentOperator"></span>
       <button class="link-btn" id="changeOperatorBtn">変える</button>
     </div>
+    <a id="auditWarn" href="https://sakuramoong-app.github.io/sakurashift-staff/index.html" target="_blank" rel="noopener" style="display:none;margin:6px auto 0;max-width:520px;padding:8px 12px;background:#FFF8EC;border:2px solid #F0A23B;border-radius:12px;color:#9A5B00;font-weight:900;text-decoration:none;font-size:14px"></a>
 
     <div class="ring" id="ring">
       <button class="hub" id="hub" aria-expanded="false" aria-label="アプリを選ぶ">
@@ -284,6 +285,7 @@
       menuSection.style.display = "flex";
       currentOperatorEl.textContent = saved;
       updateFbBadge(saved);
+      checkShiftAudit();
     } else {
       operatorSection.style.display = "block";
       menuSection.style.display = "none";
@@ -304,6 +306,31 @@
       if (!error && Number(data) > 0) { el.textContent = "未読 " + data; el.style.display = "inline-block"; }
     } catch (e) {}
   }
+
+  // 🔎 毎朝のシフトチェック（2026/11/29・SQL 981）：シフトと公式HP・媒体がちがう子がいたら、内勤みんなに出す（押すとサクラシフト）
+  //   そのあと「🌐 入れる」で入った子（hp_sync_log の ok）は数えない
+  async function checkShiftAudit() {
+    const el = document.getElementById("auditWarn");
+    if (!el) return;
+    try {
+      const biz = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
+      const { data: run, error } = await supabaseClient.from("shift_audit_runs").select("created_at,finished_at").eq("run_date", biz).maybeSingle();
+      if (error || !run || !run.finished_at) { el.style.display = "none"; return; }
+      const { data: jobs } = await supabaseClient.from("shift_audit_jobs").select("kind,store,finished_at,result").eq("run_date", biz);
+      const { data: logs } = await supabaseClient.from("hp_sync_log").select("at,store_key,casts").gte("at", run.created_at).eq("ok", true).limit(1000);
+      const open = new Set();
+      (jobs || []).forEach(j => {
+        const key = j.kind === "hp" ? j.store : j.kind + ":" + j.store;
+        ((j.result && j.result.issues) || []).forEach(is => {
+          const fixed = (logs || []).some(l => l.store_key === key && String(l.at) > String(j.finished_at || "") && (l.casts || []).some(c => c && c.cast === is.cast));
+          if (!fixed) open.add(is.cast);
+        });
+      });
+      el.style.display = open.size ? "block" : "none";
+      el.textContent = open.size ? `🔎 けさのシフトチェック：公式HP・媒体がシフトとちがう子がいます（${open.size}人：${[...open].slice(0, 5).join("・")}${open.size > 5 ? "…" : ""}）→ サクラシフトで「🌐 入れる」を押してください` : "";
+    } catch (e) {}
+  }
+  setInterval(() => { const m = document.getElementById("menuSection"); if (m && m.style.display !== "none") checkShiftAudit(); }, 300000);
 
   // 💾 今日（営業日・朝6時で切りかえ）のバックアップがまだなら、赤く出す（記録簿の backup.html で取る）
   async function checkBackup() {
