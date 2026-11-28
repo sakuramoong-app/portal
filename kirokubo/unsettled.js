@@ -265,11 +265,12 @@ settle = async function(id, stay){   // stay：精算して、そのあとも待
     toast(`🚫 未精算を合算しています。投函した額を、ちょうど ${yen(due)} で入れてから精算済にしてください` + (c.deposited != null ? `（いま ${yen(c.deposited)}）` : "（まだ入っていません）"));
     return;
   }
+  // 🕒 ちがう日にしたのに時刻がない → OK を押す前に、はっきり出す（2026/11/29：前は OK のあとに2秒で消える知らせだけ → 「OKしても精算済にならない」に見えた）
+  if(ptDay[id] && ptDay[id] !== ptToday() && !ptVal[id]){ alert("🕒 精算した日を「" + ptDay[id] + "」に変えています。ちがう日に精算したときは、時刻も入れてください。\n（今日の精算なら、日付を今日にもどしてください）"); const w = document.getElementById("ptt-" + id); if(w) w.scrollIntoView({ block: "center", behavior: "smooth" }); return; }
   const msg = castName(id) + (c.partNo > 1 ? "（" + (PART_MARK[c.partNo - 1] || c.partNo) + " の精算）" : "") + " を精算済にしますか？\n手取り " + yen(c.takeHome) + "／当日の投函額 " + yen(c.drop)
     + (picked.length ? "\n＋ 未精算 " + picked.length + "件（" + yen(add) + "）→ 合計 " + yen(due) : "")
     + (diff ? "\n投函した額 " + yen(c.deposited) + " → " + (diff < 0 ? "未精算 " + yen(-diff) : "お釣り " + yen(diff)) + " を未精算に入れます" : "");
   if(!confirm(msg)) return;
-  if(ptDay[id] && ptDay[id] !== ptToday() && !ptVal[id]){ toast("🕒 ちがう日に精算したときは、時刻も入れてください"); return; }
   const by = ptBy[id] || KB.operatorName(), at = ptAt(id) || new Date().toISOString(), pl = document.getElementById("pl-" + id), place = pl ? pl.value : "";
   const camNow = (unsCD()[id] || {}).camera_check || "";
   const labels = picked.map(x => unsLine(x, open.indexOf(x), id));
@@ -302,6 +303,7 @@ settle = async function(id, stay){   // stay：精算して、そのあとも待
   logs.push({ at, by, kind: "settle", place, amount: c.deposited != null ? c.deposited : null, cam: cd.camera_check || "", text: `精算済にしました（${place}）手取り ${yen(c.takeHome)}／当日の投函額 ${yen(c.drop)}` + (picked.length ? `\n＋ 未精算をいっしょに精算：${labels.join("／")}\n→ 合計 ${yen(due)}` : "") + (diff ? `\n投函した額 ${yen(c.deposited)}（${diff < 0 ? "足りない " + yen(-diff) + " を未精算に" : "多い " + yen(diff) + " をお釣りに"}）` : "") + (typeof RF_NOW !== "undefined" && RF_NOW && RF_NOW.id === id ? "\n💴 返金：" + (RF_NOW.src === "kiki" ? "🪙 キキララから立て替えて渡した" : "💴 当日（" + unsMd(day) + "）の回収金から渡した") + " " + yen(RF_NOW.amount) + "（📋 返金の確認 ✓）" : noPh ? "\n📷 写真なし（キャストがくれなかった）" : "\n📋 写真の指さし確認 ✓（精算メモの枚数・日付と金額・お金・領収書）") + (by !== KB.operatorName() ? "\n（入力：" + KB.operatorName() + "）" : "") + (stay ? "\n🟡 このあとも待機中" : "") });
   if(noPh) finalSnap.noPhoto = true;
   await saveDay(id, Object.assign({ settled: true, settled_at: at, settled_by: by, settle_place: place, settle_snapshot: finalSnap, deposited: null }, HAS_SLOG ? { settle_log: logs } : {}, HAS_170 ? { direct_home: false } : {}, stay ? { status: "待機中" } : {}));
+  if(!(unsCD()[id] || {}).settled){ alert("⚠️ " + castName(id) + " を精算済にできませんでした（保存がうまくいきませんでした）。\nもう一度押してもだめなら、この画面のまま店長に見せてください。"); return; }   // 2026/11/29：保存できなかったのを見落とさないように
   delete unsSel[id]; delete ptVal[id]; delete settleSkip[day + "|" + id]; delete noPhoto[id]; delete plSel[id]; delete ptDay[id]; delete ptBy[id]; await unsLoad();   // チェックを外した予約は、のこり（未精算）として次に出る
 };
 // ② 最後の精算（②など）だけ取り消す：その精算でいっしょに精算した未精算をまだにもどし、その精算で自動で入れた未精算は消す
