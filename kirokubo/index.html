@@ -3017,7 +3017,7 @@ function paintProf(){
     <details ${pfAcc("intro")}><summary class="pfHead">💬 紹介文</summary><div class="pfBody">
       ${(() => { const ieOn = !PROF_DUMMY.includes(sk) && !!hpNoOf(pf.c, sk).mk;   // ✏️ 紹介文エディタ（2026/11/12）：公式HPの管理画面と同じ並びで、その場で全部直せる
         return `${ieOn ? `<div id="ieBox"></div>` : ""}
-      ${CAN_EDIT && !PROF_DUMMY.includes(sk) && hpNoOf(pf.c, sk).mk !== "sakuramoon" ? `<div style="margin:8px 0;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><button type="button" class="btn btn-ghost btn-sm" onclick="introTplApplyOpen()">🎀 このお店の飾りテンプレで作る（サクラムーンの文から）</button>
+      ${CAN_EDIT && !PROF_DUMMY.includes(sk) ? `<div style="margin:8px 0;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><button type="button" class="btn btn-ghost btn-sm" onclick="introTplUseNow()">🎀 本人から一言に、このお店のテンプレを使う</button>
           <a href="javascript:void(0)" class="hint" onclick="openIntroTplEditor('${skKeyOf(sk)}')">🎀 飾りテンプレの登録・直す</a></div>` : ""}
       <details class="ieRaw" ${ieOn ? "" : "open"} style="margin-top:8px"><summary class="hint" style="cursor:pointer">${ieOn ? "📄 文字・HTMLのまま見る（くわしい人用・ここは見るだけ）" : "本人から一言・店長から一言"}</summary>
       <div class="hint" style="display:flex;align-items:center;gap:6px">本人から一言 <button type="button" class="pfCopy" title="コピー" onclick="pfCopy(this, 'pf_c')">📋 コピー</button>${CAN_EDIT && !ieOn ? tplSnipSelect('pf_c') : ""}</div><textarea id="pf_c" style="width:100%;min-height:90px" oninput="reflPv('pf_c')" ${ieOn ? "readonly" : ro}>${esc(profGet(data, sk, "comment"))}</textarea>${pv("pf_c")}
@@ -4938,7 +4938,22 @@ async function introTplDel(mk){
   if(!confirm(`${PROF_STORE_OF[mk]} の飾りテンプレを消しますか？（もう入れた紹介文は、そのままです）`)) return;
   $("it_html").value = ""; await introTplSave(mk);
 }
-// 🎀 このお店のタブで：タイトル・本文（サクラムーンから）→ このお店の飾りテンプレで「本人から一言」に入れる
+// 🎀 本人から一言に、このお店のテンプレを使う（2026/11/29 店長：サクラムーンの文から作ることはない → ボタン1つで、このお店の「本人から一言」をテンプレのHTMLに）
+//   ・タイトル・本文は、このお店の今の「本人から一言」からとりだして、テンプレに入れる（なければ空）
+//   ・まだ保存はしない（下の「💾 プロフを保存」で公式HPにも）
+async function introTplUseNow(){
+  if(!pf || !CAN_EDIT) return;
+  pfCollect();
+  await introTplLoad(true);
+  const mk = skKeyOf(pf.sk);
+  const t = introTpls[mk] || (mk === "sakuramoon" ? { html: tplCardBuiltin({ title: "{{タイトル}}", body: "{{本文}}" }), color: "#ffb6c1" } : null);
+  if(!t || !t.html){ if(confirm(`${pf.sk} のテンプレがまだありません。いま登録しますか？`)) openIntroTplEditor(mk); return; }
+  const src = introSrcOf(pf.data, pf.sk);
+  $("pf_c").value = introTplRender(t, src.title, src.body); reflPv("pf_c");
+  pfCollect(); paintProf();
+  toast(`🎀 本人から一言を、${pf.sk} のテンプレにしました。下の「💾 プロフを保存」で公式HPにも入ります`);
+}
+// （前のボタン：サクラムーンの文から作る。2026/11/29 からボタンはなし）
 async function introTplApplyOpen(){
   if(!pf || !CAN_EDIT) return;
   pfCollect();
