@@ -63,16 +63,17 @@ function scPaint(x){
   if(!x.casts.length){ if(el) el.remove(); return; }
   if(!el){ el = document.createElement("div"); el.id = "scWarn"; const h = col.querySelector(".kbnc-h"); h ? h.after(el) : col.prepend(el); }
 
-  el.innerHTML = `<a href="${SC_URL}" target="_blank" rel="noopener" class="sc-warn">
+  el.innerHTML = `<a href="${SC_URL}#hpfix" target="_blank" rel="noopener" class="sc-warn">
     <b>⚠️ シフトが公式HP・媒体に入っていない子がいます（${x.casts.length}人）</b>
     <span class="sc-names">${x.casts.map(c => `<span title="${esc(c.what.join("・"))}">${esc(c.cast)}<small>（${esc(c.what.length > 1 ? c.what.length + "か所" : c.what[0].replace(/（.*$/, ""))}）</small></span>`).join("")}</span>
-    <span class="sc-go">サクラシフトで直す ▶</span></a>`;
+    <span class="sc-how">押すとサクラシフトが開いて、自動で入れます（終わるまで閉じないで）</span><span class="sc-go">🌐 まとめて入れる ▶</span></a>`;
 }
 document.head.insertAdjacentHTML("beforeend", `<style>
   #scWarn{margin:0 0 6px}
   #scWarn .sc-warn{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;background:#FFF1F1;border:2px solid #E5484D;border-radius:12px;padding:7px 10px;color:#C62828;text-decoration:none;font-size:13px}
   #scWarn .sc-names{display:flex;flex-wrap:wrap;gap:4px 8px;flex:1 1 100%;color:#5C3B3F;font-weight:800}
   #scWarn .sc-names small{color:#9C6B70;font-weight:700}
+  #scWarn .sc-how{font-size:11.5px;color:#9C6B70;font-weight:700}
   #scWarn .sc-go{margin-left:auto;background:#E5638C;color:#fff;border-radius:10px;padding:4px 10px;font-weight:900;font-size:12.5px}
 </style>`);
 setTimeout(scLoad, 2500);
