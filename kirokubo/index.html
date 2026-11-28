@@ -3017,7 +3017,7 @@ function paintProf(){
     <details ${pfAcc("intro")}><summary class="pfHead">💬 紹介文</summary><div class="pfBody">
       ${(() => { const ieOn = !PROF_DUMMY.includes(sk) && !!hpNoOf(pf.c, sk).mk;   // ✏️ 紹介文エディタ（2026/11/12）：公式HPの管理画面と同じ並びで、その場で全部直せる
         return `${ieOn ? `<div id="ieBox"></div>` : ""}
-      ${CAN_EDIT && !PROF_DUMMY.includes(sk) ? `<div style="margin:8px 0;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><button type="button" class="btn btn-ghost btn-sm" onclick="introTplUseNow()">🎀 本人から一言に、このお店のテンプレを使う</button>
+      ${CAN_EDIT && !PROF_DUMMY.includes(sk) && !ieOn ? `<div style="margin:8px 0;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><button type="button" class="btn btn-ghost btn-sm" onclick="introTplUseNow()">🎀 HTMLテンプレ</button>
           <a href="javascript:void(0)" class="hint" onclick="openIntroTplEditor('${skKeyOf(sk)}')">🎀 飾りテンプレの登録・直す</a></div>` : ""}
       <details class="ieRaw" ${ieOn ? "" : "open"} style="margin-top:8px"><summary class="hint" style="cursor:pointer">${ieOn ? "📄 文字・HTMLのまま見る（くわしい人用・ここは見るだけ）" : "本人から一言・店長から一言"}</summary>
       <div class="hint" style="display:flex;align-items:center;gap:6px">本人から一言 <button type="button" class="pfCopy" title="コピー" onclick="pfCopy(this, 'pf_c')">📋 コピー</button>${CAN_EDIT && !ieOn ? tplSnipSelect('pf_c') : ""}</div><textarea id="pf_c" style="width:100%;min-height:90px" oninput="reflPv('pf_c')" ${ieOn ? "readonly" : ro}>${esc(profGet(data, sk, "comment"))}</textarea>${pv("pf_c")}
@@ -4653,7 +4653,7 @@ function iePaintList(){
     const white = p === "town" ? "" : `<div class="ieWhite"><div class="ieLbl">⬜ 白い欄（文だけ）<span>… 公式HPでは、下の🟩緑の欄より上に出ます</span></div>
         <textarea class="ieW" data-p="${p}" rows="1" placeholder="（空でもOK。文だけの欄です）" ${ed ? "" : "readonly"} oninput="ieSetW('${p}',this.value);ieGrow(this)">${esc(t.w[p] || "")}</textarea><div class="ieWarn" id="ieWarn_${p}">${hasEmoji(t.w[p]) ? IE_WHITE_EMOJI : ""}</div></div>
       <div class="ieLbl" style="color:#2e7d32">🟩 緑の欄（HTML・見たまま）</div>`;
-    return `<div class="tpSec" data-place="${p}"><div class="tpSecH"><b>${info.n} ${info.title}</b><span>… ${info.where}</span></div><div class="tpSecB">
+    return `<div class="tpSec" data-place="${p}"><div class="tpSecH"><b>${info.n} ${info.title}</b><span>… ${info.where}</span>${p === "self" && ed ? `<button type="button" class="btn btn-ghost btn-sm ieTplBtn" style="margin-left:auto;align-self:center" onclick="ieUseTpl()" title="白い欄の文を、このお店のHTMLテンプレに入れて、緑の欄のいちばん上に入れます">🎀 HTMLテンプレ</button>` : ""}</div><div class="tpSecB">
       ${white}
       ${list.map((b, i) => ieInsBar(p, i) + tplBlockCard(b)).join("")}${ieInsBar(p, list.length)}
       ${!list.length ? `<div class="hint" style="padding:4px 6px">（いまは何もありません）</div>` : ""}
@@ -4952,6 +4952,27 @@ async function introTplUseNow(){
   $("pf_c").value = introTplRender(t, src.title, src.body); reflPv("pf_c");
   pfCollect(); paintProf();
   toast(`🎀 本人から一言を、${pf.sk} のテンプレにしました。下の「💾 プロフを保存」で公式HPにも入ります`);
+}
+// 🎀 HTMLテンプレ（② コメント1の見出しの右。2026/11/29 店長）：白い欄の文を、このお店のHTMLテンプレに入れて、🟩緑の欄のいちばん上に足す
+//   ・白い欄の1行目＝タイトル、のこり＝本文。白い欄は空にする（同じ文が2回出ないように・白い欄の絵文字は□に化けるので）
+//   ・白い欄が空なら、空のテンプレ（あとで緑の欄に文を書けばいい）
+//   ・サクラムーンは花びらカード、ほかのお店は登録してある飾りテンプレ（まだなければ登録するか聞く）
+async function ieUseTpl(){
+  const t = tplCur; if(!t || !t.inline || !CAN_EDIT) return;
+  await introTplLoad(true);
+  const st = tplStoreOf(t.mk), mk = skKeyOf(t.sk), tp = introTpls[mk];
+  const lines = String(t.w.self || "").replace(/\r/g, "").split("\n"), fi = lines.findIndex(l => l.trim());
+  const title = fi >= 0 ? lines[fi].trim() : "", body = fi >= 0 ? lines.slice(fi + 1).join("\n").replace(/^\s*\n/, "").replace(/\s+$/, "") : "";
+  let b;
+  if(!st.generic) b = { id: ++tplUid, type: "card", place: "self", title, body };
+  else {
+    if(!tp || !tp.html){ if(confirm(`${t.sk} のHTMLテンプレがまだありません。いま登録しますか？`)) openIntroTplEditor(mk); return; }
+    b = { id: ++tplUid, type: "html", place: "self", html: introTplRender(tp, title, body) };
+  }
+  t.adding = null; t.addAt = 0; tplInsertBlock(b); t.addAt = null;
+  t.w.self = "";
+  tplPaint(); ieSync(); tplScrollTo(b.id);
+  toast(title || body ? "🎀 白い欄の文を、HTMLテンプレにして緑の欄に入れました（白い欄は空に）" : "🎀 緑の欄にHTMLテンプレを入れました。中に文を書いてください");
 }
 // （前のボタン：サクラムーンの文から作る。2026/11/29 からボタンはなし）
 async function introTplApplyOpen(){
