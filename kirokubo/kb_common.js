@@ -240,6 +240,20 @@
   }
 
   window.KB = { sb, staffSession, deviceStatus, operatorName, CAN_EDIT, IS_BOSS, MANAGER_NAME, IS_OWNER, OWNER_NAME, q, esc, yen, toast, busy, errBox, bizDateOf, realBizDateOf, rememberDay, startDay, nav, wipBanner, closeOnBackdrop, passGate, PRACTICE, PRACTICE_DAY };
+
+  /* ---------- 🐞 画面のエラーを見えるように・記録に残す（2026/11/29：精算済を押して OK しても何も起きなかった → 原因が見えない）
+     ・ボタンを押したあとに、プログラムのまちがいで止まると、今までは何も出なかった（だまって止まる）
+     ・赤い枠で出す（押して閉じるまで）＋ kb_client_errors（SQL 984）に残す（あとで原因を見る用。表がなければ何もしない） ---------- */
+  const errSeen = {};
+  function errReport(msg, stack){
+    msg = String(msg || "");
+    if(!msg || /ResizeObserver|^Script error\.?$|AbortError|Load failed|Failed to fetch/i.test(msg)) return;
+    const k = msg.slice(0, 120), now = Date.now(); if(errSeen[k] && now - errSeen[k] < 15000) return; errSeen[k] = now;
+    errBox("画面のエラーで、いまの操作が最後までできていないかもしれません：" + msg.slice(0, 200));
+    try{ sb.from("kb_client_errors").insert({ page: location.pathname.split("/").pop() + location.search.slice(0, 40), msg: msg.slice(0, 500), stack: String(stack || "").slice(0, 2000), by_name: operatorName() }).then(() => {}, () => {}); }catch(e){}
+  }
+  window.addEventListener("error", e => errReport(e.message, e.error && e.error.stack));
+  window.addEventListener("unhandledrejection", e => { const r = e.reason; errReport(r && (r.message || r) , r && r.stack); });
 })();
 
 /* ---------- ⬆ 上に戻るボタン（記録簿のページ共通）：ある程度下までスクロールしたら右下に出る。
