@@ -229,8 +229,6 @@
     <h1>📒 キャスト台帳</h1>
     <span class="sub">全アプリ共通のキャスト名簿（記録簿）</span>
     <span class="spacer"></span>
-    <button class="btn edit-only" onclick="openFreeUp()" title="公式HPのフリー画像（JPG）に、空いている番号でアップして、紹介文に入れるコードを出します">🖼 フリー画像をアップ</button>
-    <button class="btn edit-only" onclick="drOpenList()" title="在籍作成ルームと台帳がつながっていない子を、つなぐ">🚪 在籍ルームとつなぐ</button>
     <button class="btn edit-only addcast" onclick="openEdit(null)">＋ キャストを追加</button>
   </header>
 
@@ -238,23 +236,26 @@
 
   <div id="gate" class="gate">読み込み中…</div>
   <div id="main" style="display:none">
-    <div class="toolbar">
-      <input class="search" id="q" placeholder="🔍 名前・読み・別名で検索" oninput="render()">
-      <button class="btn btn-ghost" id="newProfBtn" onclick="toggleNewProfs()">📥 新しく届いたプロフ</button>
-      <button class="btn btn-ghost" onclick="dmOpen()">🎭 18・極門のダミー名</button>
-      <button class="btn btn-ghost" onclick="openBackTable()" title="ランク × コースのバック（受付で自動で入る額）を見る・直す">💴 バック表</button>
-      <button class="btn btn-ghost" onclick="openHotelList()">🏨 ホテル一覧</button>
-      <!-- そのほか：2026/11/13 店長 確認フォーム・届いた答え・受付ルールにまとめるはここへ（ホテル一覧は上へ） -->
-      <details style="font-size:13px"><summary style="cursor:pointer;font-weight:800;color:var(--sub);padding:6px 4px">⚙️ そのほか</summary>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">
-          <button class="btn btn-ghost btn-sm" id="sendModeBtn" onclick="toggleSendMode()">📨 確認フォームをまとめて送る</button>
-          <button class="btn btn-ghost btn-sm" id="ansListBtn" onclick="toggleAnsList()">📨 届いた答え</button>
-          <button class="btn btn-ghost btn-sm" onclick="toggleNotesList()">🧹 受付ルールにまとめる</button>
-          <button class="btn btn-ghost btn-sm edit-only" onclick="hpBulkFill()">🌐 全員の空いている欄を公式HPから取りこむ</button>
-          <button class="btn btn-ghost btn-sm edit-only" onclick="hpBulkFill(true)">🌐 全員を公式HPに合わせる（ちがう所も）</button>
-          <button class="btn btn-ghost btn-sm edit-only" onclick="mbOpen()">📷 全員の写真をまとめて媒体へ</button>
-          <button class="btn btn-ghost btn-sm edit-only" onclick="afxOpen()">🧹 公式HPの年齢から歳をとる</button>
-          <button class="btn btn-ghost btn-sm edit-only" onclick="openNotifyEmails()">📧 プロフが届いたときの通知メール</button>
+    <!-- 2026/11/30 店長：ボタンをメニュー2つにまとめた（📋 メニュー＝みんな・👑 店長だけ＝きゃだけ）。それぞれ ？ で「何をしたいときに押すか」
+         もう使わない：🌐 全員の空いている欄を公式HPから取りこむ・🌐 全員を公式HPに合わせる・🧹 公式HPの年齢から歳をとる（ボタンだけ消した） -->
+    <div class="toolbar dkTools">
+      <details class="dkMenu" id="dkMenu"><summary>📋 メニュー<span class="dkBadge" id="dkBadge"></span></summary>
+        <div class="dkItems">
+          <div class="dkRow"><button class="btn btn-ghost btn-sm" id="newProfBtn" onclick="toggleNewProfs()">📥 新しく届いたプロフ</button><button type="button" class="dkQ" title="新しい子がプロフ（入店フォーム）を出したら、ここに出ます。押して、台帳に入れます。">？</button></div>
+          <div class="dkRow"><button class="btn btn-ghost btn-sm edit-only" onclick="drOpenList()">🚪 在籍ルームとつなぐ</button><button type="button" class="dkQ" title="在籍作成ルームで作った子が、台帳とつながっていないときに押します。同じ名前の子を出すので「つなぐ」。">？</button></div>
+          <div class="dkSet"><div class="dkSetT">🔗 今いる子のプロフ直し（2つでセット）</div>
+            <div class="dkRow"><button class="btn btn-ghost btn-sm" id="sendModeBtn" onclick="toggleSendMode()">📨 確認フォームをまとめて送る</button><button type="button" class="dkQ" title="①今いる子に「プロフを確認して、ちがう所を直してね」のURLを送るとき。押すと一覧に「📋 コピー」が出るので、1人ずつLINEに貼って送ります。">？</button></div>
+            <div class="dkRow"><button class="btn btn-ghost btn-sm" id="ansListBtn" onclick="toggleAnsList()">📨 届いた答え</button><button type="button" class="dkQ" title="②①で送ったURLから、キャストが直して送ってきた答え。中身を見て、台帳に入れます（照合）。">？</button></div></div>
+          <div class="dkRow"><button class="btn btn-ghost btn-sm" onclick="dmOpen()">🎭 18・極門のダミー名</button><button type="button" class="dkQ" title="18・極門の受付で使うダミー名を、足す・外す・直すとき。本物の子・シフトを使う子・完全ダミーの毎週の固定シフトもここ。">？</button></div>
+          <div class="dkRow"><button class="btn btn-ghost btn-sm" onclick="openBackTable()">💴 バック表</button><button type="button" class="dkQ" title="ランク × コースの、キャストのバック（受付で自動で入る額）を見る・直すとき。">？</button></div>
+          <div class="dkRow"><button class="btn btn-ghost btn-sm" onclick="openHotelList()">🏨 ホテル一覧</button><button type="button" class="dkQ" title="お店として使えるホテル（◎△×）・地図・メモを見る・直すとき。">？</button></div>
+          <div class="dkRow"><button class="btn btn-ghost btn-sm edit-only" onclick="openFreeUp()">🖼 公式Free画像アップ</button><button type="button" class="dkQ" title="紹介文に入れる画像を、公式HPのFree画像（空いている番号）にアップして、紹介文に貼るコードを出すとき。">？</button></div>
+          <div class="dkRow"><button class="btn btn-ghost btn-sm edit-only" onclick="mbOpen()">📷 全員の写真をまとめて媒体へ</button><button type="button" class="dkQ" title="公式HPの写真を、媒体（ヘブン・ぴゅあらばなど）に、何人かまとめて入れるとき。">？</button></div>
+        </div></details>
+      <details class="dkMenu dkBoss" id="dkBoss" style="display:none"><summary>👑 店長だけ</summary>
+        <div class="dkItems">
+          <div class="dkRow"><button class="btn btn-ghost btn-sm" onclick="toggleNotesList()">🧹 受付ルールにまとめる</button><button type="button" class="dkQ" title="キャストのメモ（特記事項・NG・内勤連絡）を、受付ルールに移すとき。元のメモは消えません。">？</button></div>
+          <div class="dkRow"><button class="btn btn-ghost btn-sm edit-only" onclick="openNotifyEmails()">📧 プロフが届いたときの通知メール</button><button type="button" class="dkQ" title="新しいプロフが届いたときに知らせるメールの宛先を変えるとき。">？</button></div>
         </div></details>
     </div>
     <div id="newProfBox" style="display:none;background:#fff;border:1.5px solid #F1E3E7;border-radius:12px;padding:10px 12px;margin:6px 0"></div>
@@ -264,6 +265,7 @@
       📨 各キャストの「📋 コピー」を押すと、その子専用のURL（なければ作る）とLINEの文がコピーされます。そのままLINEに貼って送ってください。<br>
       コピーした子には「📋 コピー済」が付きます（このPCに覚えておくだけ）。👀＝キャストが開いた、📨＝答えが届いた。<br>
       <label style="display:inline-flex;align-items:center;gap:6px;margin-top:6px;font-weight:800;color:#C2185B;cursor:pointer"><input type="checkbox" id="onlyUnsub" onchange="render()"> 📭 まだ出していない子だけ（在籍・入店前）</label></div>
+    <div class="dkFind"><input class="search" id="q" placeholder="🔍 名前・読み・別名で検索" oninput="render()"></div>
     <div class="tabs" id="tabs"></div>
     <div class="kanaJump" id="kanaJump"></div>
     <div class="list" id="list"></div>
@@ -588,6 +590,7 @@ async function load(){
     return;
   }
   $("gate").style.display = "none"; $("main").style.display = "";
+  if(typeof dkMenuInit === "function") dkMenuInit();
   $("wipSub").textContent = CAN_EDIT ? "👑 店長として開いています（直せます）。" : "店長（きゃ）が準備中のページです。見ることと「📨 確認フォームをまとめて送る」はできます（台帳を直すのは店長だけ）。";
   document.body.classList.add("pane");   // PC では左に一覧・右にキャスト（キャストプロフと同じならび）
   render(); refreshAnsCount(); refreshNewProfCount();
@@ -3600,7 +3603,7 @@ async function runCmsPeek(){
   $("cp_out").value = JSON.stringify(r, null, 1);
 }
 if(location.hash === "#cmspeek") setTimeout(() => { if(CAN_EDIT) openCmsPeek(); }, 1500);
-// 🖼 フリー画像をアップ（2026/11/9）：画像を選ぶ → 公式HPの「FreeJPG画像」の空いている番号に入れる → 紹介文に入れるコード（%MJPGFREE番号-W% など）を出す
+// 🖼 公式Free画像アップ（2026/11/9）：画像を選ぶ → 公式HPの「FreeJPG画像」の空いている番号に入れる → 紹介文に入れるコード（%MJPGFREE番号-W% など）を出す
 //   使っている番号は上書きしない（アプリと管理画面の両方で確かめる）
 let fuFile = null, fuBusy = false;
 // 🖼 どの一覧に入れるか（2026/11/18 店長：FreeGIF画像一覧・Free画像一覧からも）。テンプレ・紹介文から開いたときは JPG だけ
@@ -3625,7 +3628,7 @@ function openFreeUp(onDone, store){
   fuFile = null;
   const stores = Object.entries(PROF_STORE_OF).filter(([k]) => HP_SITE_OF[k]);
   bg.innerHTML = `<div style="background:#fff;border-radius:16px;padding:16px;max-width:620px;width:100%;max-height:90vh;overflow:auto;font-size:14px">
-    <div style="display:flex;align-items:center;gap:8px"><b style="font-size:17px">🖼 フリー画像をアップ</b><span style="margin-left:auto"></span><button class="btn btn-ghost btn-sm" onclick="openVideoUp(null, $('fu_store').value)">🎥 動画はこちら</button></div>
+    <div style="display:flex;align-items:center;gap:8px"><b style="font-size:17px">🖼 公式Free画像アップ</b><span style="margin-left:auto"></span><button class="btn btn-ghost btn-sm" onclick="openVideoUp(null, $('fu_store').value)">🎥 動画はこちら</button></div>
     ${fuOnDone ? "" : `<div class="fukinds">${Object.entries(FU_K).map(([k, x]) => `<button type="button" class="fukind ${FU_KIND === k ? "on" : ""}" onclick="fuStoreKeep=$('fu_store').value;fuKindSet('${k}')">${x.label}<small>${x.hint}</small></button>`).join("")}</div>`}
     <div class="hint" style="margin:4px 0 10px">画像を選ぶと、公式HPの「${fuK().label}」の <b>空いている番号</b> に入れて、紹介文に貼るコード（${fuK().code("番号")}）を出します。使っている番号は上書きしません。${FU_KIND === "gif" ? "<b>GIFの画像だけ</b>入れられます。" : ""}</div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">お店 <select id="fu_store">${stores.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("")}</select></div>
@@ -4249,7 +4252,7 @@ async function tplOpen(){
   tplCur = { sk, mk, m, orig, pos: tplPosOf(m.blocks), removed: [], open: new Set(m.blocks.filter(b => !orig.has(b.id)).map(b => b.id)), adding: null, note, hp: !!hp, hpf: hp || null };   // hpf：公式HPの欄そのまま（白い欄・緑の欄を両方見せる）
   bg.innerHTML = `<div style="background:#fff;border-radius:16px;padding:16px;max-width:860px;width:100%;max-height:94vh;overflow:auto;font-size:14px" id="tp_box">
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="font-size:17px">🎨 紹介文をテンプレで作る（${esc(st.label)}）</b><span class="hint">${esc(nameOf(c))}</span>
-      <span style="margin-left:auto"></span>${st.generic ? `<button class="btn btn-ghost btn-sm" onclick="openIntroTplEditor('${skKeyOf(sk)}')" title="このお店の飾り（HTML）を登録・直す">🎀 このお店の飾りテンプレを直す</button>` : `<button class="btn btn-ghost btn-sm" onclick="openIntroTplEditor('${mk}')" title="花びらカードのデザイン（HTML）を変える">🎀 カードのデザインを変える</button>`}<button class="btn btn-ghost btn-sm" onclick="openFreeUp(null,'${mk}')">🖼 フリー画像をアップ</button></div>
+      <span style="margin-left:auto"></span>${st.generic ? `<button class="btn btn-ghost btn-sm" onclick="openIntroTplEditor('${skKeyOf(sk)}')" title="このお店の飾り（HTML）を登録・直す">🎀 このお店の飾りテンプレを直す</button>` : `<button class="btn btn-ghost btn-sm" onclick="openIntroTplEditor('${mk}')" title="花びらカードのデザイン（HTML）を変える">🎀 カードのデザインを変える</button>`}<button class="btn btn-ghost btn-sm" onclick="openFreeUp(null,'${mk}')">🖼 公式Free画像アップ</button></div>
     <div class="tpLegend"><span class="tpS same">✅ いま入っている</span><span class="tpS new">🆕 これから足す</span><span class="tpS edit">✏️ 直した</span><span class="tpS moved">↕ 動かした</span><span class="tpS del">🗑 消す</span>
       <span class="hint">… 公式HPと同じ並びで、上から出しています。ブロックはつかんで上下にドラッグ（または ↑↓）で動かせます。</span></div>
     ${note ? `<div class="hint" style="color:#B7791F;margin-top:4px">⚠ ${esc(note)}</div>` : `<div class="hint" style="margin-top:4px">✅ 公式HPのいまの中身を読みました（${esc(st.label)} ${no}番）</div>`}
@@ -5016,7 +5019,7 @@ const SNIP_ASK = {
   linkUrl: "リンク先のURLを書いてね（https:// ではじまるもの）\nURLは、開きたいページの上のアドレス欄からコピーできます。\n例：https://x.com/〇〇",
   linkText: "画面に見える文字を書いてね（押すとリンク先が開く文字）\n例：最新作はこちら",
   litUrl: "リンク集（lit.link など）のURLを書いてね（https:// ではじまるもの）\n例：https://lit.link/〇〇",
-  jpgNo: "入れたい画像の番号を書いてね（数字だけ。「Free」などはいりません）\n番号は「🖼 フリー画像をアップ」の一覧（アップずみの画像）や、公式HPの管理画面の「FreeJPG画像」で見られます。\n例：116",
+  jpgNo: "入れたい画像の番号を書いてね（数字だけ。「Free」などはいりません）\n番号は「🖼 公式Free画像アップ」の一覧（アップずみの画像）や、公式HPの管理画面の「FreeJPG画像」で見られます。\n例：116",
   imgUrl: "画像を押したときに開くURLを書いてね（https:// ではじまるもの）\n例：https://lit.link/〇〇",
   mp4No: "入れたい動画の番号を書いてね（数字だけ。「Free」などはいりません）\n番号は、動画をアップしたときに出ます（公式HPの管理画面の「MP4ムービー」でも見られます）。\n例：2",
   pink: "ピンクにしたい文字を書いてね\n例：ナースのコスプレもOK♡",
@@ -5939,7 +5942,7 @@ async function removeCast(){
 
 load();
 </script>
-<script src="daicho_notify.js?v=1"></script><script src="daicho_room.js?v=2"></script><script src="daicho_terms_inline.js?v=5"></script><script src="daicho_layout.js?v=2"></script><script src="kb_backtable.js?v=3"></script><script src="daicho_dummy.js?v=6"></script><script src="daicho_dummy_week.js?v=2"></script><script src="daicho_retire.js?v=3"></script><script src="daicho_mediadel.js?v=1"></script><script src="daicho_mediabulk.js?v=1"></script><script src="daicho_agefix.js?v=3"></script><!-- 📝 台帳を更新したら内勤に通知（記録簿の 🔔） -->
+<script src="daicho_notify.js?v=1"></script><script src="daicho_room.js?v=2"></script><script src="daicho_terms_inline.js?v=5"></script><script src="daicho_layout.js?v=2"></script><script src="kb_backtable.js?v=3"></script><script src="daicho_dummy.js?v=6"></script><script src="daicho_dummy_week.js?v=2"></script><script src="daicho_menu.js?v=1"></script><script src="daicho_retire.js?v=3"></script><script src="daicho_mediadel.js?v=1"></script><script src="daicho_mediabulk.js?v=1"></script><script src="daicho_agefix.js?v=3"></script><!-- 📝 台帳を更新したら内勤に通知（記録簿の 🔔） -->
 <!-- ポータルに戻るボタン（全アプリ共通） --><a href="https://sakuramoong-app.github.io/portal/" title="ポータルに戻る" style="position:fixed;left:12px;bottom:12px;z-index:950;background:#fff;color:#e5638c;border:1.5px solid #ffc2d1;border-radius:99px;padding:8px 14px;font-size:13px;font-weight:800;text-decoration:none;box-shadow:0 4px 14px rgba(229,99,140,.2);font-family:inherit;">🏠 ポータル</a>
 </body>
 </html>
