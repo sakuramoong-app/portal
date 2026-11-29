@@ -1,5 +1,5 @@
 /* 📋 台帳のメニュー（2026/11/30 店長）
-   ・ボタンを「📋 メニュー」（みんな）と「👑 店長だけ」（きゃだけ）の2つにまとめた。開いた・閉じたはこのPCに覚える
+   ・ボタンを「📋 メニュー」（みんな）と「👑 店長だけ」（きゃだけ）の2つにまとめた。開くたびに閉じた状態（11/30 店長「普段閉じておこう」）
    ・？ は、カーソルを合わせると説明。押すと、その下に説明を出す（スマホでも読める）
    ・メニューを閉じていても、新しく届いたプロフ・届いた答え（未照合）の数をメニューの横に出す */
 function dkIsBoss(){ try{ return CAN_EDIT && (CLAIM.staff_role === "manager" || operatorName() === "きゃ"); }catch(e){ return false; } }
@@ -12,8 +12,6 @@ function dkMenuInit(){
   const boss = $("dkBoss"); if(boss) boss.style.display = dkIsBoss() ? "" : "none";
   ["dkMenu", "dkBoss"].forEach(id => {
     const d = $(id); if(!d || d.dataset.on) return; d.dataset.on = "1";
-    try{ if(localStorage.getItem("dkOpen_" + id) === "1") d.open = true; }catch(e){}
-    d.addEventListener("toggle", () => { try{ localStorage.setItem("dkOpen_" + id, d.open ? "1" : "0"); }catch(e){} });
   });
   dkBadgePaint();
 }
