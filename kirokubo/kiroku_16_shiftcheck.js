@@ -14,11 +14,7 @@ const scMon = ds => { const d = new Date(ds + "T12:00:00Z"), w = d.getUTCDay(); 
 function scRangeOnly(r){
   const e = String(r.error_text || "");
   if(/出勤画面にない日です[^／]*28日先まで/.test(e)) return true;
-  if(/^ekichika:/.test(String(r.store_key || ""))){
-    const ds = [...new Set(e.match(/\d{4}-\d\d-\d\d/g) || [])], base = new Date(new Date(r.at).getTime() + 3 * 3600e3).toISOString().slice(0, 10);
-    return ds.length > 0 && ds.every(d => d >= scAdd(base, 4));
-  }
-  return false;
+  return false;   // 駅チカは 2026/11/30 から7日ぜんぶ入れる → 4日先からの失敗も、かくさずに出す
 }
 // 結果 → { casts: [{ cast, what: ["駅チカ（サクラムーン池袋）", …] }], au: 朝のチェックの状態 }
 function scCollect(logs, run, jobs, okLogs){
