@@ -5177,8 +5177,7 @@ const NC_MSG = {
 {メール}`,
   after: `お疲れ様です！写メ日記の登録が完了しました。
 
-下記のURLからパスワードを設定してログインし、表示店舗が「サクラムーン池袋」になっているか確認してください。
-【姫デコのURLを貼り付け】
+シティヘブンから届いた「女の子マイページ登録」のメールのURLからパスワードを設定してログインし、表示店舗が「サクラムーン池袋」になっているか確認してください。
 
 その後、日記に
 ・タイトル
@@ -5186,7 +5185,9 @@ const NC_MSG = {
 ・写真
 を付け、「全グループ店で投稿」を選んで投稿してください。
 
-投稿後に確認作業がありますので、完了したら教えてください。`,
+投稿後に確認作業がありますので、完了したら教えてください。
+
+{ルール}`,
   rule: `【写メ日記の投稿ルール】
 ・投稿回数：1日3回以上を目安にしてください（出勤時・退勤時・お客様へのお礼日記など）
 ・会員限定：1日最低1回は、公開範囲を「ヘブン会員限定」にしてください
@@ -5195,21 +5196,35 @@ const NC_MSG = {
 ・個人情報：お客様の名前は、イニシャルなどを使って伏せてください`,
 };
 function ncCopyMsg(k){
-  const t = NC_MSG[k].replace("{メール}", ncEmail() || "");
-  navigator.clipboard.writeText(t).then(() => toast("📋 キャストに送る文をコピーしました" + (k === "after" ? "（【姫デコのURLを貼り付け】のところに、URLを入れてから送ってください）" : "")), () => prompt("ここから選んでコピーしてください", t));
+  const t = NC_MSG[k].replace("{メール}", ncEmail() || "").replace("{ルール}", NC_MSG.rule);
+  navigator.clipboard.writeText(t).then(() => toast("📋 キャストに送る文をコピーしました"), () => prompt("ここから選んでコピーしてください", t));
 }
+// 📷 写メ日記を登録する流れ（2026/11/29 店長：流れの中に、そのとき押すボタンを入れる。番号＋太字の見出し → 改行して説明 → ボタン）
 function ncFlowHtml(){
-  return `<div class="ncflow"><b>📷 写メ日記を登録する流れ</b>
-    <ol>
-      <li><b>ヘブンの写メ日記を登録</b>：キャストのメールアドレスを聞いて台帳に入れる →「📋 登録前に送る文」を送る → 下の「📷 写メ日記の登録メールを送る」</li>
-      <li><b>姫デコを登録</b>：「💌 姫デコの登録メールを送る」→ 出たURL・認証コードを「📋 登録後に送る文」に入れて送る（表示店舗が「サクラムーン池袋」か確かめてもらう）</li>
-      <li><b>同時投稿の登録を完了</b>：「🤖 全部自動で」（または「🔎 集める」→「🩷 ヘブンに入れる」）で 1〜10 をうめる。✋・⚠ の番号は手で</li>
-      <li><b>写メ日記が投稿されているか確認</b>：キャストに「全グループ店で投稿」で1回投稿してもらい、ヘブン・各媒体に出ているか見る</li>
-      <li><b>完了</b>：「📋 投稿ルール」を送る</li>
+  const x = NC_CUR || {}, em = ncEmail(), dis = x.busy ? "disabled" : "";
+  const step = (n, title, desc, btns) => `<li class="ncstep"><div class="ncstep-h"><span class="ncno2">${n}</span><b>${title}</b></div><div class="ncstep-d">${desc}</div>${btns ? `<div class="ncstep-b">${btns}</div>` : ""}</li>`;
+  return `<div class="ncflow"><div class="ncflow-t">📷 写メ日記を登録する流れ</div>
+    <ol class="ncsteps">
+      ${step(1, "メールアドレスを確定する", `キャストが在籍作成ルームでメールアドレスを入力し、キャスト台帳とつなぐと、台帳の「📧 メールアドレス」に自動で入ります（手で入れて保存してもOK）。<br>${em ? `今のアドレス：<span class="ncaddr">${esc(em)}</span>` : `<b style="color:#C0392B">⚠ 台帳の「📧 メールアドレス」が空です。先に入れて保存してください</b>`}`, "")}
+      ${step(2, "ヘブンからメールが届くことを伝える", "このあと、提出してもらったメールアドレスに「シティヘブン」からメールがいくつか届きます。こちらから連絡するまで待ってもらうよう、先に送ります。", `<button class="btn btn-primary btn-sm" onclick="ncCopyMsg('before')">📋 登録前に送る文をコピー</button>`)}
+      ${step(3, "写メ日記の登録メールを送る", "ヘブンの「女の子のアドレスを登録」に、このアドレスを入れて送ります（なりすまし防止：登録したアドレスからだけ写メ日記を投稿できるようになります）。", em ? `<button class="btn btn-primary btn-sm" onclick="ncMail('diary')" ${dis}>📷 写メ日記の登録メールを送る</button>` : "")}
+      ${step(4, "姫デコの登録メールを送る", "キャストに「女の子マイページ登録」のメールが届きます。メールのURLから、キャストがパスワードを設定してログインします。", em ? `<button class="btn btn-primary btn-sm" onclick="ncMail('hime')" ${dis}>💌 姫デコの登録メールを送る</button>` : "")}
+      ${step(5, "同時投稿先 1〜10 を発行して入れる", "各媒体で投稿用アドレスを発行・取得して、ヘブン（サクラムーン池袋）の「他サイトへの同時投稿」1〜10 に入れます（もう入っている番号はさわりません）。✋・⚠ の番号は手で入れてください。", CAN_EDIT ? `<button class="btn btn-primary btn-sm" onclick="ncAuto()" ${dis}>🤖 全部自動で（発行・取得 → ヘブンに入れる）</button>` : "")}
+      ${step(6, "登録後に送る文（投稿ルールつき）を送る", "表示店舗が「サクラムーン池袋」になっているか確かめてもらい、「全グループ店で投稿」で1回投稿してもらいます。", `<button class="btn btn-primary btn-sm" onclick="ncCopyMsg('after')">📋 登録後に送る文（投稿ルールつき）をコピー</button>`)}
+      ${step(7, "投稿されているか確認して完了", "キャストが投稿したら、ヘブン・各媒体に日記が出ているか見ます。全部出ていれば完了です。", "")}
     </ol>
     <div class="ncflow-warn">⚠ 登録と確認が終わるまでは、キャストに日記の投稿を待ってもらってください</div></div>`;
 }
 document.head.insertAdjacentHTML("beforeend", `<style>
+  .ncflow-t{font-weight:900;font-size:15px;margin-bottom:4px}
+  .ncsteps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+  .ncstep{background:#fff;border-radius:10px;padding:8px 10px;border:1px solid #F5DDB0}
+  .ncstep-h{display:flex;align-items:center;gap:8px;font-size:14.5px}
+  .ncno2{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:99px;background:#F28C28;color:#fff;font-weight:900;font-size:13px;flex:0 0 auto}
+  .ncstep-d{margin:3px 0 0 32px;font-size:13px;color:#5C4B4F;line-height:1.6}
+  .ncstep-b{margin:6px 0 0 32px;display:flex;flex-wrap:wrap;gap:6px}
+  .nccheck{margin-top:12px;padding:10px;border:1.5px dashed #D9C4CC;border-radius:12px}
+  .nccheck-h{font-weight:900;font-size:14px;color:#6b5a60}
   .ncbig{display:flex;flex-direction:column;align-items:center;gap:2px;width:100%;margin-top:6px;padding:10px 14px;border:0;border-radius:14px;background:linear-gradient(135deg,#FFB65C,#F28C28);color:#fff;font-family:inherit;font-size:15px;font-weight:900;cursor:pointer;box-shadow:0 3px 0 #D9731A}
   .ncbig small{font-size:12px;font-weight:800;opacity:.95}
   .ncbig:hover{filter:brightness(1.05)}
@@ -5245,9 +5260,10 @@ function ncPaint(){
   bg.innerHTML = `<div style="background:#fff;border-radius:16px;padding:16px;max-width:900px;width:100%;max-height:90vh;overflow:auto;font-size:14px">
     <div style="display:flex;align-items:center;gap:8px"><b style="font-size:17px">🩷 ヘブン 同時投稿先 1〜10（${esc(x.names[0] || "")}）</b><span style="margin-left:auto"></span><button class="btn btn-ghost btn-sm" onclick="if(!NC_CUR.busy) document.getElementById('ncBg').remove()">閉じる</button></div>
     ${ncFlowHtml()}
-    <div class="hint" style="margin:4px 0 8px">各媒体の管理画面から、この子の写メ日記の投稿用アドレスを集めて、ヘブン（サクラムーン池袋）の「他サイトへの同時投稿」の今の中身とくらべます。「🔎 集める」は<b>読むだけ</b>（どこも変えません）。2分くらいかかります。</div>
-    <div style="margin-top:8px"><button class="btn btn-primary" onclick="ncRun()" ${x.busy ? "disabled" : ""}>${x.busy ? "⏳ 集めています…" : "🔎 集める（読むだけ）"}</button>
-      ${CAN_EDIT && !x.busy ? `<button class="btn btn-primary ncauto" onclick="ncAuto()">🤖 全部自動で（発行・取得 → 集める → ヘブンに入れる）</button>` : ""}</div>
+    ${x.msg ? `<div class="ncmsg">${x.msg}</div>` : ""}
+    <div class="nccheck"><div class="nccheck-h">🔎 確認用：今の同時投稿先 1〜10 を見る（読むだけ）</div>
+    <div class="hint" style="margin:4px 0 8px">各媒体の管理画面から、この子の写メ日記の投稿用アドレスを集めて、ヘブン（サクラムーン池袋）の「他サイトへの同時投稿」の今の中身とくらべます。「🔎 集める」は<b>読むだけ</b>（どこも変えません）。2分くらいかかります。番号ごとの「媒体を変える」もここです。</div>
+    <div style="margin-top:8px"><button class="btn btn-ghost" onclick="ncRun()" ${x.busy ? "disabled" : ""}>${x.busy ? "⏳ 集めています…" : "🔎 集める（読むだけ）"}</button></div>
     ${r ? `${r.sakura && r.sakura.note ? `<div class="hint" style="color:#B7791F;margin-top:6px">⚠ ${esc(r.sakura.note)}</div>` : ""}
     <table class="nctbl"><tr><th>番号</th><th>媒体</th><th>集めたアドレス</th><th>ヘブン（サクラ）の今</th><th></th></tr>
       ${(r.slots || []).map(sl => { const [k, t] = judge(sl); const cur = now[sl.no - 1] || "";
@@ -5257,13 +5273,7 @@ function ncPaint(){
     ${(() => { const nw = (r.slots || []).filter(sl => judge(sl)[0] === "new"); x.newRows = nw.map(sl => ({ no: sl.no, addr: sl.addr }));
       return x.busy || (r.slots || []).length < 10 ? "" : nw.length ? `<div class="ncact"><button class="btn btn-primary" onclick="ncWrite()">🩷 🆕 の ${nw.length}こ（${nw.map(s => s.no + "番").join("・")}）をヘブンに入れる</button><div class="hint">空いている番号だけ入れます。入れたあと読みなおして、ほかの欄（写真・プロフィールなど）が変わっていないかも確かめます。</div></div>`
         : `<div class="hint" style="margin-top:6px">入れる予定の番号はありません。⚠ の番号は手で確かめてください。</div>`; })()}` : ""}
-    <div class="ncmail"><b>📨 ヘブン（サクラムーン池袋）の登録メール</b>
-      <div class="nccopy"><span class="hint">キャストに送る文：</span><button class="btn btn-ghost btn-sm" onclick="ncCopyMsg('before')">📋 登録前に送る文</button><button class="btn btn-ghost btn-sm" onclick="ncCopyMsg('after')">📋 登録後に送る文（姫デコのURLつき）</button><button class="btn btn-ghost btn-sm" onclick="ncCopyMsg('rule')">📋 投稿ルール</button></div>
-      ${ncEmail() ? `<div class="hint">あて先：<span class="ncaddr">${esc(ncEmail())}</span>（台帳の「📧 メールアドレス」）</div>
-        <button class="btn btn-ghost btn-sm" onclick="ncMail('diary')" ${x.busy ? "disabled" : ""}>📷 写メ日記の登録メールを送る</button>
-        <button class="btn btn-ghost btn-sm" onclick="ncMail('hime')" ${x.busy ? "disabled" : ""}>💌 姫デコの登録メールを送る</button>`
-        : `<div class="hint">台帳の「📧 メールアドレス」が空です。先に入れて保存してください。</div>`}</div>
-    ${x.msg ? `<div class="ncmsg">${x.msg}</div>` : ""}
+    </div>
   </div>`;
   if(!document.getElementById("ncCss")) document.head.insertAdjacentHTML("beforeend", `<style id="ncCss">
     .ncbtnrow{margin-top:6px}
