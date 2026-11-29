@@ -41,7 +41,15 @@ async function dwSave(){
   try{
     const body = $("dmBody"); if(!body || body.querySelector(".dwbtn")) return r;
     const n = (dmList || []).filter(d => d.store_key === dmStore && dwPure(d)).length;
-    body.insertAdjacentHTML("afterbegin", `<div class="dwbar"><button type="button" class="btn btn-ghost btn-sm dwbtn" onclick="dwOpen()">🗓 完全ダミーの毎週の固定シフト（一括）</button><small>完全ダミー ${n}人・毎朝7時に公式HP・媒体へ自動</small></div>`);
+    body.insertAdjacentHTML("afterbegin", `<details class="dwhelp"><summary>❓ ダミーが増えた・減ったときは？</summary>
+      <ol>
+        <li><b>増えたとき</b>：いちばん下の「ダミー名を足す」に、公式HPと同じ名前を書いて「足す」。公式HPの番号とプロフは自動で入ります（入らなかったら「✏️ 直す」で番号を入れて「📥 公式HPからプロフを読む」）。</li>
+        <li><b>本物の子がいるダミー</b>：「✏️ 直す」で「👤 本物」と「🗓 シフトを使う子」をえらんで保存 → その子のシフトが公式HP・媒体に入ります。</li>
+        <li><b>完全ダミー（本物もシフトを使う子もいない）</b>：上の「🗓 完全ダミーの毎週の固定シフト」で曜日ごとの時間を入れて保存 → 毎朝7時に公式HP・媒体に自動で入ります。</li>
+        <li><b>減ったとき</b>：「✏️ 直す」→「🗑 一覧から外す」。ロボットはその子を入れなくなります。公式HP・媒体にのっている子は、そちらで手で消してください。</li>
+      </ol>
+      <div>「📥 全部まとめて読む」は、プロフが空いている子に公式HPのプロフを入れるだけのボタンです（足す・外すはしません）。</div></details>
+      <div class="dwbar"><button type="button" class="btn btn-ghost btn-sm dwbtn" onclick="dwOpen()">🗓 完全ダミーの毎週の固定シフト（一括）</button><small>完全ダミー ${n}人・毎朝7時に公式HP・媒体へ自動</small></div>`);
   }catch(e){}
   return r;
 }; }
@@ -50,5 +58,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .dwtbl{width:100%;border-collapse:collapse;font-size:13px} .dwtbl th,.dwtbl td{border-bottom:1px solid #F3D6E0;padding:4px;text-align:left}
   .dwtbl th{background:#FFF0F5;font-size:12px;text-align:center} .dwtbl small{display:block;color:#9C8B8F;font-size:11px}
   .dwin{width:100%;min-width:64px;box-sizing:border-box;font-family:inherit;font-size:13px;padding:4px 6px;border:1.5px solid #E5D9F2;border-radius:8px;text-align:center}
+  .dwhelp{background:#FFF8E1;border:1.5px solid #F5D98B;border-radius:12px;padding:6px 12px;margin-bottom:8px;font-size:13px}
+  .dwhelp summary{cursor:pointer;font-weight:800;color:#8A5A00} .dwhelp ol{margin:6px 0;padding-left:20px} .dwhelp li{margin:3px 0} .dwhelp div{color:var(--sub,#7A6670)}
   .dwin.bad{border-color:#E5484D;background:#FFF1F1}
 </style>`);
