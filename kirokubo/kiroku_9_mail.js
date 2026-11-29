@@ -50,6 +50,7 @@ function mailOptCode(label, g){
   return hit ? hit.code : "";
 }
 let MAIL_OTHER_OK = false;   // 📝 メールの「その他」を読んで確認した（2026/11/29）
+let MAIL_LEFT = [], MAIL_LEFT_OK = false;   // 📄 メールの入れられなかったところ（読んで確認するまで必須）2026/11/29
 let MAIL_LAST = null;
 function mailApply(o, quiet){
   o = o || MAIL_LAST; if(!o) return;
@@ -87,21 +88,48 @@ function mailApply(o, quiet){
   if(!store){ left.push("売上店舗（えらんでから「もう一度入れる」でキャスト・コース・オプションも入ります）"); }
   else {
     const g = storeGroup(store);
-    if(o.cast){
+    const rawCast = o.rawCast || ("ご希望のキャスト: " + (o.castNo ? o.castNo + ":" : "") + o.cast);
+    if(o.cast && isDummyStore(store)){
+      // 18・極門（2026/11/29）：メールの名前が「その子の専用の名前」なら本物の一覧から、ダミー名ならダミー名をえらぶ
+      const nm = String(o.cast).trim(), own = typeof ownersOf === "function" ? ownersOf(store, nm) : [];
+      try{ renderDummy(); }catch(e){}
+      if(own.length === 1 && typeof setDmMode === "function" && $("f_named")){ setDmMode("named"); $("f_named").value = own[0].id; try{ onNamedPick(true); }catch(e){} done.push("キャスト（" + nm + "）"); }
+      else if([...$("f_dummy").options].some(x => x.value === nm)){ if(typeof setDmMode === "function") setDmMode("dummy"); $("f_dummy").value = nm; fire($("f_dummy")); done.push("ダミー名（" + nm + "）"); }
+      else left.push(rawCast);
+    } else if(o.cast){
       const c = typeof castByRaw === "function" ? castByRaw(o.cast) : null;
       if(c){ if(![...$("f_cast").options].some(x => x.value === c.id) && $("f_castAll")){ $("f_castAll").checked = true; fillCastSel(); }
-        $("f_cast").value = c.id; if($("f_cast").value === c.id){ onCast(); done.push("キャスト"); } else left.push("キャスト（" + o.cast + "）"); }
-      else left.push("キャスト（" + o.cast + "）");
+        $("f_cast").value = c.id; if($("f_cast").value === c.id){ onCast(); done.push("キャスト"); } else left.push(rawCast); }
+      else left.push(rawCast);
     }
-    if(o.course && $("f_course")){ const v = [...$("f_course").options].find(x => x.value === o.course); if(v){ $("f_course").value = o.course; fire($("f_course")); done.push("コース"); } else left.push("コース（" + o.course + "分）"); }
+    if(o.course && $("f_course")){ const v = [...$("f_course").options].find(x => x.value === o.course); if(v){ $("f_course").value = o.course; fire($("f_course")); done.push("コース"); } else left.push(o.rawCourse || "コース時間: " + o.course + "分"); }
+    else if(o.rawCourse) left.push(o.rawCourse);
     const yes = o.opts.filter(x => x.yes), af = yes.some(x => mailOptCode(x.label, g) === "af"), raf = yes.some(x => mailOptCode(x.label, g) === "gyakuaf");
     if(o.opts.some(x => /AF（/.test(x.label))){ setRadio("f_afw", af ? "yes" : "no"); setRadio("f_rafw", raf ? "yes" : "no"); try{ onAfWish(); }catch(e){} done.push("AF・逆AF"); }
+    // オプション：このお店のオプションにあればチェック（書きこみはメモに）／なければ無料のプレイは「希望プレイ」に／それ以外はメールの行のまま出す（2026/11/29）
+    let nOpt = 0, nPlay = 0;
     yes.forEach(x => {
-      if(/3P/.test(x.label)){ left.push("3P（上の「👥 3P・4P」で）"); return; }
-      const code = mailOptCode(x.label, g); if(!code || code === "af" || code === "gyakuaf") { if(!code) left.push("オプション（" + x.label.replace(/（.*$/, "") + "）"); return; }
-      const b = $("o_" + code); if(b && !b.checked){ b.checked = true; fire(b); }
+      const raw = x.raw || x.label.replace(/（.*$/, "");
+      if(/3P|4P/.test(x.label)){ left.push(raw + "　→ 上の「👥 3P・4P」で"); return; }
+      const code = mailOptCode(x.label, g);
+      if(code === "af" || code === "gyakuaf") return;
+      const b = code && $("o_" + code);
+      if(b){ if(!b.checked){ b.checked = true; fire(b); } const mm = $("om_" + code); if(x.memo && mm && !mm.value.trim()){ mm.value = String(x.memo).slice(0, 60); fire(mm); } nOpt++; return; }
+      if(!/有料/.test(x.label) && !x.text && $("f_play")){ playAdd(x.label.replace(/[（(].*$/, "").replace(/[？?]$/, "").trim()); nPlay++; return; }
+      left.push(raw);
     });
-    if(yes.length) done.push("オプション");
+    if(nOpt) done.push("オプション" + nOpt + "こ");
+    if(nPlay) done.push("希望プレイ" + nPlay + "こ");
+    // 💴 その他の文・入れられなかった行に、このお店の有料オプションの名前があれば、チェックする（「×・不要・なし・いらない」がある行はのぞく）2026/11/29
+    { const scan = [o.other || ""].concat(left).join("\n").split(/\n|。/).map(s => s.trim()).filter(Boolean), hit = [];
+      M.options.filter(op => op.store_group === g && !["af", "gyakuaf"].includes(op.code) && !/3p|4p/i.test(op.code)).forEach(op => {
+        const core = String(op.label || "").replace(/^[^\p{L}\p{N}]+/u, "").replace(/[（(].*$/, "").replace(/^キャスト/, "").trim(); if(core.length < 2) return;
+        const line = scan.find(s => s.includes(core) && !/[×✕]|不要|なし|無し|いらない|いりません|NG/.test(s)); if(!line) return;
+        const b = $("o_" + op.code); if(!b || b.checked) return;
+        b.checked = true; fire(b); hit.push(core);
+        const mm = $("om_" + op.code); if(mm && !mm.value.trim()){ const memo = line.replace(/^[^:：]*[:：]\s*/, "").slice(0, 60); if(memo && memo !== core){ mm.value = memo; fire(mm); } }
+      });
+      if(hit.length) done.push("文からオプション（" + hit.join("・") + "）"); }
   }
   // その他 → 備考に
   if(o.other && typeof formPending !== "undefined" && !editing && !formPending.some(x => String(x.text).includes(o.other.slice(0, 20)))){
@@ -110,7 +138,11 @@ function mailApply(o, quiet){
   }
   try{ recalc(); }catch(e){}
   const el = $("mailRes");
-  if(el) el.innerHTML = `<div class="mailok">✅ 入れたもの：${done.join("・") || "なし"}</div>${left.length ? `<div class="mailng">⚠️ 手で入れてください：${left.map(esc).join("／")}</div>` : ""}
+  // 📄 入れられなかったところは、読んで ✅ するまで必須（2026/11/29 店長）。中身が前と同じなら、チェックはそのまま
+  if(left.join("\n") !== MAIL_LEFT.join("\n")) MAIL_LEFT_OK = false;
+  MAIL_LEFT = left.slice();
+  if(el) el.innerHTML = `<div class="mailok">✅ 入れたもの：${done.join("・") || "なし"}</div>${left.length ? `<div class="mailleft"><div class="mailng">⚠️ 入れられなかったところ（メールの文のまま。手で入れてください）</div><div class="mailraw">${left.map(esc).join("\n")}</div>
+    <label class="mailother-ok"><input type="checkbox" id="mailLeftChk" ${MAIL_LEFT_OK ? "checked" : ""} onchange="MAIL_LEFT_OK=this.checked;try{paintReqBar()}catch(e){}"> 入れられなかったところを読んで、手で入れた・確認した</label></div>` : ""}
     ${store ? "" : `<button type="button" class="btn btn-ghost btn-sm" onclick="mailApply()">🔁 もう一度入れる（売上店舗をえらんだあと）</button>`}`
     // 📝 その他の文は、ここにも全部出す（備考に入るだけだと見のがす。2026/11/29 店長）→「備考を確認した」まで必須項目に
     + (o.other ? `<div class="mailother"><div class="mailother-h">📝 備考を確認してください（メールの「その他」など）</div><div class="mailother-t">${esc(o.other)}</div>
@@ -139,7 +171,7 @@ function mailGo(){
 // 受付の電話番号の上に「✉ メールを貼る」と、結果の欄
 { const __ofMail = openForm; openForm = function(id){
   const r = __ofMail.apply(this, arguments);
-  MAIL_LAST = null; MAIL_OTHER_OK = false;
+  MAIL_LAST = null; MAIL_OTHER_OK = false; MAIL_LEFT = []; MAIL_LEFT_OK = false;
   try{
     const ph = $("f_phone"), f = ph && ph.closest(".f");
     if(f && !$("mailBar")) f.insertAdjacentHTML("beforebegin", `<div id="mailBar" class="mailbar"><button type="button" class="btn btn-ghost btn-sm" onclick="mailOpen()">✉ メール予約を貼る</button><span class="hint">予約メールが来たときは、ここに貼ると受付に入ります</span><div id="mailRes"></div></div>`);
@@ -473,6 +505,9 @@ function mailOptList(s){
   if(!o.cast){ const m = t.match(/(?:ご希望のキャスト|ご希望の女の子|キャスト|女の子)\s*[：:]\s*(?:(\d+)\s*[:：])?\s*([^\n]+)/); if(m){ o.castNo = m[1] || ""; o.cast = m[2].trim(); } }
   if(!o.course){ const m = t.match(/コース[^\n：:]*[：:]\s*[^\n]*?(\d+)\s*分/); if(m) o.course = m[1]; }
   if(!o.store){ const m = t.match(/(?:店舗名|店舗|お店)\s*[：:]\s*([^\n]+)/); if(m) o.store = m[1].trim(); }
+  // 入れられなかったときに、メールの行のまま出す用（2026/11/29）
+  o.rawCast = (t.match(/^[^\n]*ご希望のキャスト[^\n]*$/m) || [])[0] || "";
+  o.rawCourse = (t.match(/^(?:コース時間|コース|時間)[ \t]*[：:][^\n]*$/gm) || []).map(s => s.trim()).join("\n");
   mailOfficialMore(t, o);
   return o;
 }; }
@@ -496,7 +531,7 @@ function mailOfficialMore(t, o){
   if(inline){
     const toks = inline.split(/\s+/).filter(Boolean);
     af = toks.includes("AF"); raf = toks.includes("逆AF");
-    toks.filter(x => x !== "AF" && x !== "逆AF").forEach(x => { if(/お客様/.test(x)) notes.push(x); else opts.push({ label: x + "（希望）", yes: true }); });
+    toks.filter(x => x !== "AF" && x !== "逆AF").forEach(x => { if(/お客様/.test(x)) notes.push(x); else opts.push({ label: x + "（希望）", yes: true, raw: x }); });
     o.storeKey = o.storeKey || "gyakuanal";
   }
   // 1行ずつ「項目: 中身」
@@ -507,10 +542,12 @@ function mailOfficialMore(t, o){
     if(/AF\s*[\/／・]\s*逆AF/.test(nl)){ af = /どちらも|両方/.test(v) || /(^|[^逆])AF/.test(v); raf = /どちらも|両方|逆AF/.test(v); return; }
     if(/逆AF/.test(nl)){ raf = yesv(v) || (/逆AF/.test(v) && !/無し|なし/.test(v)); if(!/^[〇○◯×✕]$/.test(v) && !/^(無し|なし)$/.test(v)) notes.push(label.replace(/[（(].*$/, "") + "：" + v); opts.push({ label: "逆AF（希望）", yes: raf }); return; }
     if(/(^|[^逆])AF/.test(nl)){ af = yesv(v) || (/AF/.test(v) && !/無し|なし/.test(v)); if(!/^[〇○◯×✕]$/.test(v) && !/^(無し|なし)$/.test(v)) notes.push(label.replace(/[（(？?].*$/, "") + "：" + v); opts.push({ label: "AF（希望）", yes: af }); return; }
-    if(/^[〇○◯]/.test(v)){ opts.push({ label: /（(無料|有料)/.test(label) ? label : label + "（希望）", yes: true }); const ex = v.replace(/^[〇○◯]\s*/, ""); if(ex) notes.push(label.replace(/[（(].*$/, "") + "：" + ex); return; }
-    if(/^[×✕xX]$/.test(v)){ opts.push({ label: /（(無料|有料)/.test(label) ? label : label + "（希望）", yes: false }); return; }
+    // 11/29：入れられなかったものは、メールの行のまま出す（raw）。「〇黒」「OL」「1枚」のような書きこみは、オプションのメモ（memo）に
+    const base = /（(無料|有料)/.test(label) ? label : label + "（希望）";
+    if(/^[〇○◯]/.test(v)){ opts.push({ label: base, yes: true, memo: v.replace(/^[〇○◯]\s*/, ""), raw: l.trim() }); return; }
+    if(/^[×✕xX]$/.test(v)){ opts.push({ label: base, yes: false, raw: l.trim() }); return; }
     if(/^(なし|無し|不要|いいえ)$/.test(v)) return;
-    notes.push(label.replace(/[（(].*$/, "").replace(/[？?]$/, "") + "：" + v);
+    opts.push({ label: base, yes: true, memo: v, raw: l.trim(), text: true });
   });
   // AF・逆AF は1つずつ（ラジオ用）
   const rest = opts.filter(x => !/^(逆)?AF（/.test(x.label));
@@ -535,6 +572,7 @@ function mailOfficialMore(t, o){
 { const __mrMail = missingRequired; missingRequired = function(){
   const l = __mrMail.apply(this, arguments);
   try{ if(!editing && MAIL_LAST && String(MAIL_LAST.other || "").trim() && !MAIL_OTHER_OK) l.push(["備考確認（メールのその他）", "mailOtherChk"]); }catch(e){}
+  try{ if(!editing && MAIL_LAST && MAIL_LEFT.length && !MAIL_LEFT_OK) l.push(["メールの残り確認（入れられなかったところ）", "mailLeftChk"]); }catch(e){}
   return l;
 }; }
 document.head.insertAdjacentHTML("beforeend", `<style>
@@ -543,4 +581,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .mailother-t{white-space:pre-wrap;font-size:13.5px;line-height:1.6;color:#4A3A3F;background:#fff;border-radius:8px;padding:6px 8px;max-height:260px;overflow:auto}
   .mailother-ok{display:flex;gap:6px;align-items:center;margin-top:6px;font-weight:800;font-size:13px;cursor:pointer;color:#8A6100}
   .mailother-ok input{transform:scale(1.3)}
+</style>`);
+document.head.insertAdjacentHTML("beforeend", `<style>
+  .mailraw{white-space:pre-wrap;font-size:13px;line-height:1.65;background:#FFF5F5;border:1.5px solid #F3B7B9;border-radius:10px;padding:6px 10px;color:#5C3B3F;font-family:inherit}
 </style>`);
