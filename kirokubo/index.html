@@ -5147,19 +5147,38 @@ let NC_OVER = {}, NC_EDIT = 0;
 const NC_DEF = { 1: ["joho", "sakuramoon"], 2: ["joho", "lana_kinshi"], 3: ["joho", "gyakuanal"], 4: ["joho", "lana_uguisu"], 5: ["joho", "dressgarden"], 6: ["joho", "peachmoon"], 7: ["manzoku", "sakuramoon"], 8: ["fuja", "lana_uguisu"], 9: ["pure", "sakuramoon"], 10: ["heaven", "lana_uguisu"] };
 const NC_MEDIA = [["joho", "口コミ情報局"], ["manzoku", "マンゾク"], ["fuja", "風俗じゃぱん"], ["pure", "ぴゅあらば"], ["heaven", "ヘブン"], ["ekichika", "駅チカ"]];
 const NC_STORES = ["sakuramoon", "lana_uguisu", "lana_kinshi", "dressgarden", "peachmoon", "gyakuanal", "cutie", "eighteen", "gokumon"];
-async function ncOverLoad(){ try{ const r = q(await sb.from("kb_settings").select("value").eq("key", "heaven_fwd_slots").maybeSingle()); NC_OVER = (r && r.value && typeof r.value === "object") ? r.value : {}; }catch(e){ NC_OVER = {}; } }
+// 媒体を変える：全員（kb_settings heaven_fwd_slots の "1"〜"10"）／この子だけ（"c:キャストのid" の中の "1"〜"10"）。この子だけのほうが強い（2026/11/29）
+let NC_ALL = {};
+const ncNum = o => Object.fromEntries(Object.entries(o || {}).filter(([k, v]) => /^\d+$/.test(k) && v && v.media));
+function ncEff(){ const cid = NC_CUR && NC_CUR.cid; NC_OVER = Object.assign({}, ncNum(NC_ALL), cid ? ncNum(NC_ALL["c:" + cid]) : {}); return NC_OVER; }
+async function ncOverLoad(){ try{ const r = q(await sb.from("kb_settings").select("value").eq("key", "heaven_fwd_slots").maybeSingle()); NC_ALL = (r && r.value && typeof r.value === "object") ? r.value : {}; }catch(e){ NC_ALL = {}; } ncEff(); }
 function ncSlotEdit(no){
   if(!CAN_EDIT || (NC_CUR && NC_CUR.busy)) return "";
-  if(NC_EDIT !== no) return `<a href="javascript:void 0" class="ncchg" onclick="NC_EDIT=${no};ncPaint()">媒体を変える</a>`;
+  const cid = NC_CUR && NC_CUR.cid, mine = cid && (NC_ALL["c:" + cid] || {})[no];
+  const tag = mine ? `<small class="ncmine">（この子だけ）</small>` : ncNum(NC_ALL)[no] ? `<small class="ncmine">（全員で変えた）</small>` : "";
+  if(NC_EDIT !== no) return `${tag}<a href="javascript:void 0" class="ncchg" onclick="NC_EDIT=${no};ncPaint()">媒体を変える</a>`;
   const cur = NC_OVER[no] || { media: NC_DEF[no][0], store: NC_DEF[no][1] };
   const opts = NC_MEDIA.flatMap(([m, ml]) => NC_STORES.map(s => `<option value="${m}|${s}" ${cur.media === m && cur.store === s ? "selected" : ""}>${ml} ${esc(STORE_LABEL_OF ? STORE_LABEL_OF(PROF_STORE_OF[s] || s) : s)}</option>`)).join("");
-  return `<div class="ncchgbox"><select id="ncSel_${no}">${opts}</select><button class="btn btn-primary btn-sm" onclick="ncSlotSave(${no})">保存</button><button class="btn btn-ghost btn-sm" onclick="NC_EDIT=0;ncPaint()">やめる</button>${NC_OVER[no] ? `<a href="javascript:void 0" class="ncchg" onclick="ncSlotSave(${no},true)">はじめの媒体にもどす</a>` : ""}</div>`;
+  return `${tag}<div class="ncchgbox"><select id="ncSel_${no}">${opts}</select>
+    <button class="btn btn-primary btn-sm" onclick="ncSlotSave(${no},'cast')">この子だけ保存</button><button class="btn btn-ghost btn-sm" onclick="ncSlotSave(${no},'all')">全員に保存</button>
+    <button class="btn btn-ghost btn-sm" onclick="NC_EDIT=0;ncPaint()">やめる</button>
+    ${mine ? `<a href="javascript:void 0" class="ncchg" onclick="ncSlotSave(${no},'castReset')">この子だけの変更をやめる</a>` : ""}${ncNum(NC_ALL)[no] ? `<a href="javascript:void 0" class="ncchg" onclick="ncSlotSave(${no},'allReset')">全員の変更をやめる（はじめの媒体に）</a>` : ""}</div>`;
 }
-async function ncSlotSave(no, reset){
-  const v = reset ? null : String(($("ncSel_" + no) || {}).value || "").split("|");
-  const next = Object.assign({}, NC_OVER);
-  if(!v || (v[0] === NC_DEF[no][0] && v[1] === NC_DEF[no][1])) delete next[no]; else next[no] = { media: v[0], store: v[1] };
-  try{ q(await sb.from("kb_settings").upsert({ key: "heaven_fwd_slots", value: next, note: "🩷 ヘブン同時投稿先：番号ごとに読む媒体（台帳の「媒体を変える」）" })); NC_OVER = next; NC_EDIT = 0; toast("保存しました。" + no + "番を読みなおします"); }
+async function ncSlotSave(no, scope){
+  const cid = NC_CUR && NC_CUR.cid; scope = scope || "all";
+  const v = /Reset$/.test(scope) ? null : String(($("ncSel_" + no) || {}).value || "").split("|");
+  const next = JSON.parse(JSON.stringify(NC_ALL || {}));
+  if(scope === "all" || scope === "allReset"){
+    if(!v || (v[0] === NC_DEF[no][0] && v[1] === NC_DEF[no][1])) delete next[no]; else next[no] = { media: v[0], store: v[1] };
+  } else {
+    if(!cid) return;
+    const m = next["c:" + cid] = Object.assign({}, next["c:" + cid] || {});
+    const base = ncNum(next)[no] || { media: NC_DEF[no][0], store: NC_DEF[no][1] };
+    if(!v || (v[0] === base.media && v[1] === base.store)) delete m[no]; else m[no] = { media: v[0], store: v[1] };
+    if(!Object.keys(m).length) delete next["c:" + cid];
+  }
+  try{ q(await sb.from("kb_settings").upsert({ key: "heaven_fwd_slots", value: next, note: "🩷 ヘブン同時投稿先：番号ごとに読む媒体（台帳の「媒体を変える」。c:キャスト＝この子だけ）" })); NC_ALL = next; ncEff(); NC_EDIT = 0;
+    toast((/^cast/.test(scope) ? "この子だけ" : "全員") + "で保存しました。" + no + "番を読みなおします"); }
   catch(e){ toast("保存できませんでした：" + (e.message || e)); return; }
   ncPaint();
   const x = NC_CUR; if(!x || !x.res || x.busy) return;   // 集めたあとなら、その番号だけ読みなおす
@@ -5168,6 +5187,7 @@ async function ncSlotSave(no, reset){
   catch(e){}
   x.busy = false; ncPaint();
 }
+document.head.insertAdjacentHTML("beforeend", `<style>.ncmine{display:block;color:#C2185B;font-weight:800}</style>`);
 const NC_MSG = {
   before: `お疲れ様です！
 
