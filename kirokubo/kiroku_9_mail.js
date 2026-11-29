@@ -49,6 +49,7 @@ function mailOptCode(label, g){
     || (/射精/.test(label) && !/無限/.test(label) ? list.find(x => /射精/.test(x.label) && !/無限/.test(x.label)) : null);
   return hit ? hit.code : "";
 }
+let MAIL_OTHER_OK = false;   // 📝 メールの「その他」を読んで確認した（2026/11/29）
 let MAIL_LAST = null;
 function mailApply(o, quiet){
   o = o || MAIL_LAST; if(!o) return;
@@ -110,7 +111,11 @@ function mailApply(o, quiet){
   try{ recalc(); }catch(e){}
   const el = $("mailRes");
   if(el) el.innerHTML = `<div class="mailok">✅ 入れたもの：${done.join("・") || "なし"}</div>${left.length ? `<div class="mailng">⚠️ 手で入れてください：${left.map(esc).join("／")}</div>` : ""}
-    ${store ? "" : `<button type="button" class="btn btn-ghost btn-sm" onclick="mailApply()">🔁 もう一度入れる（売上店舗をえらんだあと）</button>`}`;
+    ${store ? "" : `<button type="button" class="btn btn-ghost btn-sm" onclick="mailApply()">🔁 もう一度入れる（売上店舗をえらんだあと）</button>`}`
+    // 📝 その他の文は、ここにも全部出す（備考に入るだけだと見のがす。2026/11/29 店長）→「備考を確認した」まで必須項目に
+    + (o.other ? `<div class="mailother"><div class="mailother-h">📝 備考を確認してください（メールの「その他」など）</div><div class="mailother-t">${esc(o.other)}</div>
+      <label class="mailother-ok"><input type="checkbox" id="mailOtherChk" ${MAIL_OTHER_OK ? "checked" : ""} onchange="MAIL_OTHER_OK=this.checked;try{paintReqBar()}catch(e){}"> 読んで確認した（質問・オプション・コースの希望があれば、返信やオプションに入れた）</label></div>` : "");
+  try{ paintReqBar(); }catch(e){}
   if(!quiet) toast("✉ メールの内容を入れました。確認してから登録してください");
 }
 function mailOpen(){
@@ -134,7 +139,7 @@ function mailGo(){
 // 受付の電話番号の上に「✉ メールを貼る」と、結果の欄
 { const __ofMail = openForm; openForm = function(id){
   const r = __ofMail.apply(this, arguments);
-  MAIL_LAST = null;
+  MAIL_LAST = null; MAIL_OTHER_OK = false;
   try{
     const ph = $("f_phone"), f = ph && ph.closest(".f");
     if(f && !$("mailBar")) f.insertAdjacentHTML("beforebegin", `<div id="mailBar" class="mailbar"><button type="button" class="btn btn-ghost btn-sm" onclick="mailOpen()">✉ メール予約を貼る</button><span class="hint">予約メールが来たときは、ここに貼ると受付に入ります</span><div id="mailRes"></div></div>`);
@@ -526,3 +531,16 @@ function mailOfficialMore(t, o){
   }
   if(notes.length) o.other = notes.join("\n") + (o.other ? "\n" + o.other : "");
 }
+// 📝 メールの「その他」があるときは、必須項目リストに「備考確認」（読んで ✅ するまで）2026/11/29 店長
+{ const __mrMail = missingRequired; missingRequired = function(){
+  const l = __mrMail.apply(this, arguments);
+  try{ if(!editing && MAIL_LAST && String(MAIL_LAST.other || "").trim() && !MAIL_OTHER_OK) l.push(["備考確認（メールのその他）", "mailOtherChk"]); }catch(e){}
+  return l;
+}; }
+document.head.insertAdjacentHTML("beforeend", `<style>
+  .mailother{border:2.5px solid #F2B705;background:#FFFBEA;border-radius:12px;padding:8px 10px;margin-top:4px}
+  .mailother-h{font-weight:900;color:#8A6100;font-size:13.5px;margin-bottom:4px}
+  .mailother-t{white-space:pre-wrap;font-size:13.5px;line-height:1.6;color:#4A3A3F;background:#fff;border-radius:8px;padding:6px 8px;max-height:260px;overflow:auto}
+  .mailother-ok{display:flex;gap:6px;align-items:center;margin-top:6px;font-weight:800;font-size:13px;cursor:pointer;color:#8A6100}
+  .mailother-ok input{transform:scale(1.3)}
+</style>`);
