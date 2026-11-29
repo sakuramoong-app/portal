@@ -141,3 +141,55 @@ setInterval(() => {
     if(hvSkOn() && KB.CAN_EDIT && day === KB.bizDateOf() && !HV_SK_BUSY && Date.now() > HV_SK_BACKOFF) hvSkSync(true, false, true);
   }catch(e){ console.warn("hvSk 10分", e); }
 }, 10 * 60000);
+
+/* 💬 即ヒメのコメントが未登録の子（2026/11/29 店長）：ヘブンの即ヒメ画面で「コメント未登録」の子を、即ヒメ連動の下に出す
+   ・その場でコメントを書いて「登録」→ ロボットがヘブンに登録して、読みなおして確かめる（30文字まで）
+   ・サクラムーン池袋・ラナ鶯谷。今日のページで、編集できる人の画面だけ。15分ごとに見なおす */
+let HV_CM = { list: [], at: 0, busy: false, err: "", sending: {} };
+async function hvCmLoad(force){
+  if(HV_CM.busy || !KB.CAN_EDIT || day !== KB.bizDateOf()) return;
+  if(!force && Date.now() - HV_CM.at < 14 * 60000) return;
+  HV_CM.busy = true; let err = "";
+  const list = [];
+  for(const k of Object.keys(HV_SK_STORES)){
+    try{
+      const { data, error } = await sb.functions.invoke("hp-shift-sync", { body: { action: "heaven_sokuhime", store: k, mode: "comments" } });
+      if(error || !data || data.ok === false) throw new Error((data && data.error) || (error && error.message) || "つながりませんでした");
+      (data.girls || []).filter(g => !g.has).forEach(g => list.push({ store: k, id: g.id, name: g.name }));
+    }catch(e){ err += HV_SK_STORES[k] + "：" + (e.message || e) + "　"; }
+  }
+  HV_CM = Object.assign(HV_CM, { list, at: Date.now(), busy: false, err });
+  hvCmPaint();
+}
+function hvCmPaint(){
+  const bar = $("hvSkBar"); if(!bar) return;
+  let el = $("hvCmBox");
+  if(!HV_CM.list.length && !HV_CM.err){ if(el) el.remove(); return; }
+  if(!el){ bar.insertAdjacentHTML("afterend", `<div id="hvCmBox" class="hvcm"></div>`); el = $("hvCmBox"); }
+  el.innerHTML = HV_CM.list.length ? `<div class="hvcm-h">💬 ヘブン即ヒメのコメントが未登録（${HV_CM.list.length}人）<span class="hint2">書いて「登録」を押すと、ヘブンに入ります（30文字まで）</span></div>`
+      + HV_CM.list.map((x, i) => `<div class="hvcm-row"><b>${esc(x.name)}</b><small>${esc(HV_SK_STORES[x.store])}</small>
+        <input id="hvcm_${i}" maxlength="30" placeholder="例：落ち着いた日本美人NH（30文字まで）" ${HV_CM.sending[x.store + x.id] ? "disabled" : ""}>
+        <button class="btn btn-primary btn-sm" onclick="hvCmSend(${i})" ${HV_CM.sending[x.store + x.id] ? "disabled" : ""}>${HV_CM.sending[x.store + x.id] ? "登録しています…" : "登録"}</button></div>`).join("")
+    : `<div class="hvcm-err">⚠️ 即ヒメのコメントを読めませんでした：${esc(HV_CM.err)}</div>`;
+}
+async function hvCmSend(i){
+  const x = HV_CM.list[i], inp = $("hvcm_" + i); if(!x || !inp) return;
+  const text = inp.value.trim(); if(!text){ toast("コメントを書いてください"); inp.focus(); return; }
+  HV_CM.sending[x.store + x.id] = true; hvCmPaint(); $("hvcm_" + i) && ($("hvcm_" + i).value = text);
+  try{
+    const { data, error } = await sb.functions.invoke("hp-shift-sync", { body: { action: "heaven_sokuhime", store: x.store, mode: "comment_set", id: x.id, name: x.name, text, by: KB.operatorName() } });
+    if(error || !data || !data.ok) throw new Error((data && data.error) || (error && error.message) || "つながりませんでした");
+    toast("💬 " + x.name + " の即ヒメコメントを登録しました：" + data.after);
+    HV_CM.list = HV_CM.list.filter(y => y !== x);
+  }catch(e){ toast("ヘブンに登録できませんでした：" + (e.message || e)); }
+  delete HV_CM.sending[x.store + x.id]; hvCmPaint();
+}
+{ const __hpCm = hvSkPaint; hvSkPaint = function(){ const r = __hpCm.apply(this, arguments); try{ hvCmPaint(); hvCmLoad(false); }catch(e){} return r; }; }
+setInterval(() => { try{ hvCmLoad(false); }catch(e){} }, 15 * 60000);
+document.head.insertAdjacentHTML("beforeend", `<style>
+  .hvcm{background:#FFF6FA;border:2px solid #F3A6C4;border-radius:12px;padding:8px 10px;margin:0 0 8px;font-size:13px}
+  .hvcm-h{font-weight:900;color:#B0215A;margin-bottom:4px;display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}
+  .hvcm-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:3px 0}
+  .hvcm-row small{color:#9C6B80} .hvcm-row input{flex:1;min-width:14em;font-family:inherit;font-size:13px;padding:4px 8px;border:1.5px solid #F3C2D6;border-radius:9px}
+  .hvcm-err{color:#c00;font-weight:700}
+</style>`);
