@@ -5257,6 +5257,7 @@ function ncPaint(){
     if(!cur && dupAt >= 0) return ["dup", "⚠ 同じアドレスが " + (dupAt + 1) + "番に入っている（入れない）"];
     if(!cur) return ["new", "🆕 入れる予定"];
     return ["diff", "⚠ ちがうものが入っている（さわらない）"]; };
+  const keepTop = bg.firstElementChild ? bg.firstElementChild.scrollTop : 0;   // 描きなおしても、いまの場所のまま（「媒体を変える」で上にとばないように 2026/11/29）
   bg.innerHTML = `<div style="background:#fff;border-radius:16px;padding:16px;max-width:900px;width:100%;max-height:90vh;overflow:auto;font-size:14px">
     <div style="display:flex;align-items:center;gap:8px"><b style="font-size:17px">🩷 ヘブン 同時投稿先 1〜10（${esc(x.names[0] || "")}）</b><span style="margin-left:auto"></span><button class="btn btn-ghost btn-sm" onclick="if(!NC_CUR.busy) document.getElementById('ncBg').remove()">閉じる</button></div>
     ${ncFlowHtml()}
@@ -5275,6 +5276,7 @@ function ncPaint(){
         : `<div class="hint" style="margin-top:6px">入れる予定の番号はありません。⚠ の番号は手で確かめてください。</div>`; })()}` : ""}
     </div>
   </div>`;
+  if(keepTop && bg.firstElementChild) bg.firstElementChild.scrollTop = keepTop;
   if(!document.getElementById("ncCss")) document.head.insertAdjacentHTML("beforeend", `<style id="ncCss">
     .ncbtnrow{margin-top:6px}
     .nctbl{width:100%;border-collapse:collapse;margin-top:10px;font-size:13px} .nctbl th,.nctbl td{border-bottom:1px solid #F3D6E0;padding:5px 6px;text-align:left;vertical-align:top}
