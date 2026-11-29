@@ -5145,7 +5145,7 @@ let NC_CUR = null;
    ・写メ日記を登録する流れ（① 写メ日記 → ② 姫デコ → ③ 同時投稿 → ④ 投稿されたか確認 → 完了） */
 let NC_OVER = {}, NC_EDIT = 0;
 const NC_DEF = { 1: ["joho", "sakuramoon"], 2: ["joho", "lana_kinshi"], 3: ["joho", "gyakuanal"], 4: ["joho", "lana_uguisu"], 5: ["joho", "dressgarden"], 6: ["joho", "peachmoon"], 7: ["manzoku", "sakuramoon"], 8: ["fuja", "lana_uguisu"], 9: ["pure", "sakuramoon"], 10: ["heaven", "lana_uguisu"] };
-const NC_MEDIA = [["joho", "口コミ情報局"], ["manzoku", "マンゾク"], ["fuja", "風俗じゃぱん"], ["pure", "ぴゅあらば"], ["heaven", "ヘブン"]];
+const NC_MEDIA = [["joho", "口コミ情報局"], ["manzoku", "マンゾク"], ["fuja", "風俗じゃぱん"], ["pure", "ぴゅあらば"], ["heaven", "ヘブン"], ["ekichika", "駅チカ"]];
 const NC_STORES = ["sakuramoon", "lana_uguisu", "lana_kinshi", "dressgarden", "peachmoon", "gyakuanal", "cutie", "eighteen", "gokumon"];
 async function ncOverLoad(){ try{ const r = q(await sb.from("kb_settings").select("value").eq("key", "heaven_fwd_slots").maybeSingle()); NC_OVER = (r && r.value && typeof r.value === "object") ? r.value : {}; }catch(e){ NC_OVER = {}; } }
 function ncSlotEdit(no){
