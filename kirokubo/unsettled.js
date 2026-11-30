@@ -228,6 +228,7 @@ function ptAt(id){
   const v = ptVal[id], d = ptDay[id] || ptToday();   // 日付は いつも今日から（2026/11/20 店長：未精算の子を見に行くと過去の日になっていた）
   if(!/^\d{2}:\d{2}$/.test(v || "")) return "";   // 時刻が空 → 押した時刻
   const t = new Date(d + "T" + v + ":00+09:00"); if(Number(v.slice(0, 2)) < 6) t.setUTCDate(t.getUTCDate() + 1);   // 朝6時より前は次の日
+  if(isNaN(t)) return "";   // 11/30：日付がへん（ブラウザの入れ方）でも止まらない → 押した時刻
   return t.toISOString();
 }
 // 精算した人のえらぶ一覧（内勤）。今ログインしている人がいちばん上
@@ -1030,7 +1031,7 @@ function sgSteps(id, c, cd){
 }
 function sgHtml(id, c, cd){
   const s = sgSteps(id, c, cd), next = s.findIndex(x => !x.ok); setTimeout(() => { try{ needGlow(id); }catch(e){} }, 0);
-  return `<div class="sg" id="sg-${id}">${s.map((x, i) => `<span class="sgs ${x.ok ? "ok" : i === next ? "now" : ""}"><b>${x.ok ? "✓" : "①②③④⑤⑥"[i]}</b>${esc(x.l)}</span>${i < s.length - 1 ? `<span class="sga ${x.ok ? "ok" : ""}"></span>` : ""}`).join("")}</div>`;
+  return `<div class="sg" id="sg-${id}">${s.map((x, i) => `<span class="sgs ${x.ok ? "ok" : i === next ? "now" : ""}"><b>${x.ok ? "✓" : ("①②③④⑤⑥⑦⑧⑨"[i] || String(i + 1))}</b>${esc(x.l)}</span>${i < s.length - 1 ? `<span class="sga ${x.ok ? "ok" : ""}"></span>` : ""}`).join("")}</div>`;
 }
 function sgRepaint(id){ const el = document.getElementById("sg-" + id); if(el){ try{ el.outerHTML = sgHtml(id); }catch(e){} } try{ needGlow(id); }catch(e){} }
 // ✨ まだやっていない必須のところを光らせる（精算場所・写真・指さし確認・カメラ）2026/11/20 店長

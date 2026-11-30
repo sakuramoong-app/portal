@@ -1537,8 +1537,14 @@ function draftList(){
   let a = [];
   try{ a = JSON.parse(localStorage.getItem(DRAFTS_KEY) || "[]"); if(!Array.isArray(a)) a = []; }catch(e){ a = []; }
   try{ const old = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null"); if(old){ old.key = old.key || ("d" + Date.now()); a.unshift(old); localStorage.removeItem(DRAFT_KEY); localStorage.setItem(DRAFTS_KEY, JSON.stringify(a.slice(0, DRAFT_MAX))); } }catch(e){}
+  // 11/30 店長：一時保存は2営業日のあいだだけ（作った営業日とその次の日。そのあとは自動で消す）
+  try{ const lim = draftAddDay(KB.realBizDateOf(), -1), n = a.length; a = a.filter(x => !x.at || draftBiz(x.at) >= lim); if(a.length !== n) localStorage.setItem(DRAFTS_KEY, JSON.stringify(a.slice(0, DRAFT_MAX))); }catch(e){}
   return a;
 }
+function draftAddDay(ds, n){ const d = new Date(ds + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+function draftBiz(iso){ const t = new Date(iso); return isNaN(t) ? "9999-12-31" : KB.realBizDateOf(t); }
+// 11/30 店長：同じパソコンでも、出すのは今の内勤が作った一時保存だけ（名前がないときは全部）
+function draftMine(a){ const me = KB.operatorName(); return me ? a.filter(x => !x.by || x.by === me) : a; }
 function draftPut(a){ try{ localStorage.setItem(DRAFTS_KEY, JSON.stringify(a.slice(0, DRAFT_MAX))); }catch(e){} }
 function draftGet(){ return draftList()[0] || null; }   // 前の形の呼び方（いちばん新しいもの）
 function draftSave(close){
@@ -1589,13 +1595,13 @@ function draftDrop(key){
   if(!confirm(`一時保存した受付「${d.label}」を消しますか？`)) return;
   draftPut(a.filter(x => x.key !== d.key)); if(draftCur === d.key) draftCur = null; draftPaint();
 }
-function draftDropAll(){ const a = draftList(); if(!a.length || !confirm(`一時保存した受付 ${a.length}こを、全部消しますか？`)) return; draftPut([]); draftCur = null; draftOpenList = false; draftPaint(); }
+function draftDropAll(){ const all = draftList(), a = draftMine(all); if(!a.length || !confirm(`一時保存した受付 ${a.length}こを、全部消しますか？`)) return; draftPut(all.filter(x => !a.includes(x))); draftCur = null; draftOpenList = false; draftPaint(); }
 // 登録できたら、その一時保存だけ消す（ほかのストックは残す）
 function draftDone(){ if(!draftCur) return; draftPut(draftList().filter(x => x.key !== draftCur)); draftCur = null; draftPaint(); }
 let draftOpenList = false;
 function draftPaint(){
   let el = $("draftBtn");
-  const a = draftList(), open = $("formBg").classList.contains("show");
+  const a = draftMine(draftList()), open = $("formBg").classList.contains("show");
   if(!a.length || open){ if(el) el.remove(); return; }
   if(!el){ el = document.createElement("div"); el.id = "draftBtn"; document.body.appendChild(el); }
   // 一覧の1つずつに「🗑 消す」、一覧のいちばん下に「🗑 全部消す」（2026/11/11 店長）
