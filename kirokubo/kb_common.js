@@ -239,7 +239,27 @@
     });
   }
 
-  window.KB = { sb, staffSession, deviceStatus, operatorName, CAN_EDIT, IS_BOSS, MANAGER_NAME, IS_OWNER, OWNER_NAME, q, esc, yen, toast, busy, errBox, bizDateOf, realBizDateOf, rememberDay, startDay, nav, wipBanner, closeOnBackdrop, passGate, PRACTICE, PRACTICE_DAY };
+  // 🔴 メニューの「📒 キャスト台帳」に通知の数（2026/11/30 店長）：新しく届いたプロフ（台帳にまだいない子）＋届いた答え（未照合）
+  async function navBadge(){
+    try{
+      const links = [...document.querySelectorAll('.kbnav a[href="index.html"]')]; if(!links.length) return;
+      const [pr, kc, an] = await Promise.all([
+        sb.from("prof_casts").select("id,data").eq("deleted", false).range(0, 4999),
+        sb.from("kb_casts").select("prof_id").not("prof_id", "is", null).range(0, 4999),
+        sb.from("prof_confirm_answers").select("id", { count: "exact", head: true }).is("reviewed_at", null)]);
+      if(pr.error || kc.error) return;
+      const linked = new Set((kc.data || []).map(c => c.prof_id));
+      const np = (pr.data || []).filter(r => !linked.has(r.id) && !(r.data && r.data.retired)).length, na = an.error ? 0 : (an.count || 0), n = np + na;
+      const tip = [np ? `新しく届いたプロフ ${np}人` : "", na ? `届いた答え（未照合）${na}件` : ""].filter(Boolean).join("・");
+      links.forEach(a => { let b = a.querySelector(".kbnbadge"); if(!n){ if(b) b.remove(); return; }
+        if(!b){ b = document.createElement("span"); b.className = "kbnbadge"; a.appendChild(b); } b.textContent = n; a.title = tip; });
+    }catch(e){}
+  }
+  if(!PRACTICE){
+    document.head.insertAdjacentHTML("beforeend", `<style>.kbnbadge{display:inline-block;min-width:18px;height:18px;line-height:18px;padding:0 5px;margin-left:5px;border-radius:99px;background:#E5484D;color:#fff;font-size:11px;font-weight:900;text-align:center;vertical-align:1px;box-sizing:border-box}</style>`);
+    setTimeout(navBadge, 2500); setInterval(navBadge, 300000);
+  }
+  window.KB = { navBadge, sb, staffSession, deviceStatus, operatorName, CAN_EDIT, IS_BOSS, MANAGER_NAME, IS_OWNER, OWNER_NAME, q, esc, yen, toast, busy, errBox, bizDateOf, realBizDateOf, rememberDay, startDay, nav, wipBanner, closeOnBackdrop, passGate, PRACTICE, PRACTICE_DAY };
 
   /* ---------- 🐞 画面のエラーを見えるように・記録に残す（2026/11/29：精算済を押して OK しても何も起きなかった → 原因が見えない）
      ・ボタンを押したあとに、プログラムのまちがいで止まると、今までは何も出なかった（だまって止まる）

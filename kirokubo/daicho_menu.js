@@ -18,17 +18,28 @@ function dkMenuInit(){
 { const __n = refreshNewProfCount; refreshNewProfCount = async function(){ const r = await __n.apply(this, arguments); dkBadgePaint(); return r; }; }
 { const __a = refreshAnsCount; refreshAnsCount = async function(){ const r = await __a.apply(this, arguments); dkBadgePaint(); return r; }; }
 document.head.insertAdjacentHTML("beforeend", `<style>
-  .dkTools{flex-direction:column;align-items:stretch;gap:6px}
-  .dkMenu{background:#fff;border:1.5px solid #F1E3E7;border-radius:14px;padding:6px 10px}
-  .dkMenu>summary{cursor:pointer;font-weight:900;font-size:14px;color:#D94A7A;padding:4px 2px;list-style-position:inside}
+  /* 2026/11/30 店長：ボタンっぽくない、よくあるサイドバーのメニュー（四角・左そろえ・押せる所は薄く色がつく） */
+  .dkTools{flex-direction:column;align-items:stretch;gap:0;background:#fff;border:1px solid #F1E3E7;border-radius:10px;padding:4px 0;margin-bottom:10px}
+  .dkMenu{border:none;background:none;padding:0}
+  .dkMenu+.dkMenu{border-top:1px solid #F3E6EA}
+  .dkMenu>summary{cursor:pointer;font-weight:800;font-size:13.5px;color:#5A4650;padding:9px 12px;list-style:none;display:flex;align-items:center;gap:6px;user-select:none}
+  .dkMenu>summary::-webkit-details-marker{display:none}
+  .dkMenu>summary::after{content:"";margin-left:auto;width:7px;height:7px;border-right:2px solid #B9A3AC;border-bottom:2px solid #B9A3AC;transform:rotate(-45deg);transition:transform .15s}
+  .dkMenu[open]>summary::after{transform:rotate(45deg)}
+  .dkMenu>summary:hover{background:#FFF5F8}
   .dkBoss>summary{color:#8A5A00}
-  .dkBadge{margin-left:6px} .dkBadge span{display:inline-block;background:#FF6B9D;color:#fff;border-radius:99px;padding:1px 8px;font-size:11.5px;margin-left:4px}
-  .dkItems{display:flex;flex-direction:column;gap:4px;margin:4px 0 4px}
-  .dkRow{display:flex;gap:6px;align-items:center} .dkRow .btn{flex:1;text-align:left;justify-content:flex-start}
-  .dkQ{flex:none;width:26px;height:26px;border-radius:50%;border:1.5px solid #E5D9F2;background:#FBF7FF;color:#8a6fd1;font-weight:900;cursor:pointer;font-family:inherit;padding:0}
-  .dkHelp{background:#FBF7FF;border-radius:10px;padding:6px 10px;font-size:12.5px;color:#5B4A7A;margin:0 0 2px}
-  .dkSet{border:1.5px dashed #F5B8CC;border-radius:12px;padding:4px 6px 6px;background:#FFF8FB}
-  .dkSetT{font-size:12px;font-weight:800;color:#C2185B;margin:0 0 4px 2px}
+  .dkBadge span{display:inline-block;background:#E5484D;color:#fff;border-radius:99px;padding:0 7px;font-size:11px;line-height:18px;margin-left:2px}
+  .dkItems{display:flex;flex-direction:column;gap:0;padding:0 6px 6px}
+  .dkRow{display:flex;gap:4px;align-items:center;border-radius:6px} .dkRow:hover{background:#FFF0F5}
+  .dkRow .btn{flex:1;text-align:left;justify-content:flex-start;background:none !important;border:none !important;box-shadow:none !important;border-radius:6px;padding:7px 8px;font-size:13px;font-weight:700;color:#4A3A42;min-height:0;transform:none !important}
+  .dkQ{flex:none;width:20px;height:20px;border-radius:4px;border:none;background:none;color:#B9A3AC;font-weight:900;font-size:12px;cursor:pointer;font-family:inherit;padding:0;margin-right:4px}
+  .dkQ:hover{background:#EFE7FB;color:#8a6fd1}
+  .dkHelp{background:#FBF7FF;border-radius:6px;padding:6px 10px;font-size:12px;color:#5B4A7A;margin:0 4px 4px 8px}
+  /* セット：左と下の線（ㄴ）でまとめる。字の左はほかの行とそろえる */
+  .dkSet{margin:2px 0 4px 0;padding:0}
+  .dkSetT{font-size:11.5px;font-weight:800;color:#C2185B;padding:6px 8px 2px}
+  .dkSet .dkRow{margin-left:10px;border-left:2px solid #F5B8CC;border-radius:0 6px 6px 0}
+  .dkSet .dkRow:last-child{border-bottom:2px solid #F5B8CC;border-bottom-left-radius:6px}
   .dkFind{margin:6px 0} .dkFind .search{width:100%;box-sizing:border-box}
 </style>`);
 // ？ を押すと、その下に説明（もう一度押すと消える）。あとから足したボタンでも動くように document で受ける
