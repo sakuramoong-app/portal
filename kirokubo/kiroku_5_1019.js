@@ -1083,9 +1083,13 @@ function cancelSection(){
     <div class="wrapx"><table class="list"><tr><th>時間</th><th>キャスト</th><th>状態</th><th>コース</th><th>お客さん</th><th>📝 備考（新しい順）</th></tr>
     ${list.map(r=>{ const c = r.kb_customers || {}, lg = logOf(r).slice().reverse()[0];
       return `<tr class="r" onclick="openForm(${r.id})"><td>${hm(r.start_at)}〜${hm(r.end_at)}</td><td><b>${esc(castName(r.cast_id))}</b></td>
-        <td><span class="st ${r.status}">${STATUS[r.status]}</span></td><td>${esc(r.course)}${/^\d+$/.test(r.course) ? "分" : ""}</td>
+        <td onclick="event.stopPropagation()">${KB.CAN_EDIT && typeof stOpts === "function"
+          // 11/30 店長：ここからも状態・キャンセル料の振込を変えられるように（キャストの枠の予約カードと同じプルダウン）
+          ? `<select class="stsel st ${r.status}" onchange="quickStatus(${r.id},this.value)">${stOpts(r)}</select>`
+          : `<span class="st ${r.status}">${STATUS[r.status]}</span>`}</td><td>${esc(r.course)}${/^\d+$/.test(r.course) ? "分" : ""}</td>
         <td>${esc(c.name || "")}${c.phone ? `<br><span class="tel">📞 ${esc(c.phone)}</span>` : ""}</td>
-        <td><small>${lg ? esc(whenShort(lg.at) + " " + (lg.by || "") + " " + lg.text) : ""}</small></td></tr>`; }).join("")}</table></div></div>`;
+        <td><small>${lg ? esc(whenShort(lg.at) + " " + (lg.by || "") + " " + lg.text) : ""}</small></td></tr>
+        ${typeof trRow === "function" && trRow(r, KB.CAN_EDIT) ? `<tr class="cxtr" onclick="event.stopPropagation()"><td colspan="6">${trRow(r, KB.CAN_EDIT)}</td></tr>` : ""}`; }).join("")}</table></div></div>`;
 }
 
 /* ---------- 📝 勤怠（欠勤・遅刻・早退・シフト時間変更）の理由 ---------- */
