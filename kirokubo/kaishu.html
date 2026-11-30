@@ -129,6 +129,8 @@
   </div>
 </div>
 <script>
+// 🏦 キャンセル料の振込は「振込処理完了」になってから入れる（2026/11/30 店長）
+const trCx = r => ["cancel", "tobi", "flowed"].includes(r.status) && r.transfer_status === "done";
 /* ============================================================
    📦 回収明細（紙の回収明細のかわり。店長と社長だけ。社長は見る＋サイン＋「受け取った」）
    ・キャストごと：店落ち（暫定的な残額＋雑費）／カード。回収サイン：✔黒＝当日回収／✔赤＝店長が回収／■赤＝未回収のまま社長に渡す（kb_collections・SQL 171）
@@ -358,7 +360,7 @@ function totalsFor(day, R, rows){
   const advBack = [], advBackSum = 0;   // 日付をまたいでもどすことはない（2026/11/21 店長）
   // 🏦 振込：予約枠の振込（SQL 173。キャンセルの予約は売上に入っていないので、粗利に足してから引く）＋ 回収明細で手で入れた振込
   const trRes = R.resv.filter(r => r.biz_date === day && r.transfer_status && Number(r.transfer_amount));
-  const trCancel = sum(trRes.filter(r => ["cancel", "tobi", "flowed"].includes(r.status)), r => Number(r.transfer_amount));
+  const trCancel = sum(trRes.filter(trCx), r => Number(r.transfer_amount));
   const tr = sum(items.filter(x => x.type === "transfer"), x => Number(x.amount) || 0) + trCancel;
   const staff = R.staff.filter(x => x.biz_date === day), staffSum = sum(staff, x => Number(x.day_paid) || 0);
   const T = {
@@ -861,7 +863,7 @@ function paintDay(){
       <span class="eq">＝ 想定店落ち 1日の粗利（F）</span><span class="v eq">${yen(F)}</span>
       <span>− クレジットカード総額（D）</span><span class="v">−${yen(A.card)}</span>
       ${rowsFor(D.day, D).filter(r => r.tr).map(r => `<span>− 🏦 振込（もらい忘れ）：${esc(names[r.id] || r.id)}</span><span class="v">−${yen(r.tr)}</span>`).join("")}
-      ${trRes.filter(r => ["cancel", "tobi", "flowed"].includes(r.status)).map(r => `<span>− 🏦 振込：${trLine(r)}</span><span class="v">−${yen(r.transfer_amount)}</span>`).join("")}
+      ${trRes.filter(trCx).map(r => `<span>− 🏦 振込：${trLine(r)}</span><span class="v">−${yen(r.transfer_amount)}</span>`).join("")}
       ${tr - trCancel ? `<span>− 振込（回収明細で入れた分）</span><span class="v">−${yen(tr - trCancel)}</span>` : ""}
       <span>− 経費（E：キャッシュフローに補充）</span><span class="v">−${yen(ex)}</span>
       <span class="eq">＝ 全部回収したときに社長に渡す額</span><span class="v eq">${yen(fin)}</span>

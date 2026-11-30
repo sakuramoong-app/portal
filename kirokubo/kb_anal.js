@@ -63,7 +63,9 @@
       return { id: r.id, d: r.biz_date, cast_id: r.cast_id || null, cast: r.cast_id ? nameOf(r.cast_id) : "（キャスト未定）", store: r.store_key || "", dummy: r.dummy_name || "",
                course: r.course || "", visit: r.visit_kind || "", status: r.status || "", live, customer_id: r.customer_id || null,
                total: live ? n0(r.total) : 0, lostYen: live ? 0 : n0(r.total), back, zappi: live ? (zapOf[k] || 0) : 0,
-               drop: live ? n0(r.total) - back + (zapOf[k] || 0) : 0, hour: jstHour(r.start_at), dow: dowOf(r.biz_date), start_at: r.start_at || "", end_at: r.end_at || "" };
+               drop: live ? n0(r.total) - back + (zapOf[k] || 0) : 0, hour: jstHour(r.start_at), dow: dowOf(r.biz_date), start_at: r.start_at || "", end_at: r.end_at || "",
+               // 🏦 キャンセル料の振込：「振込処理完了」になったら売上に入れる（件数には数えない）2026/11/30 店長
+               fee: !live && r.transfer_status === "done" ? n0(r.transfer_amount) : 0, feeBack: !live && r.transfer_status === "done" ? n0(r.transfer_back) : 0 };
     });
     return { R, D, pay: pay || {} };
   }
@@ -78,20 +80,22 @@
     const live = rs.filter(r => r.live), lost = rs.filter(r => !r.live);
     const ds = M.D.filter(x => inR(x.d, rg));
     const staffPay = stores ? 0 : Object.entries(M.pay).filter(([d]) => inR(d, rg)).reduce((a, [, v]) => a + n0(v), 0);
-    const sales = live.reduce((a, r) => a + r.total, 0), reward = live.reduce((a, r) => a + r.back, 0), zappi = live.reduce((a, r) => a + r.zappi, 0);
+    const fees = lost.filter(r => r.fee > 0), feeSum = fees.reduce((a, r) => a + r.fee, 0), feeBack = fees.reduce((a, r) => a + r.feeBack, 0);   // 🏦 キャンセル料（振込処理完了）11/30
+    const liveSales = live.reduce((a, r) => a + r.total, 0), sales = liveSales + feeSum, reward = live.reduce((a, r) => a + r.back, 0) + feeBack, zappi = live.reduce((a, r) => a + r.zappi, 0);
     const v = k => live.filter(r => r.visit === k).length;
     const lostBy = {}; lost.forEach(r => { const l = DEAD_LABEL[r.status] || r.status; lostBy[l] = (lostBy[l] || 0) + 1; });
     const hours = stores ? null : ds.reduce((a, x) => a + x.hours, 0);
     return { sales, cnt: live.length, reward, zappi: Math.round(zappi), staffPay, drop: Math.round(sales - reward + zappi - staffPay),
-             lostN: lost.length, lostYen: lost.reduce((a, r) => a + r.lostYen, 0), lostBy, lostRate: rs.length ? lost.length / rs.length : null,
+             lostN: lost.length, lostYen: lost.reduce((a, r) => a + Math.max(0, r.lostYen - (r.fee || 0)), 0), feeSum, lostBy, lostRate: rs.length ? lost.length / rs.length : null,
              n_new: v("new"), n_repeat: v("repeat"), n_honshi: v("honshi"), hours, castDays: stores ? null : ds.filter(x => !x.absent && x.hours > 0).length,
-             perCnt: live.length ? sales / live.length : null };
+             perCnt: live.length ? liveSales / live.length : null };
   }
   // 日ごと（グラフ用）
   function daily(M, rg, stores){
     const out = {};
     for(let d = rg.from; d <= rg.to; d = addDays(d, 1)) out[d] = { d, sales: 0, cnt: 0, drop: 0 };
     M.R.forEach(r => { if(r.live && inR(r.d, rg) && storeOk(r, stores) && out[r.d]){ out[r.d].sales += r.total; out[r.d].cnt++; out[r.d].drop += r.drop; } });
+    M.R.forEach(r => { if(!r.live && r.fee > 0 && inR(r.d, rg) && storeOk(r, stores) && out[r.d]){ out[r.d].sales += r.fee; out[r.d].drop += r.fee - r.feeBack; } });   // キャンセル料（件数には数えない）
     if(!stores) Object.entries(M.pay).forEach(([d, v]) => { if(out[d]) out[d].drop -= n0(v); });
     return Object.values(out);
   }
@@ -105,9 +109,10 @@
   function groupBy(M, rg, stores, keyFn){
     const out = {};
     M.R.forEach(r => {
-      if(!r.live || !inR(r.d, rg) || !storeOk(r, stores)) return;
+      if(!(r.live || r.fee > 0) || !inR(r.d, rg) || !storeOk(r, stores)) return;
       const k = keyFn(r); if(k == null) return;
       const a = out[k] = out[k] || { key: k, cnt: 0, sales: 0, drop: 0, n_new: 0, n_repeat: 0, n_honshi: 0 };
+      if(!r.live){ a.sales += r.fee; a.drop += r.fee - r.feeBack; return; }   // キャンセル料（振込処理完了）：件数には数えない
       a.cnt++; a.sales += r.total; a.drop += r.drop;
       if(r.visit === "new") a.n_new++; else if(r.visit === "repeat") a.n_repeat++; else if(r.visit === "honshi") a.n_honshi++;
     });
@@ -143,8 +148,9 @@
     const out = {};
     const get = (id, name) => out[id] = out[id] || { cast_id: id, cast: name, cnt: 0, sales: 0, reward: 0, drop: 0, n_new: 0, n_repeat: 0, n_honshi: 0, hours: 0, days: 0, absent: 0, ocha: 0 };
     M.R.forEach(r => {
-      if(!r.live || !r.cast_id || !inR(r.d, rg) || !storeOk(r, stores)) return;
+      if(!(r.live || r.fee > 0) || !r.cast_id || !inR(r.d, rg) || !storeOk(r, stores)) return;
       const a = get(r.cast_id, r.cast);
+      if(!r.live){ a.sales += r.fee; a.reward += r.feeBack; a.drop += r.fee - r.feeBack; return; }   // キャンセル料（振込処理完了）：件数には数えない
       a.cnt++; a.sales += r.total; a.reward += r.back; a.drop += r.drop;
       if(r.visit === "new") a.n_new++; else if(r.visit === "repeat") a.n_repeat++; else if(r.visit === "honshi") a.n_honshi++;
     });

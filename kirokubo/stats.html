@@ -244,7 +244,7 @@ async function loadLive(){
   const start = liveYm + "-01";
   try{
     const [res, cds, shifts, casts, rules, media, stores] = await Promise.all([
-      fetchAll("kb_reservations", "id,biz_date,cast_id,store_key,area,start_at,status,visit_kind,media,total,course_back,option_back,extra_back,back_override,payment,card_total,course,created_by", "id", x=>x.gte("biz_date", start).eq("deleted", false)),
+      fetchAll("kb_reservations", "id,biz_date,cast_id,store_key,area,start_at,status,visit_kind,media,total,course_back,option_back,extra_back,back_override,payment,card_total,course,created_by,transfer_status,transfer_amount,transfer_back", "id", x=>x.gte("biz_date", start).eq("deleted", false)),
       fetchAll("kb_cast_days", "*", "biz_date", x=>x.gte("biz_date", start)),
       fetchAll("shift_weeks", "cast_name,wk,data", "wk", x=>x.gte("wk", weekKeyOfYmd(start))),
       fetchAll("master_casts", "id,official_name,temp_name,shift_name", "id"),
@@ -299,6 +299,12 @@ async function loadLive(){
           back, card: (r.payment === "card" || r.payment === "card_paid") ? n0(r.total) : n0(r.card_total), course: r.course || "" });   // back・card・course：📥 お金のデータ用（2026/11/7）
       });
     });
+    // 🏦 キャンセル料の振込は「振込処理完了」になったら売上に入れる（2026/11/30 店長）。予約の件数には数えない（fee）・キャストバックは報酬
+    res.filter(r => ["cancel", "tobi", "flowed"].includes(r.status) && r.cast_id && r.transfer_status === "done" && n0(r.transfer_amount) > 0 && r.biz_date <= today).forEach(r => {
+      const fee = n0(r.transfer_amount), back = n0(r.transfer_back), j = r.start_at ? new Date(new Date(r.start_at).getTime() + 9 * 3600 * 1000).getUTCHours() : 12;
+      L.res.push({ d: r.biz_date, ym: ymOf(r.biz_date), cast: nameOf(r.cast_id), store: storeLabel(r.store_key), area: r.area || "（なし）", band: r.start_at && (j >= 22 || j < 6) ? "深夜" : "昼", team: KBM.teamOf(r.created_by),
+        visit: "", media: (r.media || []).map(mediaLabel), total: fee, prov: fee - back, drop: fee - back, back, card: 0, course: "キャンセル料", fee: true });
+    });
   }catch(e){ toast("新しい記録簿の数字を読めませんでした：" + (e.message || e)); }
 }
 
@@ -346,7 +352,7 @@ function groupRows(kind, months){
   src.forEach(x=>{ const ym = ymOf(x.ym); if(set.has(ym) && !isLive(ym)) out.push({ ym, cast: x.cast_name, key: kind === "area" ? x.area : x.band, cnt: n0(x.cnt), drop: n0(x.drop_yen) }); });
   // 🌞🌙（kind＝team・2026/11/14）：記録簿の月は受けた人で。エクセルの月は受けた人がわからないので、昼＝🌞・深夜＝🌙 として見る
   if(kind === "team"){ out.forEach(x => { x.key = x.key === "深夜" ? "night" : "day"; x.old = true; }); }
-  L.res.forEach(r=>{ if(set.has(r.ym) && isLive(r.ym)) out.push({ ym: r.ym, cast: r.cast, key: kind === "area" ? r.area : kind === "team" ? r.team : r.band, cnt: 1, drop: r.drop }); });
+  L.res.forEach(r=>{ if(set.has(r.ym) && isLive(r.ym)) out.push({ ym: r.ym, cast: r.cast, key: kind === "area" ? r.area : kind === "team" ? r.team : r.band, cnt: r.fee ? 0 : 1, drop: r.drop }); });
   return out;
 }
 // 媒体×エリア（月）。新しい記録簿は、媒体がいくつかあるときは店落ちを同じだけ分ける
@@ -356,7 +362,7 @@ function mediaRows(months){
   L.res.forEach(r=>{
     if(!set.has(r.ym) || !isLive(r.ym)) return;
     const ms = r.media.length ? r.media : ["媒体未記入"];
-    ms.forEach(m=>out.push({ ym: r.ym, media: m, area: r.area, cnt: 1, drop: r.drop / ms.length }));
+    ms.forEach(m=>out.push({ ym: r.ym, media: m, area: r.area, cnt: r.fee ? 0 : 1, drop: r.drop / ms.length }));
   });
   return out;
 }
@@ -387,7 +393,7 @@ function moneySheets(inM){
   const dset = [...new Set(rs.map(r => r.d).concat(days.map(x => x.d)).concat(Object.keys(L.pay || {}).filter(inM)))].sort();
   const dayRow = d => { const r = rs.filter(x => x.d === d), cd = days.filter(x => x.d === d), back = sum(r, x => x.back), zp = sum(cd, x => x.zappi), pay = n0((L.pay || {})[d]);
     const total = sum(r, x => x.total), prov = total - back, drop = prov + zp;
-    return [d, r.length, total, sum(r, x => x.card), total - sum(r, x => x.card), back, prov, zp, drop, pay, drop - pay, sum(cd, x => gen(x.reward)), drop - pay - sum(cd, x => gen(x.reward))]; };
+    return [d, r.filter(x => !x.fee).length, total, sum(r, x => x.card), total - sum(r, x => x.card), back, prov, zp, drop, pay, drop - pay, sum(cd, x => gen(x.reward)), drop - pay - sum(cd, x => gen(x.reward))]; };
   const H1 = ["営業日", "予約件数", "総額", "カード", "現金（総額−カード）", "キャスト報酬（報酬＋OP）", "暫定的な残額（総額−報酬）", "雑費", "店落ち（暫定＋雑費）", "内勤の日払い", "店落ち（日払いを引いたあと）", "源泉徴収相当（報酬÷9・簡易計算）", "実質的な店落ち（日払い・源泉徴収相当を引いたあと）"];
   const D = dset.map(dayRow);
   const tot = H1.map((h, i) => i === 0 ? "合計" : D.reduce((a, r) => a + n0(r[i]), 0));
@@ -559,7 +565,7 @@ function dailyRows(ym){
     if(live){
       const rs = L.res.filter(r => r.d === d), pay = n0((L.pay || {})[d]);
       const total = rs.reduce((a, r) => a + r.total, 0), drop = rs.reduce((a, r) => a + r.drop, 0);
-      out.push({ d, future: d > today, cnt: rs.length, total, card: rs.reduce((a, r) => a + r.card, 0), back: rs.reduce((a, r) => a + r.back, 0), drop: Math.round(drop), pay, net: Math.round(drop - pay) });
+      out.push({ d, future: d > today, cnt: rs.filter(r => !r.fee).length, total, card: rs.reduce((a, r) => a + r.card, 0), back: rs.reduce((a, r) => a + r.back, 0), drop: Math.round(drop), pay, net: Math.round(drop - pay) });
     } else {
       const h = H.daily.find(x => x.d === d);
       out.push({ d, future: false, cnt: null, total: null, card: null, back: null, drop: null, pay: null, net: h ? n0(h.sales) : null });
@@ -876,7 +882,7 @@ function storeMediaHtml(R){
   L.res.forEach(r=>{
     if(!R.months.includes(r.ym) || !isLive(r.ym)) return;
     const ms = r.media.length ? r.media : ["媒体未記入"];
-    ms.forEach(m=>rows.push({ ym: r.ym, key: r.store + "|" + m, cnt: 1 / ms.length, total: r.total / ms.length, drop: r.drop / ms.length }));
+    ms.forEach(m=>rows.push({ ym: r.ym, key: r.store + "|" + m, cnt: r.fee ? 0 : 1 / ms.length, total: r.total / ms.length, drop: r.drop / ms.length }));
   });
   const ms = R.months.filter(ym=>rows.some(r=>r.ym === ym));
   const fmt = v=>smMetric === "cnt" ? (Math.round(v * 10) / 10 || "") : (v ? yen0(v) : "");

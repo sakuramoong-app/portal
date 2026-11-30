@@ -10,7 +10,7 @@
 <script src="/portal/session_guard.js"></script>
 <script src="kb_common.js?v=33"></script>
 <script src="kb_money.js?v=4"></script>
-<script src="kb_anal.js?v=2"></script>
+<script src="kb_anal.js?v=3"></script>
 <style>
   body{font-size:14.5px;}
   .wrap.wide{max-width:1280px;}
@@ -115,7 +115,7 @@ async function start(){
     const today = KB.bizDateOf();
     // 雑費は、そのキャストのその日の予約ぜんぶ（ほかの店も）で決まるので、予約は全部の店を読む
     const [res, cds, casts, rules] = await Promise.all([
-      fetchAll("kb_reservations", "id,biz_date,cast_id,customer_id,store_key,dummy_name,course,start_at,end_at,status,visit_kind,total,course_back,option_back,extra_back,back_override", "id", x => x.gte("biz_date", LIVE_FROM).eq("deleted", false)),
+      fetchAll("kb_reservations", "id,biz_date,cast_id,customer_id,store_key,dummy_name,course,start_at,end_at,status,visit_kind,total,course_back,option_back,extra_back,back_override,transfer_status,transfer_amount,transfer_back", "id", x => x.gte("biz_date", LIVE_FROM).eq("deleted", false)),
       fetchAll("kb_cast_days", "biz_date,cast_id,status,attend_log,zappi_override,settle_snapshot", "biz_date", x => x.gte("biz_date", LIVE_FROM)),
       fetchAll("master_casts", "id,official_name,temp_name,shift_name", "id"),
       fetchAll("kb_cast_rules", "*", "id", x => x.eq("active", true)).catch(() => []),
