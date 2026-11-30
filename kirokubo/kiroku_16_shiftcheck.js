@@ -17,18 +17,21 @@ function scRangeOnly(r){
   return false;   // 駅チカは 2026/11/30 から7日ぜんぶ入れる → 4日先からの失敗も、かくさずに出す
 }
 // 結果 → { casts: [{ cast, what: ["駅チカ（サクラムーン池袋）", …] }], au: 朝のチェックの状態 }
-function scCollect(logs, run, jobs, okLogs){
+function scCollect(logs, run, jobs, okLogs, queue){
+  // 11/30 店長：シフトアプリの紫「入れる待ち」にいる子・週は数えない（まとめて入れるで直る）
+  const inQ = (cast, wk) => !!wk && (queue || []).some(q => q.cast_name === cast && q.wk === wk);
   const by = new Map(), add = (cast, what) => { if(!cast) return; if(!by.has(cast)) by.set(cast, new Set()); by.get(cast).add(what); };
   const seen = new Set();
   (logs || []).forEach(r => {
     const c = (r.casts && r.casts[0]) || {}, cast = c.cast || String(r.cast_name || "").replace(/（.*$/, "");
     const d0 = c.days && c.days[0] && c.days[0].date, key = r.store_key + "|" + cast + "|" + (d0 ? scMon(d0) : "");
     if(seen.has(key)) return; seen.add(key);
-    if(r.ok === false && !scRangeOnly(r)) add(cast, r.store_label || r.store_key);
+    if(r.ok === false && !scRangeOnly(r) && !inQ(cast, d0 ? scMon(d0) : "")) add(cast, r.store_label || r.store_key);
   });
   (jobs || []).forEach(j => {
     const key = j.kind === "hp" ? j.store : j.kind + ":" + j.store;
     ((j.result && j.result.issues) || []).forEach(is => {
+      if((is.diffs || []).length && is.diffs.every(d => inQ(is.cast, (is.wk || {})[d.date]))) return;
       const fixed = (okLogs || []).some(l => l.store_key === key && String(l.at) > String(j.finished_at || "") && (l.casts || []).some(c => c && c.cast === is.cast));
       if(!fixed) add(is.cast, j.label);
     });
@@ -50,7 +53,9 @@ async function scLoad(){
         okLogs = (logs || []).filter(l => l.ok === true && String(l.at) >= String(run.created_at));
       }
     }catch(e){}
-    scPaint(scCollect(logs, run, jobs, okLogs));
+    let queue = [];
+    try{ const q = await sb.from("hp_sync_queue").select("cast_name,wk"); if(!q.error) queue = q.data || []; }catch(e){}
+    scPaint(scCollect(logs, run, jobs, okLogs, queue));
   }catch(e){}
 }
 function scPaint(x){
