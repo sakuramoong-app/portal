@@ -2636,10 +2636,10 @@ document.addEventListener("paste", e => {
 // 公式HPの大きさ（一覧用 180x240・プロフ用 390x520）に切りぬいて JPEG に（はみ出す所は真ん中に合わせて切る）
 function pfPhotoJpeg(file, w, h){
   return new Promise((ok, ng) => { const im = new Image(), u = URL.createObjectURL(file);
-    im.onload = () => { const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+    im.onload = () => { w *= PF_SCALE; h *= PF_SCALE; const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
       const s = Math.max(w / im.width, h / im.height), dw = im.width * s, dh = im.height * s;
-      const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); g.drawImage(im, (w - dw) / 2, (h - dh) / 2, dw, dh);
-      URL.revokeObjectURL(u); ok(cv.toDataURL("image/jpeg", 0.92).split(",")[1]); };
+      const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high"; g.drawImage(pfStep(im, s), (w - dw) / 2, (h - dh) / 2, dw, dh);
+      URL.revokeObjectURL(u); ok(cv.toDataURL("image/jpeg", 0.95).split(",")[1]); };
     im.onerror = () => { URL.revokeObjectURL(u); ng(new Error("画像が読めませんでした：" + file.name)); };
     im.src = u; });
 }
@@ -2660,24 +2660,32 @@ function pfImgOf(p){
   if(p.im) return Promise.resolve(p.im);
   return new Promise((ok, ng) => { const im = new Image(); im.onload = () => { p.im = im; ok(im); }; im.onerror = () => ng(new Error("画像が読めませんでした：" + p.file.name)); im.src = p.url; });
 }
+// 🖼 写真をきれいに小さくする（2026/11/30 店長「がびがびになる」）：大きい写真を1回で小さくするとギザギザになる → 半分ずつ小さくしてから描く
+const PF_SCALE = 2;   // 公式HPには2倍の大きさで入れる（スマホ・大きい画面でもぼやけない）
+function pfStep(im, s){
+  let src = im, w = im.width, h = im.height, n = 0;
+  const cache = im.__pfSteps || (im.__pfSteps = []);   // トリミング中に何回も描くので、小さくしたものは覚えておく
+  while(s < 0.5 && w > 2 && h > 2){ if(cache[n]){ src = cache[n]; w = src.width; h = src.height; s *= 2; n++; continue; } const cv = document.createElement("canvas"); cv.width = Math.round(w / 2); cv.height = Math.round(h / 2); const g = cv.getContext("2d"); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high"; g.drawImage(src, 0, 0, cv.width, cv.height); src = cv; w = cv.width; h = cv.height; s *= 2; cache[n++] = cv; }
+  return src;
+}
 // 写真を W×H に描く（c のとおりに切りぬいて、logo があればのせる）。c の ox・oy ははみ出さないように直す
 function pfDraw(g, im, c, W, H, logo){
   const s = Math.max(W / im.width, H / im.height) * Math.max(1, c.z || 1), dw = im.width * s, dh = im.height * s;
   let dx = W / 2 - (c.ox ?? 0.5) * dw, dy = H / 2 - (c.oy ?? 0.5) * dh;
   dx = Math.min(0, Math.max(W - dw, dx)); dy = Math.min(0, Math.max(H - dh, dy));
   c.ox = (W / 2 - dx) / dw; c.oy = (H / 2 - dy) / dh;
-  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H); g.imageSmoothingQuality = "high"; g.drawImage(im, dx, dy, dw, dh);
+  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high"; g.drawImage(pfStep(im, dw / im.width), dx, dy, dw, dh);
   const L = c.logo;
   if(logo && L && L.on){ const lw = W * L.w, lh = lw * logo.height / logo.width; g.globalAlpha = L.a; g.drawImage(logo, L.x * W - lw / 2, L.y * H - lh / 2, lw, lh); g.globalAlpha = 1; }
   return { dw, dh };
 }
 async function pfPhotoRender(p, k, mk){
-  const W = k === 0 ? 180 : 390, H = k === 0 ? 240 : 520, im = await pfImgOf(p);
+  const W = (k === 0 ? 180 : 390) * PF_SCALE, H = (k === 0 ? 240 : 520) * PF_SCALE, im = await pfImgOf(p);
   const c = p.c || (p.c = { z: 1, ox: 0.5, oy: 0.5, logo: Object.assign({}, LOGO_DEF) });
   const logo = k === 0 ? null : await pfLogoOf(mk);
   const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
   pfDraw(cv.getContext("2d"), im, c, W, H, logo);
-  return cv.toDataURL("image/jpeg", 0.92).split(",")[1];
+  return cv.toDataURL("image/jpeg", 0.95).split(",")[1];
 }
 let crop = null;   // いまトリミングしている { k, mk, p, logo, drag }
 async function pfCropOpen(k){
