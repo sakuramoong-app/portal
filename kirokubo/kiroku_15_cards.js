@@ -28,7 +28,7 @@ function cardsTidy(){
 }
 { const __rlCards = renderListTable; renderListTable = function(){ const r = __rlCards.apply(this, arguments); try{ cardsTidy(); }catch(e){ console.warn("cardsTidy", e); } return r; }; }
 document.head.insertAdjacentHTML("beforeend", `<style>
-  .rescard.rcdone{opacity:.55;filter:grayscale(1);background:#E4E2E3 !important;border-color:#C9C5C7 !important} .rescard.rcdone:hover{opacity:.85}
+  .rescard.rcdone{opacity:.55;filter:grayscale(1);background:#E4E2E3 !important;border-color:#C9C5C7 !important}
   /* 11/30 店長：終了はカード全体をもう少しグレーに（中の白い欄・備考の行もグレー） */
   .rescard.rcdone:not(#rcx) .rc-call select,.rescard.rcdone:not(#rcx) .rc-call input,.rescard.rcdone:not(#rcx) .rc-call button,.rescard.rcdone:not(#rcx) .rc-top input,.rescard.rcdone:not(#rcx) .rc-mline,.rescard.rcdone:not(#rcx) .rc-top{background:#EFEDEE !important}
   details.cxfold{margin:6px 0 2px;border:1.5px dashed #E5A0B0;border-radius:10px;background:#FFF8FA}
@@ -528,7 +528,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>
     background:#fff !important;border:1.5px solid #DCD5D9 !important;border-radius:10px !important;color:#3A2F35 !important;
     font-family:inherit;font-weight:700;font-size:13px;box-shadow:none !important;padding:4px 10px;min-height:30px;line-height:1.3;cursor:pointer;text-decoration:none}
   .rescard .rc-call input:not([type=checkbox]):not([type=radio]),.rescard .rc-top input.rc-time{cursor:text}
-  .rescard .rc-call select:not(.stsel):hover,.rescard .rc-call button:not(.ng):not(.on):not(.rc-mmore):hover,.rescard .rc-mline .addbiko:hover,
+  /* 11/30 店長：カーソルを合わせても色は変えない（目が疲れる）。打っているときだけピンク */
   .rescard .rc-call input:not([type=checkbox]):not([type=radio]):focus,.rescard .rc-top input.rc-time:focus{border-color:#E5638C !important;outline:none}
   .rescard .rc-call .rc-hcopy{padding:2px 6px;min-height:26px}
 </style>`);
