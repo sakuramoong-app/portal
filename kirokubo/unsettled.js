@@ -192,6 +192,7 @@ const alertBox = idAttr => `<select class="unalert" id="${idAttr}">${Object.entr
 function bizTimeAt(v){
   if(!/^\d{2}:\d{2}$/.test(v || "")) return "";
   const d = new Date(day + "T" + v + ":00+09:00"); if(Number(v.slice(0, 2)) < 6) d.setUTCDate(d.getUTCDate() + 1);
+  if(isNaN(d)) return "";   // 11/30：Firefox で「invalid date」で止まった（なおの精算）→ 日付がへんでも止まらない
   return d.toISOString();
 }
 function slogLine(x){
