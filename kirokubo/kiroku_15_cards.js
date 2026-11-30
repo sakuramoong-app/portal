@@ -541,6 +541,8 @@ function rcFoldDone(){
     if(!card.classList.contains("rcdone")){ if(b) b.remove(); card.classList.remove("rcx-open"); return; }
     card.classList.toggle("rcx-open", rcDoneOpen.has(card.id));
     if(!b){ b = document.createElement("button"); b.type = "button"; b.className = "rc-fold"; top.appendChild(b); }
+    // たたんでも「📞番号まだ」は上の行に出す（11/30 番号まだの子が見えなくなっていた）
+    if(card.querySelector(".rc-call .rc-nophone") && !top.querySelector(".rc-nophone")) b.insertAdjacentHTML("beforebegin", `<span class="rc-nophone">📞番号まだ</span>`);
     b.textContent = card.classList.contains("rcx-open") ? "▲ たたむ" : "▼ くわしく";
     b.onclick = e => { e.stopPropagation(); if(rcDoneOpen.has(card.id)) rcDoneOpen.delete(card.id); else rcDoneOpen.add(card.id); rcFoldDone(); };
   });
