@@ -532,3 +532,22 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .rescard .rc-call input:not([type=checkbox]):not([type=radio]):focus,.rescard .rc-top input.rc-time:focus{border-color:#E5638C !important;outline:none}
   .rescard .rc-call .rc-hcopy{padding:2px 6px;min-height:26px}
 </style>`);
+/* ---------- 📦 終了した予約カードは、ぎゅっとたたむ（上の行：予約①・時刻・状態・開く だけ）。「▼ くわしく」で開く（2026/11/30 店長） ---------- */
+const rcDoneOpen = new Set();
+function rcFoldDone(){
+  document.querySelectorAll(".rescard").forEach(card => {
+    const top = card.querySelector(".rc-top"); if(!top) return;
+    let b = top.querySelector(".rc-fold");
+    if(!card.classList.contains("rcdone")){ if(b) b.remove(); card.classList.remove("rcx-open"); return; }
+    card.classList.toggle("rcx-open", rcDoneOpen.has(card.id));
+    if(!b){ b = document.createElement("button"); b.type = "button"; b.className = "rc-fold"; top.appendChild(b); }
+    b.textContent = card.classList.contains("rcx-open") ? "▲ たたむ" : "▼ くわしく";
+    b.onclick = e => { e.stopPropagation(); if(rcDoneOpen.has(card.id)) rcDoneOpen.delete(card.id); else rcDoneOpen.add(card.id); rcFoldDone(); };
+  });
+}
+{ const __rlFold = renderListTable; renderListTable = function(){ const r = __rlFold.apply(this, arguments); try{ rcFoldDone(); }catch(e){} return r; }; }
+document.head.insertAdjacentHTML("beforeend", `<style>
+  .rescard.rcdone:not(.rcx-open) > :not(.rc-top){display:none !important}
+  .rescard.rcdone:not(.rcx-open) .rc-top{padding-top:4px;padding-bottom:4px}
+  .rescard.rcdone:not(#rcx) .rc-top .rc-fold{margin-left:auto;background:#fff !important;border:1.5px solid #C9C5C7;border-radius:10px;padding:2px 10px;font-family:inherit;font-weight:800;font-size:12px;color:#555;cursor:pointer}
+</style>`);
