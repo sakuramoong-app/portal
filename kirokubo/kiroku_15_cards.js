@@ -497,16 +497,16 @@ function rcMemoLine(){
 { const __rlML = renderListTable; renderListTable = function(){ const r = __rlML.apply(this, arguments); try{ rcMemoLine(); }catch(e){} return r; }; }
 document.head.insertAdjacentHTML("beforeend", `<style>
   .rescard .rc-call.rc-nob{grid-template-columns:470px 1fr;grid-template-areas:"l r"}
-  .rescard .rc-mline{margin:4px 10px 2px;border:1.5px solid #EFE3C2;background:#FFFCF2;border-radius:10px;font-size:13px}
+  .rescard .rc-mline{margin:4px 10px 2px;border:1.5px solid #8FB6E0;border-left:5px solid #2F6FB5;background:#EAF3FC;border-radius:10px;font-size:13px}   /* 11/30 店長：黄色だと準備・確認にまぎれる → 青 */
   .rescard .rc-mline>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:4px 10px;min-width:0}
   .rescard .rc-mline>summary::-webkit-details-marker{display:none}
-  .rescard .rc-ml-h{flex:none;color:#8A6100;font-size:12.5px}
+  .rescard .rc-ml-h{flex:none;color:#1F5D99;font-size:12.5px}
   .rescard .rc-ml-t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:800;color:#4A3A42}
   .rescard .rc-ml-none{color:#A99;font-weight:600}
   .rescard .rc-ml-s{flex:none;font-size:11.5px;color:#8a7a80;white-space:nowrap}
-  .rescard .rc-ml-tog::after{content:"▼ 全部";font-size:11.5px;color:#8A6100;font-weight:800;white-space:nowrap}
+  .rescard .rc-ml-tog::after{content:"▼ 全部";font-size:11.5px;color:#1F5D99;font-weight:800;white-space:nowrap}
   .rescard .rc-mline[open] .rc-ml-tog::after{content:"▲ たたむ"}
   .rescard .rc-mline[open] .rc-ml-t{white-space:normal}
-  .rescard .rc-ml-body{padding:4px 10px 8px;border-top:1px dashed #EFE3C2}
+  .rescard .rc-ml-body{padding:4px 10px 8px;border-top:1px dashed #8FB6E0}
   .rescard .rc-ml-body .bikobox{display:flex;flex-direction:column;gap:4px}
 </style>`);
