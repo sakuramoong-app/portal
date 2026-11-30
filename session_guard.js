@@ -207,7 +207,7 @@
   const get = () => { try { return localStorage.getItem(KEY) === "1"; } catch (e) { return false; } };
   const css = document.createElement("style");
   css.textContent = `
-    html.kb-dark{filter:invert(.93) hue-rotate(180deg) contrast(1.18) saturate(1.2);background:#111;}
+    html.kb-dark{filter:invert(.9) hue-rotate(180deg) saturate(.6) contrast(.95);background:#1c1c1e;}   /* 11/30 店長「ネオン街っぽくて見づらい」→ 色を落ち着かせて、Windows・iPhone のダークモードのような濃いグレーに */
     /* 暗いときは、うすい文字・うすい線を濃く（見えにくくならないように） */
     html.kb-dark body{color:#2a1f25;}
     html.kb-dark small, html.kb-dark .lead, html.kb-dark .note, html.kb-dark .hint2, html.kb-dark .hist{opacity:1 !important;filter:brightness(.7);}

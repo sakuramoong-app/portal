@@ -35,6 +35,9 @@
     .v2req .v2g>*{margin:0;min-width:0}
     .v2req .v2full{grid-column:1/-1}
     .v2req .f label{font-size:13px}
+    /* 11/30 店長：項目の名前は全部同じ落ち着いた色の背景（どこから項目かわかりやすく） */
+    .v2top .f>label:not(:empty):not(:has(input)),.v2req .f>label:not(:empty):not(:has(input)),.v2req #optDetails>summary{background:#EFEAE4;color:#4A3F38;border-radius:8px;padding:3px 10px;display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;margin-bottom:4px}
+    .v2req #optDetails>summary{display:list-item;font-size:15.5px !important;padding:6px 12px !important;cursor:pointer}
     .v2more>summary{cursor:pointer;font-weight:800;font-size:15px;padding:2px 0}
     .v2more[open]>summary{margin-bottom:8px}
     .v2side{position:sticky;top:0;max-height:calc(100vh - 130px);overflow-y:auto;padding-right:4px}
@@ -87,9 +90,11 @@
     full($("dummyWrap"));
     put(g, fOf("f_course"), fOf("endView"));
     full(document.querySelector(".feechk"));
-    full(fOf("f_discount"));   // 割引・女装（キューティ）・OP・延長・デートはコースの近く（2026/11/23 店長）
-    full($("dressWrap"));
+    // 11/30 店長：コース → OP・延長・デート → 割引 の順（割引・女装（キューティ）・OP・延長・デートはコースの近く 11/23）
     full($("optDetails"));
+    full($("dressWrap"));
+    full(fOf("f_discount"));
+    { const sm = $("optDetails") && $("optDetails").querySelector("summary"); const t = sm && [...sm.childNodes].find(n => n.nodeType === 3 && /OP/.test(n.nodeValue)); if(t) t.nodeValue = "🎀✨ OP ・ ⏰➕ 延長 ・ 💑🍽 デート"; }   // 11/30 店長：絵文字を多めに
     put(g, fOf("f_areaSel"), fOf("f_place"));
     full(fOf("f_map"));   // 地図のURL・交通費はエリアの近く（2026/11/23 店長）
     { const tr = $("f_transport"); if(tr) full(tr.closest(".row2") || fOf("f_transport")); }
