@@ -3512,8 +3512,8 @@ function hpSetsOf(data, sks){   // プロフのお店 → 公式HPに入れる�
    ・💾 保存だけ（キャスト台帳だけ）
    ・💾＋🌐 公式HPにも（保存のあと「公式HPに入れますか？」の画面でお店を選ぶ）
    ・💾＋🌐＋📡 公式HPと媒体にも（公式HPの画面を閉じたら、つづけて「📡 媒体にも入れる」の画面でお店・媒体を選ぶ） ---------- */
-// 📡 媒体に入れるのは社長だけ（2026/11/30 店長：社長がやることになった）。内勤・店長の選びには出さない
-function pfMediaOk(){ try{ return !!(KB.IS_OWNER); }catch(e){ return false; } }
+// 📡 媒体に入れるのは店長・社長だけ（2026/11/30 店長）。内勤の選びには出さない
+function pfMediaOk(){ try{ return !!((GOOGLE && CLAIM.staff_role === "owner") || (typeof dkIsBoss === "function" && dkIsBoss())); }catch(e){ return false; } }   // 11/30：店長（きゃ・店長のアカウント）も
 function pfSaveMenu(){
   if(!pf) return;
   pfCollect();
