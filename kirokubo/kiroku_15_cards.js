@@ -476,3 +476,37 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   #hdrBtns #fsBar button{height:26px !important;min-height:0 !important;padding:0 8px !important;line-height:1 !important}
 </style>`);
 setTimeout(() => { document.querySelectorAll("#hdrBtns .hbtn").forEach(b => { if(!b.title) b.title = b.textContent.trim(); }); }, 1500);
+/* ---------- 📝 予約カードの備考は、上の行（予約①・時刻・状態…）のすぐ下に1行（2026/11/30 店長）
+   ・右の列だと、メニューを開いていると見切れる → いちばん新しい備考だけ1行で出す
+   ・押すと（アコーディオン）全部の備考と「＋ 備考を書く」が開く。開いたものは描きなおしても開いたまま（rcMemoOpen） ---------- */
+function rcMemoLine(){
+  document.querySelectorAll(".rescard").forEach(card => {
+    const cb = card.querySelector(".rc-call > .rc-cb"), top = card.querySelector(".rc-top"); if(!cb || !top) return;
+    const id = card.id, box = cb.querySelector(".bikobox"), add = cb.querySelector(".addbiko");
+    const items = box ? [...box.querySelectorAll(".bk1")] : [], first = items[0];
+    const txt = first ? (first.querySelector(".t") || {}).textContent || "" : "", who = first ? (first.querySelector(".s") || {}).innerHTML || "" : "";
+    const d = document.createElement("details"); d.className = "rc-mline"; if(rcMemoOpen.has(id)) d.open = true;
+    d.innerHTML = `<summary><b class="rc-ml-h">📝 備考${items.length ? `（${items.length}件）` : ""}</b>`
+      + (first ? `<span class="rc-ml-t">${esc(txt)}</span><span class="rc-ml-s">${who}</span>` : `<span class="rc-ml-t rc-ml-none">まだありません</span>`)
+      + `<span class="rc-ml-tog"></span></summary><div class="rc-ml-body"></div>`;
+    const body = d.querySelector(".rc-ml-body"); if(box){ box.style.maxHeight = "none"; box.classList.remove("rc-clip"); body.appendChild(box); } if(add) body.appendChild(add);
+    d.addEventListener("toggle", () => { if(d.open) rcMemoOpen.add(id); else rcMemoOpen.delete(id); });
+    top.after(d); cb.remove(); card.querySelector(".rc-call").classList.add("rc-nob");
+  });
+}
+{ const __rlML = renderListTable; renderListTable = function(){ const r = __rlML.apply(this, arguments); try{ rcMemoLine(); }catch(e){} return r; }; }
+document.head.insertAdjacentHTML("beforeend", `<style>
+  .rescard .rc-call.rc-nob{grid-template-columns:470px 1fr;grid-template-areas:"l r"}
+  .rescard .rc-mline{margin:4px 10px 2px;border:1.5px solid #EFE3C2;background:#FFFCF2;border-radius:10px;font-size:13px}
+  .rescard .rc-mline>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:4px 10px;min-width:0}
+  .rescard .rc-mline>summary::-webkit-details-marker{display:none}
+  .rescard .rc-ml-h{flex:none;color:#8A6100;font-size:12.5px}
+  .rescard .rc-ml-t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:800;color:#4A3A42}
+  .rescard .rc-ml-none{color:#A99;font-weight:600}
+  .rescard .rc-ml-s{flex:none;font-size:11.5px;color:#8a7a80;white-space:nowrap}
+  .rescard .rc-ml-tog::after{content:"▼ 全部";font-size:11.5px;color:#8A6100;font-weight:800;white-space:nowrap}
+  .rescard .rc-mline[open] .rc-ml-tog::after{content:"▲ たたむ"}
+  .rescard .rc-mline[open] .rc-ml-t{white-space:normal}
+  .rescard .rc-ml-body{padding:4px 10px 8px;border-top:1px dashed #EFE3C2}
+  .rescard .rc-ml-body .bikobox{display:flex;flex-direction:column;gap:4px}
+</style>`);
