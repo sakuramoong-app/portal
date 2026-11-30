@@ -441,10 +441,14 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 /* ---------- ✨ 受付の必須の欄：はっきりした赤の太い線で点滅（2026/11/28 店長：くるくるは目が痛い → 点滅。みんな同時に光る）
    CSS のアニメーションだと光りはじめた時がばらばらになるので、受付の枠に 0.6秒ごとに印（needOn）をつけたり外したりして、全部いっしょに光らせる ---------- */
 document.head.insertAdjacentHTML("beforeend", `<style>
-  #formBg .need{animation:none !important;border-radius:10px;transition:box-shadow .25s ease}
-  #formBg.needOn .need{box-shadow:0 0 0 3px #E0314B !important}
+  /* 11/30 店長：点滅はいらない（必須項目リストがあるので点灯でいい）。太くしない：メールアドレスの枠と同じ細さで、必須だけ赤 */
+  #formBg .need{animation:none !important;box-shadow:none !important}
+  #formBg input.need,#formBg select.need,#formBg textarea.need{border:1.5px solid #E0314B !important}
+  #formBg .need:not(input):not(select):not(textarea){box-shadow:0 0 0 1.5px #E0314B !important;border-radius:11px}
+  /* ほかの入れる欄は、全部メールアドレスの枠と同じ（うすいグレーの細い線） */
+  #formBg .drawer .f input:not([type=checkbox]):not([type=radio]):not(.need),#formBg .drawer .f select:not(.stsel):not(.need),#formBg .drawer .f textarea:not(.need){border:1.5px solid #eee}
+  #formBg .drawer .f input:not([type=checkbox]):not([type=radio]):not(.need):focus,#formBg .drawer .f select:not(.stsel):not(.need):focus,#formBg .drawer .f textarea:not(.need):focus{border-color:var(--pink)}
 </style>`);
-setInterval(() => { const f = $("formBg"); if(f && f.classList.contains("show")) f.classList.toggle("needOn"); }, 600);
 
 /* ---------- 📋 伝える文（2026/11/29 店長）：「⚠️ キャストまだ」の予約は、開かなくてもキャストに送る文をコピーできる
    ・受付を見えないように開いて、いつもの「キャストに送る文」を作ってコピー → すぐ閉じる（何も保存しない） ---------- */
