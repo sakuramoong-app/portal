@@ -35,9 +35,15 @@
     .v2req .v2g>*{margin:0;min-width:0}
     .v2req .v2full{grid-column:1/-1}
     .v2req .f label{font-size:13px}
-    /* 11/30 店長：項目の名前は全部同じ落ち着いた色の背景（どこから項目かわかりやすく） */
-    .v2top .f>label:not(:empty):not(:has(input)),.v2req .f>label:not(:empty):not(:has(input)),.v2req #optDetails>summary{background:#EFEAE4;color:#4A3F38;border-radius:8px;padding:3px 10px;display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;margin-bottom:4px}
-    .v2req #optDetails>summary{display:list-item;font-size:15.5px !important;padding:6px 12px !important;cursor:pointer}
+    /* 11/30 店長（案A）：まとまりごとに うすい背景の色（青＝お客さん・ピンク＝指名・キャスト・時間・黄＝コース・OP・割引・緑＝場所・むらさき＝支払い・状態・媒体）。文字はぜんぶ同じ色・入れる欄は白 */
+    body.v2 .v2top{background:#EAF2FB;border:none}
+    .v2grp{border-radius:14px;padding:10px 14px;margin-bottom:10px}
+    .v2grp:last-child{margin-bottom:0}
+    .v2grp-h{font-size:14px;font-weight:800;color:#3A2F35;margin-bottom:8px}
+    .v2g-nomi{background:#FCEBF1} .v2g-course{background:#FFF4D6} .v2g-place{background:#E6F4EA} .v2g-pay{background:#EFEAF8}
+    #v2root .f>label{color:#3A2F35;background:none}
+    #v2root .f input:not([type=checkbox]):not([type=radio]),#v2root .f select:not(.stsel),#v2root .f textarea{background:#fff}
+    #v2root #optDetails>summary{display:list-item;background:#fff;border:1.5px solid #DCD5D9;border-radius:10px;color:#3A2F35;font-size:15.5px !important;padding:6px 12px !important;cursor:pointer}
     .v2more>summary{cursor:pointer;font-weight:800;font-size:15px;padding:2px 0}
     .v2more[open]>summary{margin-bottom:8px}
     .v2side{position:sticky;top:0;max-height:calc(100vh - 130px);overflow-y:auto;padding-right:4px}
@@ -82,12 +88,16 @@
 
     // ---------- 左：必須 ----------
     const req = el("div", "v2card v2req", `<h3>✅ 必須（ここがそろえば登録できる）</h3>`); main.appendChild(req);
-    const g = el("div", "v2g"); req.appendChild(g);
+    // 11/30 店長（案A）：まとまりごとに うすい背景の色・文字はぜんぶ同じ色
+    let g = null;
+    const grp = (cls, title) => { const s = el("div", "v2grp " + cls, `<div class="v2grp-h">${title}</div>`); g = el("div", "v2g"); s.appendChild(g); req.appendChild(s); };
     const full = n => { if(n){ n.classList.add("v2full"); g.appendChild(n); } };
+    grp("v2g-nomi", "💗 指名・キャスト・時間");
     full(fOf("f_nomiChips"));
     put(g, fOf("f_store"), fOf("f_day"));
     full(fOf("f_cast"));   // キャストは写真の一覧になるので、横いっぱい
     full($("dummyWrap"));
+    grp("v2g-course", "⏳ コース・OP・割引");
     put(g, fOf("f_course"), fOf("endView"));
     full(document.querySelector(".feechk"));
     // 11/30 店長：コース → OP・延長・デート → 割引 の順（割引・女装（キューティ）・OP・延長・デートはコースの近く 11/23）
@@ -95,11 +105,13 @@
     full($("dressWrap"));
     full(fOf("f_discount"));
     { const sm = $("optDetails") && $("optDetails").querySelector("summary"); const t = sm && [...sm.childNodes].find(n => n.nodeType === 3 && /OP/.test(n.nodeValue)); if(t) t.nodeValue = "🎀✨ OP ・ ⏰➕ 延長 ・ 💑🍽 デート"; }   // 11/30 店長：絵文字を多めに
+    grp("v2g-place", "📍 場所・交通費・AF・希望プレイ");
     put(g, fOf("f_areaSel"), fOf("f_place"));
     full(fOf("f_map"));   // 地図のURL・交通費はエリアの近く（2026/11/23 店長）
     { const tr = $("f_transport"); if(tr) full(tr.closest(".row2") || fOf("f_transport")); }
     full($("afBox"));
     full(fOf("f_play"));   // 希望プレイは AF・逆AF のすぐ下（2026/11/23 店長）
+    grp("v2g-pay", "💳 支払い・状態・媒体");
     put(g, fOf("f_pay"));
     put(g, fOf("f_status"));
     full(fOf("f_media"));
