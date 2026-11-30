@@ -37,8 +37,8 @@ function pfFmtHtml(id, k, val, ro){
   // 12/1 店長：Pサイズは「数字＋特徴（自由文）」→ 保存は「20cm ピサの斜塔」（公式HPの書き方）。媒体は数字だけを読む
   if(k === "psize"){
     const p = pfPsSplit(val);
-    return `<span class="pffRow"><input id="${id}-n" class="pffNum" type="number" inputmode="numeric" value="${p.n}" oninput="pfPsJoin('${id}')" ${dis}> cm</span>
-      <input id="${id}-note" class="pffNote" maxlength="40" value="${esc(p.note)}" placeholder="特徴があれば（例：太め・ピサの斜塔）" oninput="pfPsJoin('${id}')" ${dis}>
+    return `<span class="pffRow pffPs"><input id="${id}-n" class="pffNum" type="number" inputmode="numeric" value="${p.n}" oninput="pfPsJoin('${id}')" ${dis}> cm
+      <input id="${id}-note" class="pffNote" maxlength="40" value="${esc(p.note)}" placeholder="特徴（例：太め）" oninput="pfPsJoin('${id}')" ${dis}></span>
       <input type="hidden" id="${id}" value="${esc(pfPsText(p.n, p.note) || n)}">`;
   }
   if(k === "age"){
@@ -73,6 +73,6 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .pffSel{width:auto !important;min-width:72px}
   .pffSzRow{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-weight:700;font-size:13px} .pffSzRow>span{display:inline-flex;align-items:center;gap:2px;white-space:nowrap}
   .pffRow{display:inline-flex;align-items:center;gap:4px}
-  .pffNote{width:100% !important;margin-top:4px}
+  .pffPs{display:flex;width:100%} .pffNote{flex:1;min-width:0;width:auto !important}
   .pffOld{font-size:11px;color:#9C8B8F;margin-top:2px}
 </style>`);
