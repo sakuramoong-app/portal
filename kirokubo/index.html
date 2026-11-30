@@ -2061,17 +2061,20 @@ function mpPaint(){
   const res = x => !x.res ? "" : x.res.ok ? `<div class="mpOk">✅ 入れました（${(x.res.results || []).length}か所・読みなおして確かめました）</div>`
     : `<div class="warn">⚠️ ${esc(x.res.error || [...(x.res.results || []).filter(r => !r.ok).map(r => r.label + "が入らなかった"), ...(x.res.changed || []).map(k => k + "が変わってしまった")].join("・") || "うまく入りませんでした")}</div>`;
   bg.innerHTML = `<div class="mpBox"><h3>📡 ${esc(nameOf(mp.c))}のプロフを媒体にも入れる</h3>
+    ${mpPartsBar()}
     <div class="pfStoreNote">🏪 プロフの中身は<b>お店ごと</b>です：それぞれのお店のプロフ（キャスト台帳のお店のタブ）の中身を、そのお店の媒体に入れます</div><div class="hint">公式HPと同じ中身（このキャスト台帳のプロフ）を入れます。媒体に合う欄がないものは入れません。写真・オプションのアイコンはまだ入れません。<br>ヘブン・ぴゅあらば・口コミ情報局・NHF・マンゾク・駅チカ・風じゃ・デリじゃに入れます（スナイパーはこのあと）。エイティーン・極門はダミーの名前・年齢なので、まだ入れません。</div>
     ${it.length ? mpBulkBar() + mpGroups().map(([gk, gl, idx]) => `<div class="mpG"><div class="mpGh"><b>${esc(gl)}</b>
         <button class="btn btn-ghost btn-sm" onclick="mpSetMany('${mp.sort}','${esc(gk)}',true)">✅ ${esc(gl)}を全部</button><button class="btn btn-ghost btn-sm" onclick="mpSetMany('${mp.sort}','${esc(gk)}',false)">☐ 外す</button></div>
       ${idx.map(i => { const x = it[i], now = mp.busy && mp.busy.cur === x; return `<div class="mpI${now ? " mpNow" : ""}" ${now ? 'id="mpNowItem"' : ""}><label><input type="checkbox" ${x.on ? "checked" : ""} onchange="mpToggle(${i},this.checked)"> <b>${esc(x.label)}</b>に入れる</label>
-      ${now ? `<div class="mpBusyI">⏳ ロボットが${esc(mp.busy.label)}…（ここを読み込み中）</div>` : ""}${tbl(x, i)}${res(x)}${mpPhotoBox(x, i)}${mpTopBox(x, i)}</div>`; }).join("")}</div>`).join("") + `<div class="hint" style="margin-top:4px">チェックの選びは、ほかのキャストでも同じです</div>` : `<div class="warn">このキャストは、プロフを入れられる媒体のお店に在籍していません</div>`}
+      ${now ? `<div class="mpBusyI">⏳ ロボットが${esc(mp.busy.label)}…（ここを読み込み中）</div>` : ""}${tbl(x, i)}${res(x)}${mpParts().photo ? mpPhotoBox(x, i) : ""}${mpTopBox(x, i)}</div>`; }).join("")}</div>`).join("") + `<div class="hint" style="margin-top:4px">チェックの選びは、ほかのキャストでも同じです</div>` : `<div class="warn">このキャストは、プロフを入れられる媒体のお店に在籍していません</div>`}
     ${(() => {
       // 🆕 まとめて新規登録（2026/11/26 店長）・次に押すボタンを光らせる
-      const nPrev = mpNewIdx(false).length, nGo = mpNewIdx(true).length;
-      const canGo = it.some(x => x.on && x.plan && !x.plan.error && (x.plan.plan || []).some(p => p.change) && !(x.res && x.res.ok));
+      // 11/30 店長：入れる項目をえらべる（📝 プロフ／📷 写真）。外したほうのボタンは出さない
+      const PP = mpParts();
+      const nPrev = PP.prof ? mpNewIdx(false).length : 0, nGo = PP.prof ? mpNewIdx(true).length : 0;
+      const canGo = PP.prof && it.some(x => x.on && x.plan && !x.plan.error && (x.plan.plan || []).some(p => p.change) && !(x.res && x.res.ok));
       const looked = it.some(x => x.on && (x.plan || x.res));
-      const phPrev = mpPhotoIdx(false).length, phGo = mpPhotoIdx(true).length;
+      const phPrev = PP.photo ? mpPhotoIdx(false).length : 0, phGo = PP.photo ? mpPhotoIdx(true).length : 0;
       const next = nGo ? "newGo" : canGo ? "go" : nPrev ? "newPrev" : phGo ? "phGo" : phPrev ? "phPrev" : (!looked && it.some(x => x.on)) ? "prev" : "";
       const g = k => next === k ? " mpNext" : "";
       // ⏳ ロボットが動いている間：全部で何か所・いくつ終わったか（2026/11/26 店長：分母がなくてどのくらい待つかわからなかった）
@@ -2081,12 +2084,18 @@ function mpPaint(){
       return `<div class="btns" style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:10px">
       <button class="btn btn-ghost" onclick="$('mpBg').remove()">閉じる</button>
       ${mp.c.status === "left" && typeof mdOpen === "function" ? `<button class="btn btn-ghost" style="color:#C2410C" onclick="mdOpen(mp.c)">🗑 退店：媒体から消す</button>` : ""}
-      ${it.some(x => x.on) ? `<button class="btn btn-ghost${g("prev")}" id="mpPrev" onclick="mpRun(true)">🔍 変わるところを見る</button>` : ""}
+      ${PP.prof && it.some(x => x.on) ? `<button class="btn btn-ghost${g("prev")}" id="mpPrev" onclick="mpRun(true)">🔍 変わるところを見る</button>` : ""}
       ${nPrev ? `<button class="btn btn-ghost${g("newPrev")}" id="mpNewPrev" onclick="mpNewAll(true)">🆕 まとめて新規登録（まず中身を見る・${nPrev}か所）</button>` : ""}
       ${nGo ? `<button class="btn btn-primary${g("newGo")}" id="mpNewGo" onclick="mpNewAll(false)">🆕 この内容でまとめて新規登録する（${nGo}か所）</button>` : ""}
       ${canGo ? `<button class="btn btn-primary${g("go")}" id="mpGo" onclick="mpRun(false)">📡 この内容で入れる</button>` : ""}
       ${phPrev ? `<button class="btn btn-ghost${g("phPrev")}" id="mpPhPrev" onclick="mpPhotoAll(true)">📷 写真もまとめて公式HPと同じに（まず見る・${phPrev}か所）</button>` : ""}
       ${phGo ? `<button class="btn btn-primary${g("phGo")}" id="mpPhGo" onclick="mpPhotoAll(false)">📷 この写真でまとめて入れかえる（${phGo}か所）</button>` : ""}</div>`; })()}</div>`;
+}
+// 📝📷 入れる項目（2026/11/30 店長「写真だけとか、項目をえらんで媒体に入れたい」）：この画面を開いているあいだだけ覚える
+function mpParts(){ if(!mp.parts) mp.parts = { prof: true, photo: true }; return mp.parts; }
+function mpPartsBar(){
+  const P = mpParts(), cb = (k, t, sub) => `<label class="mpPart${P[k] ? " on" : ""}"><input type="checkbox" ${P[k] ? "checked" : ""} onchange="mpParts().${k}=this.checked;mpPaint()"> <b>${t}</b><small>${sub}</small></label>`;
+  return `<div class="mpParts"><div class="mpPartsH">入れる項目</div>${cb("prof", "📝 プロフ", "名前・年齢・サイズ・紹介文・タイプなど")}${cb("photo", "📷 写真", "公式HPと同じ写真に入れかえる")}${!P.prof && !P.photo ? `<div class="warn">どちらかにチェックしてください</div>` : ""}</div>`;
 }
 // 並べ方（媒体ごと／お店ごと）と、まとめてチェック（2026/11/26 店長）
 function mpGroups(){
@@ -5957,7 +5966,7 @@ async function removeCast(){
 
 load();
 </script>
-<script src="daicho_notify.js?v=2"></script><script src="daicho_room.js?v=2"></script><script src="daicho_terms_inline.js?v=5"></script><script src="daicho_layout.js?v=2"></script><script src="kb_backtable.js?v=3"></script><script src="daicho_dummy.js?v=6"></script><script src="daicho_dummy_week.js?v=2"></script><script src="daicho_menu.js?v=3"></script><script src="daicho_pffmt.js?v=1"></script><script src="daicho_retire.js?v=3"></script><script src="daicho_mediadel.js?v=1"></script><script src="daicho_mediabulk.js?v=1"></script><script src="daicho_agefix.js?v=3"></script><!-- 📝 台帳を更新したら内勤に通知（記録簿の 🔔） -->
+<script src="daicho_notify.js?v=2"></script><script src="daicho_room.js?v=2"></script><script src="daicho_terms_inline.js?v=5"></script><script src="daicho_layout.js?v=2"></script><script src="kb_backtable.js?v=3"></script><script src="daicho_dummy.js?v=6"></script><script src="daicho_dummy_week.js?v=2"></script><script src="daicho_menu.js?v=4"></script><script src="daicho_pffmt.js?v=1"></script><script src="daicho_retire.js?v=3"></script><script src="daicho_mediadel.js?v=1"></script><script src="daicho_mediabulk.js?v=1"></script><script src="daicho_agefix.js?v=3"></script><!-- 📝 台帳を更新したら内勤に通知（記録簿の 🔔） -->
 <!-- ポータルに戻るボタン（全アプリ共通） --><a href="https://sakuramoong-app.github.io/portal/" title="ポータルに戻る" style="position:fixed;left:12px;bottom:12px;z-index:950;background:#fff;color:#e5638c;border:1.5px solid #ffc2d1;border-radius:99px;padding:8px 14px;font-size:13px;font-weight:800;text-decoration:none;box-shadow:0 4px 14px rgba(229,99,140,.2);font-family:inherit;">🏠 ポータル</a>
 </body>
 </html>

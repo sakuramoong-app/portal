@@ -50,3 +50,12 @@ document.addEventListener("click", e => {
 });
 // 台帳がもう開いていたら（このファイルが後から読まれたとき）、ここで初めの用意をする
 try{ if($("main") && $("main").style.display !== "none") dkMenuInit(); }catch(e){}
+// 📝📷 媒体に入れる項目のえらび（index.html の mpPartsBar）2026/11/30
+document.head.insertAdjacentHTML("beforeend", `<style>
+  .mpParts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#F6F3F4;border-radius:12px;padding:8px 10px;margin:6px 0 10px}
+  .mpPartsH{font-weight:900;font-size:13px;color:#4A3A42;margin-right:4px}
+  .mpPart{display:flex;gap:6px;align-items:center;background:#fff;border:1.5px solid #DCD5D9;border-radius:10px;padding:5px 10px;cursor:pointer;font-size:13px}
+  .mpPart.on{border-color:#E5638C;background:#FFF0F5}
+  .mpPart small{color:#8a7a80;font-weight:600;margin-left:4px}
+  .mpParts .warn{flex-basis:100%}
+</style>`);
