@@ -514,3 +514,19 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .rescard .rc-ml-body{padding:4px 10px 8px;border-top:1px dashed #8FB6E0}
   .rescard .rc-ml-body .bikobox{display:flex;flex-direction:column;gap:4px}
 </style>`);
+/* ---------- 🎨 予約カード：開かずに変えられるところ（時刻・コース・延長・支払い・ホテル・種類・交通費・OPを直す・NG など）は、
+   受付（案A）の入れる欄と同じ形にそろえる：白・うすいグレーの細い線・角まる・文字は同じ色（2026/11/30 店長）
+   ・状態のプルダウン（色で状態がわかる）・キャストOK・ONになったNG などの、色が変わるものはそのまま ---------- */
+document.head.insertAdjacentHTML("beforeend", `<style>
+  .rescard .rc-call select:not(.stsel),
+  .rescard .rc-call input:not([type=checkbox]):not([type=radio]),
+  .rescard .rc-top input.rc-time,
+  .rescard .rc-call button:not(.ng):not(.on):not(.rc-mmore),
+  .rescard .rc-mline .addbiko{
+    background:#fff !important;border:1.5px solid #DCD5D9 !important;border-radius:10px !important;color:#3A2F35 !important;
+    font-family:inherit;font-weight:700;font-size:13px;box-shadow:none !important;padding:4px 10px;min-height:30px;line-height:1.3;cursor:pointer;text-decoration:none}
+  .rescard .rc-call input:not([type=checkbox]):not([type=radio]),.rescard .rc-top input.rc-time{cursor:text}
+  .rescard .rc-call select:not(.stsel):hover,.rescard .rc-call button:not(.ng):not(.on):not(.rc-mmore):hover,.rescard .rc-mline .addbiko:hover,
+  .rescard .rc-call input:not([type=checkbox]):not([type=radio]):focus,.rescard .rc-top input.rc-time:focus{border-color:#E5638C !important;outline:none}
+  .rescard .rc-call .rc-hcopy{padding:2px 6px;min-height:26px}
+</style>`);
