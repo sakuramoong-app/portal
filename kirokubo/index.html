@@ -594,7 +594,10 @@ async function load(){
   $("wipSub").textContent = CAN_EDIT ? "👑 店長として開いています（直せます）。" : "店長（きゃ）が準備中のページです。見ることと「📨 確認フォームをまとめて送る」はできます（台帳を直すのは店長だけ）。";
   document.body.classList.add("pane");   // PC では左に一覧・右にキャスト（キャストプロフと同じならび）
   render(); refreshAnsCount(); refreshNewProfCount();
-  { const want = new URLSearchParams(location.search).get("cast"); if(want && casts.some(c => c.id === want)) openEdit(want); }   // 記録簿の「📒 キャスト台帳を開く」から
+  { const sp = new URLSearchParams(location.search), want = sp.get("cast"); if(want && casts.some(c => c.id === want)){ await openEdit(want);   // 記録簿の「📒 キャスト台帳を開く」から
+      // 記録簿の「📝 台帳の更新」の「開く」から：その場所へ（11/30 rule・pop・terms・log）
+      const sec = sp.get("sec"), go = { rule: () => jumpSub("rules", "rules"), pop: () => jumpSub("rules", "pops"), terms: () => jumpSub("rules", "terms"), log: () => jumpTo("logs") }[sec];
+      if(go) [400, 1200].forEach(ms => setTimeout(() => { try{ go(); }catch(e){} }, ms)); } }
   autoMoveInternal();   // プロフの内勤連絡で、まだ振り分けていないものを自動で
 }
 
@@ -5943,7 +5946,7 @@ async function removeCast(){
 
 load();
 </script>
-<script src="daicho_notify.js?v=1"></script><script src="daicho_room.js?v=2"></script><script src="daicho_terms_inline.js?v=5"></script><script src="daicho_layout.js?v=2"></script><script src="kb_backtable.js?v=3"></script><script src="daicho_dummy.js?v=6"></script><script src="daicho_dummy_week.js?v=2"></script><script src="daicho_menu.js?v=3"></script><script src="daicho_pffmt.js?v=1"></script><script src="daicho_retire.js?v=3"></script><script src="daicho_mediadel.js?v=1"></script><script src="daicho_mediabulk.js?v=1"></script><script src="daicho_agefix.js?v=3"></script><!-- 📝 台帳を更新したら内勤に通知（記録簿の 🔔） -->
+<script src="daicho_notify.js?v=2"></script><script src="daicho_room.js?v=2"></script><script src="daicho_terms_inline.js?v=5"></script><script src="daicho_layout.js?v=2"></script><script src="kb_backtable.js?v=3"></script><script src="daicho_dummy.js?v=6"></script><script src="daicho_dummy_week.js?v=2"></script><script src="daicho_menu.js?v=3"></script><script src="daicho_pffmt.js?v=1"></script><script src="daicho_retire.js?v=3"></script><script src="daicho_mediadel.js?v=1"></script><script src="daicho_mediabulk.js?v=1"></script><script src="daicho_agefix.js?v=3"></script><!-- 📝 台帳を更新したら内勤に通知（記録簿の 🔔） -->
 <!-- ポータルに戻るボタン（全アプリ共通） --><a href="https://sakuramoong-app.github.io/portal/" title="ポータルに戻る" style="position:fixed;left:12px;bottom:12px;z-index:950;background:#fff;color:#e5638c;border:1.5px solid #ffc2d1;border-radius:99px;padding:8px 14px;font-size:13px;font-weight:800;text-decoration:none;box-shadow:0 4px 14px rgba(229,99,140,.2);font-family:inherit;">🏠 ポータル</a>
 </body>
 </html>

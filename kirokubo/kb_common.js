@@ -244,12 +244,12 @@
     try{
       const links = [...document.querySelectorAll('.kbnav a[href="index.html"]')]; if(!links.length) return;
       const [pr, kc, an] = await Promise.all([
-        sb.from("prof_casts").select("id,data").eq("deleted", false).range(0, 4999),
-        sb.from("kb_casts").select("prof_id").not("prof_id", "is", null).range(0, 4999),
+        sb.from("prof_casts").select("id,retired:data->retired").eq("deleted", false).range(0, 4999),
+        sb.from("master_casts").select("prof_id").not("prof_id", "is", null).range(0, 4999),
         sb.from("prof_confirm_answers").select("id", { count: "exact", head: true }).is("reviewed_at", null)]);
-      if(pr.error || kc.error) return;
-      const linked = new Set((kc.data || []).map(c => c.prof_id));
-      const np = (pr.data || []).filter(r => !linked.has(r.id) && !(r.data && r.data.retired)).length, na = an.error ? 0 : (an.count || 0), n = np + na;
+      // 11/30：プロフが読めなくても、答えの数は出す（前は1つでもつまずくと何も出さなかった。台帳の表は master_casts）
+      const linked = new Set(kc.error ? [] : (kc.data || []).map(c => c.prof_id));
+      const np = pr.error || kc.error ? 0 : (pr.data || []).filter(r => !linked.has(r.id) && !r.retired && !(r.data && r.data.retired)).length, na = an.error ? 0 : (an.count || 0), n = np + na;
       const tip = [np ? `新しく届いたプロフ ${np}人` : "", na ? `届いた答え（未照合）${na}件` : ""].filter(Boolean).join("・");
       [...links, ...document.querySelectorAll("#kbMenu .kbside-h")].forEach(a => {   // 記録簿は左の「メニュー」の見出しにも（閉じていても見える）
  let b = a.querySelector(".kbnbadge"); if(!n){ if(b) b.remove(); return; }

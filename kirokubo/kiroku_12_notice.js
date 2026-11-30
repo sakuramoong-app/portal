@@ -11,9 +11,35 @@ const dcLs = (k, d) => { try{ const v = JSON.parse(localStorage.getItem(k)); ret
 const dcLsSet = (k, v) => { try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} };
 let DC_LIST = [], dcOpen = true;
 const dcHm = s => { const d = new Date(s); return (d.getMonth() + 1) + "/" + d.getDate() + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
+// 2026/11/30 店長：出すのは受付にかかわる4つだけ（kind。前の記録は what の頭で見分ける）。重要な順：💴 バック → 📋 受付ルール → 🎁 個人オプション → 🗓 記録
+const DC_KINDS = { terms: { l: "💴 バック条件", c: "dcK-t" }, rule: { l: "📋 受付ルール", c: "dcK-r" }, pop: { l: "🎁 個人オプション", c: "dcK-p" }, log: { l: "🗓 記録", c: "dcK-l" } };
+const DC_ORDER = ["terms", "rule", "pop", "log"];
+function dcKindOf(x){
+  if(x.kind) return DC_KINDS[x.kind] ? x.kind : "";
+  const w = String(x.what || "");
+  return /^💴 バック条件/.test(w) ? "terms" : /^📋 受付ルール/.test(w) ? "rule" : /^🎁 個人オプション/.test(w) ? "pop" : /^🗓 記録（/.test(w) ? "log" : "";
+}
 function dcUnread(){
   const base = dcLs(dcSeenKey(), ""), read = dcLs(dcReadKey(), {}), me = KB.operatorName() || "";
-  return DC_LIST.filter(x => base && x.at > base && (!me || x.by !== me) && !read[x.id]);
+  return DC_LIST.filter(x => base && x.at > base && (!me || x.by !== me) && !read[x.id] && dcKindOf(x));
+}
+// 営業日（朝6時で切りかえ）ごと → キャストごとに1行
+const dcBiz = s => new Date(new Date(s).getTime() + 3 * 3600e3).toISOString().slice(0, 10);
+function dcGroups(un){
+  const days = new Map();
+  un.forEach(x => { const d = dcBiz(x.at); if(!days.has(d)) days.set(d, new Map()); const m = days.get(d), k = x.cid || x.name;
+    if(!m.has(k)) m.set(k, { cid: x.cid, name: x.name, items: [] }); m.get(k).items.push(x); });
+  return [...days.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([d, m]) => ({ d, casts: [...m.values()].sort((a, b) => {
+    const top = g => Math.min(...g.items.map(x => DC_ORDER.indexOf(dcKindOf(x)))); return top(a) - top(b) || String(b.items[0].at).localeCompare(String(a.items[0].at)); }) }));
+}
+function dcCastHtml(g){
+  const by = {}; g.items.forEach(x => { const k = dcKindOf(x); (by[k] = by[k] || []).push(x); });
+  const open = k => g.cid ? `window.open('index.html?cast=${encodeURIComponent(g.cid)}&sec=${k}','_blank')` : "";
+  const chips = DC_ORDER.filter(k => by[k]).map(k => `<button type="button" class="dcK ${DC_KINDS[k].c}" title="台帳のこの場所を開く" onclick="${open(k)}">${DC_KINDS[k].l}${by[k].length > 1 ? ` ×${by[k].length}` : ""} ↗</button>`).join("");
+  const logs = (by.log || []).slice(0, 3).map(x => `<div class="dcLog">${esc(String(x.what || "").replace(/^🗓 /, ""))}</div>`).join("");
+  const who = [...new Set(g.items.map(x => x.by).filter(Boolean))].join("・"), last = g.items.map(x => x.at).sort().pop();
+  return `<div class="dci"><div style="flex:1;min-width:0"><b>${esc(g.name || "?")}</b><div class="dcKs">${chips}</div>${logs}<small>${esc(who || "?")}・${dcHm(last)}</small></div>
+    <div class="dcb"><button type="button" class="ok" onclick="dcRead('${g.items.map(x => x.id).join(",")}')">✓ 読んだ</button></div></div>`;
 }
 function dcPaint(){
   let box = document.getElementById("dcBox");
@@ -22,21 +48,22 @@ function dcPaint(){
   if(!box){ box = document.createElement("div"); box.id = "dcBox"; document.body.appendChild(box); }
   const snz = Number(dcLs(dcSnzKey(), 0)) || 0, sleeping = snz > Date.now();
   const until = sleeping ? (d => String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"))(new Date(snz)) : "";
+  const gs = dcGroups(un), nCast = gs.reduce((s, g) => s + g.casts.length, 0);
   if(sleeping || !dcOpen){
     box.className = "mini";
-    box.innerHTML = `<button type="button" onclick="dcWake()">📝 台帳の更新 <b>${un.length}</b>${sleeping ? `<small>⏰ ${until}まで</small>` : ""}</button>`;
+    box.innerHTML = `<button type="button" onclick="dcWake()">📝 台帳の更新 <b>${nCast}人</b>${sleeping ? `<small>⏰ ${until}まで</small>` : ""}</button>`;
     return;
   }
+  const today = KB.bizDateOf(), dl = d => d === today ? "今日" : (Number(d.slice(5, 7)) + "/" + Number(d.slice(8)));
   box.className = "";
-  box.innerHTML = `<div class="dch"><b>📝 キャスト台帳の更新（${un.length}件）</b><button type="button" class="x" title="小さくする" onclick="dcOpen=false;dcPaint()">－</button></div>
-    <div class="dcl">${un.slice().reverse().map(x => `<div class="dci"><div><b>${esc(x.name || "?")}</b>　${esc(x.what || "")}<small>${esc(x.by || "?")}・${dcHm(x.at)}</small></div>
-      <div class="dcb">${x.cid ? `<button type="button" onclick="window.open('index.html?cast=${encodeURIComponent(x.cid)}','_blank')">開く</button>` : ""}<button type="button" class="ok" onclick="dcRead('${x.id}')">✓ 読んだ</button></div></div>`).join("")}</div>
-    <div class="dcf">${un.length > 1 ? `<button type="button" class="ok" onclick="dcRead('*')">✓ ぜんぶ読んだ</button>` : ""}
+  box.innerHTML = `<div class="dch"><b>📝 キャスト台帳の更新（${nCast}人）</b><button type="button" class="x" title="小さくする" onclick="dcOpen=false;dcPaint()">－</button></div>
+    <div class="dcl">${gs.map(g => `<div class="dcDay">${dl(g.d)}の営業日</div>${g.casts.map(dcCastHtml).join("")}`).join("")}</div>
+    <div class="dcf">${nCast > 1 ? `<button type="button" class="ok" onclick="dcRead('*')">✓ ぜんぶ読んだ</button>` : ""}
       <span>⏰ あとで：</span>${[[15, "15分"], [60, "1時間"], [180, "3時間"]].map(([m, l]) => `<button type="button" onclick="dcSnooze(${m})">${l}</button>`).join("")}</div>`;
 }
 function dcRead(id){
   const read = dcLs(dcReadKey(), {});
-  (id === "*" ? dcUnread().map(x => x.id) : [id]).forEach(k => read[k] = 1);
+  (id === "*" ? dcUnread().map(x => x.id) : String(id).split(",")).forEach(k => read[k] = 1);
   const keep = {}; DC_LIST.forEach(x => { if(read[x.id]) keep[x.id] = 1; });   // 100件より古いものは忘れる
   dcLsSet(dcReadKey(), keep); dcPaint();
 }
@@ -64,6 +91,11 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   #dcBox .dcb{display:flex;gap:4px;flex-shrink:0} #dcBox .dcf{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:8px 10px;border-top:1px solid #f0e6e9;font-size:12.5px;font-weight:800}
   #dcBox button{font-family:inherit;font-weight:800;font-size:12.5px;border:1.5px solid #ddd;background:#fff;border-radius:99px;padding:4px 10px;cursor:pointer;color:#5C4B4F}
   #dcBox button.ok{background:#E5F6EC;border-color:#2e8b57;color:#2e8b57} #dcBox .x{font-size:16px;padding:0 10px}
+  #dcBox .dcDay{font-size:11.5px;font-weight:800;color:#8A6100;background:#FFF8E1;border-radius:6px;padding:2px 8px;margin:6px 0 2px}
+  #dcBox .dcKs{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 2px} #dcBox .dcK{border-radius:6px !important;padding:2px 8px !important;font-size:12px !important}
+  #dcBox .dcK-t{background:#FFE9E9 !important;border-color:#E5484D !important;color:#B42318 !important} #dcBox .dcK-r{background:#FFF1DC !important;border-color:#F2A900 !important;color:#8A5A00 !important}
+  #dcBox .dcK-p{background:#F1ECFF !important;border-color:#8a6fd1 !important;color:#4B3A8A !important} #dcBox .dcK-l{background:#E8F3FF !important;border-color:#5B8DEF !important;color:#1D4ED8 !important}
+  #dcBox .dcLog{font-size:12px;color:#5C4B4F;background:#F7FAFF;border-left:3px solid #5B8DEF;padding:2px 6px;margin:2px 0;border-radius:0 4px 4px 0}
 </style>`);
 setTimeout(dcPoll, 4000); setInterval(dcPoll, 60000);
 // ② 💸 前日〜3日前：内勤カレンダーで出勤だったのに、記録簿の「内勤の日払い」を保存していない日 → その内勤さんに（1日1回）
