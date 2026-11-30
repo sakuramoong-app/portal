@@ -28,7 +28,9 @@ function cardsTidy(){
 }
 { const __rlCards = renderListTable; renderListTable = function(){ const r = __rlCards.apply(this, arguments); try{ cardsTidy(); }catch(e){ console.warn("cardsTidy", e); } return r; }; }
 document.head.insertAdjacentHTML("beforeend", `<style>
-  .rescard.rcdone{opacity:.55;filter:grayscale(.85)} .rescard.rcdone:hover{opacity:.85}
+  .rescard.rcdone{opacity:.55;filter:grayscale(1);background:#E4E2E3 !important;border-color:#C9C5C7 !important} .rescard.rcdone:hover{opacity:.85}
+  /* 11/30 店長：終了はカード全体をもう少しグレーに（中の白い欄・備考の行もグレー） */
+  .rescard.rcdone:not(#rcx) .rc-call select,.rescard.rcdone:not(#rcx) .rc-call input,.rescard.rcdone:not(#rcx) .rc-call button,.rescard.rcdone:not(#rcx) .rc-top input,.rescard.rcdone:not(#rcx) .rc-mline,.rescard.rcdone:not(#rcx) .rc-top{background:#EFEDEE !important}
   details.cxfold{margin:6px 0 2px;border:1.5px dashed #E5A0B0;border-radius:10px;background:#FFF8FA}
   details.cxfold > summary{cursor:pointer;font-size:12.5px;font-weight:800;color:#B0506A;padding:4px 10px}
   details.cxfold > .rescard{margin:4px 6px}
