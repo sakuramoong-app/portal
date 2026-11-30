@@ -17,9 +17,31 @@ function pfSzJoin(id){
   const pv = $(id + "-pv"); if(pv && any) pv.textContent = s ? "公式HPにはこうのります：" + s : "⚠️ T・B・カップ・W・H をぜんぶ入れてください";
   return { s, any };
 }
+// Pサイズ：「20㎝　ピサの斜塔」→ { n:"20", note:"ピサの斜塔" }／もどすときは「20cm ピサの斜塔」
+function pfPsSplit(val){
+  const s = pfN(val).trim(), m = s.match(/\d+(?:\.\d)?/);
+  if(!m) return { n: "", note: s };
+  return { n: m[0], note: s.replace(m[0], "").replace(/^\s*(cm|センチ)/i, "").replace(/^[\s、,。・]+|[\s、,。・]+$/g, "").trim() };
+}
+const pfPsText = (n, note) => { n = String(n || "").trim(); note = String(note || "").trim(); return n ? n + "cm" + (note ? " " + note : "") : note; };
+// プロフ確認フォームの答え：Pサイズ（数字）と特徴（psizeNote）を、ひとつの「20cm ピサの斜塔」にして照合する
+function pfAnsPs(d){
+  if(!d || !d.profile || d.profile.psize == null) return d;
+  const p = d.profile, ps = pfN(p.psize).trim();
+  if(!/^\d+(\.\d)?$/.test(ps)) return d;
+  return Object.assign({}, d, { profile: Object.assign({}, p, { psize: pfPsText(ps, p.psizeNote) }) });
+}
+function pfPsJoin(id){ const h = $(id); if(h) h.value = pfPsText(($(id + "-n") || {}).value, ($(id + "-note") || {}).value); }
 function pfFmtHtml(id, k, val, ro){
   const n = pfN(val), dis = ro ? "disabled" : "";
-  if(k === "age" || k === "psize"){
+  // 12/1 店長：Pサイズは「数字＋特徴（自由文）」→ 保存は「20cm ピサの斜塔」（公式HPの書き方）。媒体は数字だけを読む
+  if(k === "psize"){
+    const p = pfPsSplit(val);
+    return `<span class="pffRow"><input id="${id}-n" class="pffNum" type="number" inputmode="numeric" value="${p.n}" oninput="pfPsJoin('${id}')" ${dis}> cm</span>
+      <input id="${id}-note" class="pffNote" maxlength="40" value="${esc(p.note)}" placeholder="特徴があれば（例：太め・ピサの斜塔）" oninput="pfPsJoin('${id}')" ${dis}>
+      <input type="hidden" id="${id}" value="${esc(pfPsText(p.n, p.note) || n)}">`;
+  }
+  if(k === "age"){
     const m = n.match(/\d+/), rest = m ? n.replace(m[0], "").replace(/歳|才|cm|センチ/gi, "").replace(/^[\s、,。・]+|[\s、,。・]+$/g, "") : n;
     return `<span class="pffRow"><input id="${id}" class="pffNum" type="number" inputmode="numeric" value="${m ? m[0] : ""}" ${dis}> ${k === "age" ? "歳" : "cm"}</span>`
       + (rest ? `<div class="pffOld">前の書き方：${esc(n)}${k === "psize" ? "（特徴はメモ・内勤連絡へ）" : ""}</div>` : "");
@@ -39,7 +61,7 @@ function pfFmtHtml(id, k, val, ro){
 function pfFmtCheck(prefix){
   if(!$(prefix + "age")) return "";
   const v = id => (($(id) || {}).value || "").trim();
-  const age = v(prefix + "age"), ps = v(prefix + "psize");
+  const age = v(prefix + "age"), ps = $(prefix + "psize-n") ? v(prefix + "psize-n") : v(prefix + "psize");
   if(age && !(/^\d+$/.test(age) && +age >= 18 && +age <= 60)) return "年齢は数字で入れてください（18〜60）";
   if(ps && !(/^\d+$/.test(ps) && +ps >= 5 && +ps <= 35)) return "Pサイズは数字で入れてください（例：15）";
   const sz = pfSzJoin(prefix + "size"); if(sz.any && !sz.s) return "サイズは T・B・カップ・W・H をぜんぶ入れてください";
@@ -51,5 +73,6 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .pffSel{width:auto !important;min-width:72px}
   .pffSzRow{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-weight:700;font-size:13px} .pffSzRow>span{display:inline-flex;align-items:center;gap:2px;white-space:nowrap}
   .pffRow{display:inline-flex;align-items:center;gap:4px}
+  .pffNote{width:100% !important;margin-top:4px}
   .pffOld{font-size:11px;color:#9C8B8F;margin-top:2px}
 </style>`);
