@@ -79,3 +79,16 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 </style>`);
 setTimeout(scLoad, 2500);
 setInterval(scLoad, 300000);   // 5分ごと
+/* 📣 シフトアプリからの知らせ（2026/11/30 店長）：シフトアプリの「公式HPに入れる」の確認の読みこみが終わった・まとめて入れるが終わった
+   → 記録簿の上に出す（音つき。押すと消える）。同じパソコンで開いているときだけ届く（BroadcastChannel） */
+function scTell(text){
+  let el = document.getElementById("scTell");
+  if(!el){ el = document.createElement("div"); el.id = "scTell"; document.body.appendChild(el); }
+  el.innerHTML = `<span>${esc(String(text || ""))}</span><button type="button" onclick="this.parentNode.remove()">✕ 閉じる</button>`;
+  try{ const A = window.AudioContext || window.webkitAudioContext, a = new A(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; g.gain.value = .08; o.connect(g); g.connect(a.destination); o.start(); setTimeout(() => { o.frequency.value = 1175; }, 160); setTimeout(() => { o.stop(); a.close(); }, 360); }catch(e){}
+}
+try{ const ch = new BroadcastChannel("kb-shift-notify"); ch.onmessage = e => { if(e.data && e.data.text) scTell(e.data.text); }; }catch(e){}
+document.head.insertAdjacentHTML("beforeend", `<style>
+  #scTell{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:9600;display:flex;gap:10px;align-items:center;background:#EEF6FF;border:2.5px solid #2F6FB5;color:#1F4F80;border-radius:14px;padding:10px 14px;font-size:14.5px;font-weight:800;box-shadow:0 6px 20px rgba(0,0,0,.18);max-width:92vw}
+  #scTell button{font-family:inherit;font-weight:800;border:1.5px solid #8FB6E0;background:#fff;color:#1F4F80;border-radius:10px;padding:5px 10px;cursor:pointer;white-space:nowrap}
+</style>`);
