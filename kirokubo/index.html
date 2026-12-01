@@ -4138,10 +4138,12 @@ document.getElementById('preview').height = e.data;
   return "";
 }
 // 場所ごとのHTML。ボタン（class="button"）を使う場所には、ボタンの形（style）を1回だけ入れる
+// 台帳が自動で入れた白いボタンの形か（背景 #ffffff・文字 black）
+const tplIsAutoBtn = css => { const c = String(css || "").replace(/\s+/g, ""); return /background-color:#ffffff;color:black;/i.test(c); };
 function tplPlaceHtml(m, st, place){
   const parts = (m.blocks || []).filter(b => b.place === place).map(b => tplBlockHtml(b, m, st)).filter(s => s.trim());
   let h = parts.join("\n");
-  if(/class="button"/.test(h)){
+  if(/class="button"/.test(h) && !/<style[^>]*>[^<]*\.button\s*\{/i.test(h)){   // もうボタンの形（お店のもの）が入っていれば、白い形は足さない（12/1）
     const i = h.indexOf("<!-- Xボタン -->") >= 0 || h.indexOf("<!-- 口コミボタン -->") >= 0 || h.indexOf("<!-- YouTubeボタン -->") >= 0
       ? Math.min(...["<!-- Xボタン -->", "<!-- 口コミボタン -->", "<!-- YouTubeボタン -->"].map(k => h.indexOf(k)).filter(n => n >= 0)) : -1;
     h = i >= 0 ? h.slice(0, i) + TPL_BTN_STYLE + "\n" + h.slice(i) : h + "\n" + TPL_BTN_STYLE;
@@ -4223,7 +4225,9 @@ function tplParse(html, place, st){
     if(n.nodeType !== 1) continue;
     const tag = n.tagName.toLowerCase(), hs = n.outerHTML;
     if(tag === "script") continue;
-    if(tag === "style"){ if(/\.button\s*\{/.test(n.textContent)) continue; flush(); out.push({ type: "html", place, html: hs }); continue; }   // 自分で書いた飾り（style）は消さない（ボタンの形は自動で入るので消す）2026/11/12
+    // 12/1 店長（ムム）：ボタンの形（.button）も消さない（逆AF倶楽部はピンクのボタン。自動で入れる白いボタンの形に変わっていた）
+    //   ただし、台帳が自動で入れた白いボタンの形（TPL_BTN_STYLE と同じ）だけは消す（作りなおすときにまた入るので2つにならないように）
+    if(tag === "style"){ if(/\.button\s*\{/.test(n.textContent) && tplIsAutoBtn(n.textContent)) continue; flush(); out.push({ type: "html", place, html: hs }); continue; }   // 自分で書いた飾り（style）は消さない（ボタンの形は自動で入るので消す）2026/11/12
     if(tag === "br"){ if(raw.length) raw.push("<br />"); continue; }
     if(tag === "div" && /clear:\s*both/.test(n.getAttribute("style") || "") && !n.textContent.trim()) continue;
     if(tag === "div" && /linear-gradient\(30deg/.test(n.getAttribute("style") || "")){
@@ -4242,7 +4246,8 @@ function tplParse(html, place, st){
       if(gif){ flush(); out.push({ type: "banner", place, no: gif[1], url: /cityheaven\.net\/.*girlid-\d+/.test(href) ? "" : href }); continue; }
       const img = inner.match(/^%[MN]?JPGFREE(\d+)(-W)?%$/);
       if(img){ flush(); out.push({ type: "image", place, no: img[1], url: href }); continue; }
-      if(!/</.test(inner) && tplUrl(href)){ flush(); out.push({ type: "link", place, text: n.textContent, url: href }); continue; }
+      // class つき（ボタン class="button" など）は、ただのリンクにしない（形が消えるので、そのままのHTMLで残す）12/1
+      if(!/</.test(inner) && tplUrl(href) && !n.getAttribute("class")){ flush(); out.push({ type: "link", place, text: n.textContent, url: href }); continue; }
     }
     raw.push(hs);
   }
