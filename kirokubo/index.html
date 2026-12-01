@@ -3991,7 +3991,8 @@ function tplMerge(sets){
   return sets;
 }
 // 公式HPに入らない文字（絵文字など）を「&#x…;」に。♡★♪ など公式HPで出せる記号はそのまま
-const HP_SAFE_SYM = "★☆♪♭♯♀♂☎☞☜♠♣♥♦♤♧♡◇◆□■△▲▽▼○◎●←→↑↓⇒⇔∀∃※〒〓";
+const HP_SAFE_SYM = "★☆♪♭♯♀♂☎☞☜♠♣♥♦♤♧♡◇◆□■△▲▽▼○◎●←→↑↓⇒⇔∀∃※〒〓"
+  + "─━│┃┌┐└┘├┤┬┴┼┏┓┗┛┣┫┳┻╋┠┯┨┷┿┝┰┥┸╂∵∴≒≡∫∬√⊥∠∟⊿∈∋⊆⊇⊂⊃∪∩∧∨∂∇≪≫∽∝①②③④⑤⑥⑦⑧⑨⑩";   // 12/1：「──」などは Shift_JIS にある → そのまま（&#x2500; にしない）
 function hpEmojiSafe(s){
   return String(s || "").replace(/[\u{1F000}-\u{1FFFF}\u{2190}-\u{2BFF}\u{1F1E6}-\u{1F1FF}]\u{FE0F}?|[\u{FE0F}\u{200D}]/gu, ch => {
     const c = ch.replace(/\u{FE0F}/u, "");
