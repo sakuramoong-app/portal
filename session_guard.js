@@ -212,6 +212,7 @@
   css.textContent = `
     html.kb-dark{color-scheme:dark;background:#17171B}
     html.kb-dark.kb-pending body{visibility:hidden}
+    html.kb-dark *,html.kb-dark *::before,html.kb-dark *::after{transition-property:transform,opacity !important}
     html.kb-dark ::placeholder{color:#8E8E98 !important}
     #kbDarkBtn{position:fixed;left:12px;bottom:58px;z-index:9400;width:40px;height:40px;border-radius:50%;border:1.5px solid #ffc2d1;background:#fff;font-size:18px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.18);display:flex;align-items:center;justify-content:center;padding:0;}
     html.kb-dark #kbDarkBtn{background:#2A2A30;border-color:#55505A}`;
@@ -277,10 +278,16 @@
   function stop(){ if (obs) { obs.disconnect(); obs = null; } document.querySelectorAll("[data-kbd]").forEach(e => e.removeAttribute("data-kbd")); }
   const apply = v => {
     on = v; document.documentElement.classList.toggle("kb-dark", v);
+    document.documentElement.style.background = v ? "#17171B" : "";   // ページの頭で先に暗くした分（白い一瞬を出さない）も、明るくするときは外す
     const b = document.getElementById("kbDarkBtn"); if (b) { b.textContent = v ? "☀️" : "🌙"; b.title = v ? "明るい画面にする" : "暗い画面（ダークモード）にする"; }
     if (v) start(); else stop();
   };
   window.kbDarkApply = apply;   // テスト用
+  // 12/1 店長「カーソルを合わせると真っ白になる」：カーソルを合わせたとき（:hover）に色が変わる部品は、そのときの色を読んでぬりなおす。はなしたら、もとの色でぬりなおす
+  const hoverChain = t => { const l = []; for (let e = t; e && e !== document.body && l.length < 5; e = e.parentElement) if (e.nodeType === 1) l.push(e); return l; };
+  document.addEventListener("mouseover", e => { if (on && e.target && e.target.nodeType === 1) { try { paint(hoverChain(e.target)); obs && obs.takeRecords(); } catch (_e) {} } }, true);
+  document.addEventListener("mouseout", e => { if (on && e.target && e.target.nodeType === 1) { const l = hoverChain(e.target); setTimeout(() => { try { paint(l); obs && obs.takeRecords(); } catch (_e) {} }, 0); } }, true);
+  window.kbDarkHover = el => paint(hoverChain(el));   // テスト用
   // 色の決まり（css）を読みおわる前にぬると、白いままのところが出る → 読みおわったら、もう一度全部ぬる
   window.addEventListener("load", () => { if (on && document.body) paint(all(document.body)); });
   document.documentElement.classList.toggle("kb-dark", get());   // 読みこんですぐ（まぶしい一瞬を少なく）
