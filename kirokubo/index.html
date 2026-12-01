@@ -3516,6 +3516,28 @@ function hpSetsOf(data, sks){   // プロフのお店 → 公式HPに入れる�
   });
   return sets;
 }
+// ✏️ 直した欄だけ（2026/12/1 店長「編集した箇所を表示する、でいいんじゃない？」）
+//   保存する前（before）と後（after）の公式HPに入れる中身をくらべて、ちがう欄だけを入れる。さわっていない欄（紹介文のHTML・絵文字など）は公式HPのまま
+function pfEditedSets(before, after, sks){
+  const A = hpSetsOf(before || {}, sks), B = hpSetsOf(after || {}, sks), out = {};
+  const J = v => JSON.stringify(v == null ? "" : v);
+  sks.forEach(sk => {
+    const a = A[sk] || {}, b = B[sk] || {}, s = {};
+    new Set([...Object.keys(a), ...Object.keys(b)]).forEach(k => {
+      if(k === "options"){
+        const ao = a.options || {}, bo = b.options || {}, o = {};
+        Object.keys(bo).forEach(x => { if(ao[x] !== bo[x]) o[x] = bo[x]; });
+        if(Object.keys(o).length) s.options = o;
+        return;
+      }
+      if(J(a[k]) === J(b[k])) return;
+      s[k] = k in b ? b[k] : (k === "icons" ? b[k] : "");   // 消した欄は空にする（アイコンは消さない）
+      if(s[k] === undefined) delete s[k];
+    });
+    if(Object.keys(s).length) out[sk] = s;
+  });
+  return out;
+}
 // 🌐 あとでまとめて：保存ずみのプロフを、番号のある全部のお店の公式HPとくらべる（ちがうお店だけ入れられる）
 /* ---------- 💾 保存する…（2026/11/26 店長：4つのボタンを1つに。保存がまだのときはこのボタンが光る）
    ・💾 保存だけ（キャスト台帳だけ）
@@ -3564,16 +3586,11 @@ function hpPushLater(){
   if(pf.dirty.size){ toast("先に「💾 保存」してください（保存した中身を公式HPに入れます）"); return; }
   const sks = pf.stores.filter(sk => hpNoOf(pf.c, sk).no);
   if(!sks.length){ toast("在籍番号のあるお店がありません"); return; }
-  const sets = tplMerge(hpSetsOf(pf.prof.data || pf.data, sks));
-  // さっき「保存」したときの紹介文エディタの分（デリヘルタウン欄・白い欄・緑の欄）を足す（12/1 ムム）
-  if(pfStash && pfStash.cid === pf.c.id){
-    Object.entries(pfStash.sets).forEach(([sk, x]) => {
-      sets[sk] = sets[sk] || {};
-      if(["c1Text", "c1Html", "c2Text", "c2Html"].some(k => k in x)){ delete sets[sk].comment; delete sets[sk].mgrComment; }
-      ["deTown", "c1Text", "c1Html", "c2Text", "c2Html", "commentHtml"].forEach(k => { if(k in x) sets[sk][k] = x[k]; });
-    });
-  }
+  // 12/1 店長：さっき「保存」したなら、そのとき直した欄だけを入れる（pfStash）。保存せずに押したときは、全部の欄を公式HPとくらべる（まとめて入れる）
+  const stash = pfStash && pfStash.cid === pf.c.id ? pfStash.sets : null;
   pfStash = null;
+  if(stash && !Object.keys(stash).length){ toast("公式HPに入れる欄はありません（直したのは台帳だけの欄です）"); return; }
+  const sets = stash || tplMerge(hpSetsOf(pf.prof.data || pf.data, sks));
   if(Object.keys(sets).length) openHpPush(sets, pf.c); else toast("入れるものがありません");
 }
 let pfStash = null;   // { cid, sets }：「保存（あとで入れる）」で取り出した紹介文エディタの分
@@ -3594,7 +3611,8 @@ async function saveProf(later){
   // 12/1 店長（ムム）：あとで入れるとき（later）は、紹介文エディタで直した分（introPending・tplPending）をここで使わずに残す
   //   （前はここで取り出して捨てていた → つづけて「公式HPに入れる」を開くと、デリヘルタウン欄などで直した分が「もう同じ」になっていた）
   //   → 取り出した分は pfStash に残して、hpPushLater で足す（paintProf で紹介文エディタが作りなおされても消えない）
-  const sets = tplMerge(hpSetsOf(data, [...pf.dirty]));
+  //   12/1：公式HPに入れるのは、直した欄だけ（pfEditedSets：保存する前と後でちがう欄）
+  const sets = tplMerge(pfEditedSets(prof.data || {}, data, [...pf.dirty]));
   if(later) pfStash = { cid: pf.c.id, sets };
   prof.data = JSON.parse(JSON.stringify(data)); pf.dirty.clear(); paintProf();
   if(later){ toast("保存しました。公式HPは「🌐 公式HPにまとめて入れる」であとから入れられます"); return; }
@@ -4640,7 +4658,14 @@ function ieSync(){
     c2Text: t.w.mgr, c2Html: ieAreaChanged("mgr") ? tplPlaceHtml(m, st, "mgr") : t.raw.c2a };
   const changed = ieAreaChanged("town") || ieAreaChanged("self") || ieAreaChanged("mgr") || t.w.self !== t.w0.self || t.w.mgr !== t.w0.mgr;
   if(!changed){ delete introPending[t.sk]; iePaintSum(); return; }
-  if(t.hp) introPending[t.sk] = out;   // 公式HPが読めたときだけ、5つの欄を別々に入れる
+  // 12/1 店長：公式HPに入れるのは、直した欄だけ（さわっていない欄は送らない＝公式HPのまま）
+  const only = {};
+  if(ieAreaChanged("town")) only.deTown = out.deTown;
+  if(t.w.self !== t.w0.self) only.c1Text = out.c1Text;
+  if(ieAreaChanged("self")) only.c1Html = out.c1Html;
+  if(t.w.mgr !== t.w0.mgr) only.c2Text = out.c2Text;
+  if(ieAreaChanged("mgr")) only.c2Html = out.c2Html;
+  if(t.hp) introPending[t.sk] = only;   // 公式HPが読めたときだけ、欄を別々に入れる
   else if(ieAreaChanged("town")) tplPending[t.sk] = out.deTown;
   if($("pf_c")){ $("pf_c").value = ieCombine(out.c1Text, out.c1Html); }
   if($("pf_m")){ $("pf_m").value = ieCombine(out.c2Text, out.c2Html); }
