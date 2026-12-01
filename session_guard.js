@@ -211,6 +211,7 @@
   const css = document.createElement("style");
   css.textContent = `
     html.kb-dark{color-scheme:dark;background:#17171B}
+    html.kb-dark.kb-pending body{visibility:hidden}
     html.kb-dark ::placeholder{color:#8E8E98 !important}
     #kbDarkBtn{position:fixed;left:12px;bottom:58px;z-index:9400;width:40px;height:40px;border-radius:50%;border:1.5px solid #ffc2d1;background:#fff;font-size:18px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.18);display:flex;align-items:center;justify-content:center;padding:0;}
     html.kb-dark #kbDarkBtn{background:#2A2A30;border-color:#55505A}`;
@@ -263,11 +264,14 @@
     if (!document.body) return;
     if (!rules.isConnected) (document.head || document.documentElement).appendChild(rules);
     paint(all(document.body));
+    // 12/1 店長「読みこみなおすと、ライトとダークが高速で点滅してまぶしい」：新しい部品は、画面に出る前に（MutationObserver の中ですぐ）ぬる
+    //   （前は 30ms あとにぬっていた → 記録簿は読みこみ中に部品をどんどん足すので、そのたびに白→暗がチカチカ）
     if (!obs) obs = new MutationObserver(ms => {
       const l = [];
       ms.forEach(m => { if (m.type === "childList") m.addedNodes.forEach(n => { if (n.nodeType === 1) l.push(...all(n)); }); else if (m.target.nodeType === 1) l.push(m.target); });
-      if (l.length) later(l);
+      if (l.length && on) { try { paint(l); } catch (e) { later(l); } obs && obs.takeRecords(); }
     });
+    document.documentElement.classList.remove("kb-pending");
     obs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class", "open"] });
   }
   function stop(){ if (obs) { obs.disconnect(); obs = null; } document.querySelectorAll("[data-kbd]").forEach(e => e.removeAttribute("data-kbd")); }
@@ -280,6 +284,8 @@
   // 色の決まり（css）を読みおわる前にぬると、白いままのところが出る → 読みおわったら、もう一度全部ぬる
   window.addEventListener("load", () => { if (on && document.body) paint(all(document.body)); });
   document.documentElement.classList.toggle("kb-dark", get());   // 読みこんですぐ（まぶしい一瞬を少なく）
+  // ダークのときは、最初にぬり終わるまで中身を見せない（白い画面が一瞬出ないように）。何かあっても2秒で必ず出す
+  if (get()) { document.documentElement.classList.add("kb-pending"); setTimeout(() => document.documentElement.classList.remove("kb-pending"), 2000); }
   const addBtn = () => {
     if (!document.getElementById("kbDarkBtn")) {
       const b = document.createElement("button"); b.id = "kbDarkBtn"; b.type = "button";
