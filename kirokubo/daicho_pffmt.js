@@ -7,7 +7,7 @@ const PF_STATES = ["あり/あり", "あり/なし", "なし/なし"];
 const pfN = s => String(s == null ? "" : s).normalize("NFKC");
 function pfSzParse(s){
   s = pfN(s).toUpperCase(); const g = re => (s.match(re) || [])[1] || "";
-  return { t: g(/T\s*(\d{2,3})/), b: g(/B\s*(\d{2,3})/), c: g(/B\s*\d{2,3}\s*\(?\s*([A-K])(?![A-Z])/) || g(/([A-K])\s*カップ/), w: g(/W\s*(\d{2,3})/), h: g(/H\s*(\d{2,3})/) };
+  return { t: g(/T\s*(\d{2,3})/), b: g(/B\s*(\d{2,3})/), c: g(/B\s*\d{2,3}\s*\(?\s*([A-L])(?![A-Z])/) || g(/([A-L])\s*カップ/), w: g(/W\s*(\d{2,3})/), h: g(/H\s*(\d{2,3})/) };
 }
 function pfSzJoin(id){
   const v = k => ($(id + "-" + k) || {}).value || "";
@@ -53,7 +53,7 @@ function pfFmtHtml(id, k, val, ro){
   }
   const z = pfSzParse(n), ok = [z.t, z.b, z.w, z.h].every(Boolean) && z.c, s = ok ? `T${z.t}-B${z.b}(${z.c})-W${z.w}-H${z.h}` : "";
   const box = (kk, ph) => `<input id="${id}-${kk}" class="pffNum pffSz" type="number" inputmode="numeric" value="${z[kk]}" placeholder="${ph}" oninput="pfSzJoin('${id}')" ${dis}>`;
-  return `<div class="pffSzRow"><span>T${box("t", "158")}</span><span>B${box("b", "82")}(<select id="${id}-c" class="pffSel" onchange="pfSzJoin('${id}')" ${dis}><option value="">カップ</option>${"ABCDEFGHIJK".split("").map(c => `<option ${z.c === c ? "selected" : ""}>${c}</option>`).join("")}</select>)</span>
+  return `<div class="pffSzRow"><span>T${box("t", "158")}</span><span>B${box("b", "82")}(<select id="${id}-c" class="pffSel" onchange="pfSzJoin('${id}')" ${dis}><option value="">カップ</option>${"ABCDEFGHIJKL".split("").map(c => `<option ${z.c === c ? "selected" : ""}>${c}</option>`).join("")}</select>)</span>
     <span>W${box("w", "58")}</span><span>H${box("h", "85")}</span></div>
     <input type="hidden" id="${id}" value="${esc(s || n)}"><div class="pffOld" id="${id}-pv">${s ? "公式HPにはこうのります：" + esc(s) : n ? "⚠️ 前の書き方：" + esc(n) + "（T・B・カップ・W・H をぜんぶ入れてください）" : ""}</div>`;
 }

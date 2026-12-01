@@ -312,7 +312,7 @@ function specOfProf(d){
   const sp = (d.storeProfiles && d.storeProfiles["サクラムーン"]) || {};
   const size = String(sp.size || d.size || ""), ps = String(sp.psize || d.psize || "");
   const opts = Object.assign({}, d.options || {}, sp.options || {});
-  const t = size.match(/T\s*(\d{3})/i), cup = size.match(/\(\s*([A-K])\s*\)/i) || size.match(/([A-K])\s*カップ/i), p = ps.match(/(\d+(?:\.\d+)?)/);
+  const t = size.match(/T\s*(\d{3})/i), cup = size.match(/\(\s*([A-L])\s*\)/i) || size.match(/([A-L])\s*カップ/i), p = ps.match(/(\d+(?:\.\d+)?)/);
   return { height: t ? Number(t[1]) : null, cup: cup ? cup[1].toUpperCase() : "", psize: p ? Number(p[1]) : null,
            af: opts["AF"] || "", rev_af: opts["逆AF"] || "",
            shasei: opts["キャスト射精"] || opts["射精"] || opts[Object.keys(opts).find(k => /^(キャスト)?射精/.test(k) && !/無限|顔|口/.test(k)) || ""] || "", size, psizeText: ps };   // プロフのオプション名がちがっても読む

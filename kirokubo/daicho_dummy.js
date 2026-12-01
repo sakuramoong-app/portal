@@ -41,7 +41,7 @@ function dmParseProf(p){
   const sz = String(p.size || "").normalize("NFKC");
   if(N(p.age)) o.age = N(p.age);
   const t = sz.match(/T\s*(\d{3})/i); if(t) o.height = Number(t[1]);
-  const cup = sz.match(/B\s*\d+\s*[\(（]?\s*([A-K])\s*[\)）]?/i) || sz.match(/([A-K])\s*カップ/i); if(cup) o.cup = cup[1].toUpperCase();
+  const cup = sz.match(/B\s*\d+\s*[\(（]?\s*([A-L])\s*[\)）]?/i) || sz.match(/([A-L])\s*カップ/i); if(cup) o.cup = cup[1].toUpperCase();
   const w = sz.match(/(\d{2,3})\s*kg/i); if(w) o.weight = Number(w[1]);
   if(N(p.psize)) o.psize = N(p.psize);
   const O = p.options || {}, pick = re => { const k = Object.keys(O).find(x => re.test(x.normalize("NFKC"))); return k ? O[k] : null; };

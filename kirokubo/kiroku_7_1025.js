@@ -2390,7 +2390,7 @@ function fsAskPick(k){
   fsAskPaint(); fsPaint();
 }
 function fsAskSub(k){ fsAskS = fsAskS === k && !["psize", "height", "cup", "age"].includes(fsAskQ) ? "" : k; fsAskPaint(); fsAskApply(); }
-const CUP_N = c => c ? "ABCDEFGHIJK".indexOf(String(c).toUpperCase()) + 1 : 0;
+const CUP_N = c => c ? "ABCDEFGHIJKL".indexOf(String(c).toUpperCase()) + 1 : 0;
 // その子のプロフから、聞かれたことの答え（v＝並べる数・t＝カードに出す文・tags＝絞りこみ用）
 function fsAskInfo(c, q){
   const d = c && c.prof_id && profById ? profById[c.prof_id] : null; if(!d) return null;
