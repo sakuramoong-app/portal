@@ -4757,7 +4757,12 @@ function iePaintHtml(b){
       const f = [...(e.clipboardData && e.clipboardData.files || [])].find(x => /^image\//.test(x.type));
       if(f){ e.preventDefault(); ieUploadAt(f, Number(host.dataset.bid)); return; }
       const tx = e.clipboardData && e.clipboardData.getData("text/plain"); if(tx == null) return;
-      e.preventDefault(); document.execCommand("insertText", false, tx);
+      e.preventDefault();
+      // 12/1 店長（ムム）：HTMLのコード（<a href…> など）を貼ったら、文字ではなくHTMLとして入れる（文字で入ると「&lt;a href…」が公式HPに出る）
+      if(/<(a|p|br|div|span|style|img|font|strong|b|iframe)\b[^>]*>/i.test(tx) && confirm("HTMLのコードを貼りつけました。HTMLとして入れますか？\n（「キャンセル」で、ただの文字として入れます）")){
+        ieInsertCode(Number(host.dataset.bid), tx); host.dispatchEvent(new Event("input", { bubbles: true })); return;
+      }
+      document.execCommand("insertText", false, tx);
     });
   }
 }
