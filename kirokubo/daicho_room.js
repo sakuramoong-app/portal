@@ -87,3 +87,31 @@ async function drRoomStoresCheck(cid){
   if(added.length){ toast(`🚪 在籍ルームで選んだお店にチェックを入れました：${added.join("・")}（💾 保存で確定）`); try{ if(typeof markDirty === "function") markDirty(); }catch(e){} }
 }
 { const __oeDr = openEdit; openEdit = function(id){ const r = __oeDr.apply(this, arguments); setTimeout(() => drRoomStoresCheck(id), 200); return r; }; }
+/* 🚪→🗓 在籍ルームのコメントを、台帳の「🗓 記録・ログ」に出す（2026/12/1 店長）
+   ・コピーはしない：開いたときに、つながっているルームのコメントをそのまま読む（ルームで直す・消すと、台帳もそのとおり。今までの分も出る）
+   ・新しく書かれたコメントは、記録簿の「📝 キャスト台帳の更新」に出る（SQL 998 のトリガー） */
+async function drPaintComments(cid){
+  const lg = document.getElementById("e_logs"); if(!lg) return;
+  let box = document.getElementById("e_roomlog");
+  if(!box){ box = document.createElement("div"); box.id = "e_roomlog"; lg.after(box); }
+  const c = casts.find(x => x.id === cid);
+  if(!c || !(c.room_ids || []).length){ box.innerHTML = ""; return; }
+  box.innerHTML = `<div class="hint">🚪 在籍ルームのコメントを読んでいます…</div>`;
+  let rows = [];
+  try{ rows = q(await sb.from("room_rooms").select("room_id,cast_name,comments").in("room_id", c.room_ids)) || []; }catch(e){ box.innerHTML = `<div class="hint">在籍ルームのコメントが読めませんでした</div>`; return; }
+  if(editingId !== cid) return;
+  const list = [];
+  rows.forEach(r => (Array.isArray(r.comments) ? r.comments : []).forEach(x => list.push({ at: x.at || "", author: x.author || "", text: x.text || "", photo: x.photoUrl || "" })));
+  list.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  const when = s => { const d = new Date(s); return isNaN(d) ? "" : `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+  box.innerHTML = `<div class="drLogH">🚪 在籍ルームのコメント <small>（${list.length}件・在籍ルームで直す・消すと、ここもそのとおりになります）</small></div>`
+    + (list.length ? list.map(x => `<div class="drLog"><div class="drLogM">${esc(when(x.at))}　${esc(x.author)}</div><div class="drLogT">${esc(x.text).replace(/\n/g, "<br>")}</div>${x.photo && /^https:\/\//.test(x.photo) ? `<a href="${esc(x.photo)}" target="_blank" rel="noopener">📷 写真を見る</a>` : ""}</div>`).join("")
+       : `<div class="hint">まだコメントはありません</div>`);
+}
+{ const __oeDr2 = openEdit; openEdit = function(id){ const r = __oeDr2.apply(this, arguments); setTimeout(() => drPaintComments(id), 250); return r; }; }
+document.head.insertAdjacentHTML("beforeend", `<style>
+  #e_roomlog{padding:4px 4px 8px} .drLogH{font-weight:800;font-size:13.5px;margin:10px 0 4px;color:#8A5A00}
+  .drLogH small{font-weight:600;color:#9C8B8F;font-size:11.5px}
+  .drLog{background:#FFF8EC;border:1px solid #F3DDB5;border-radius:10px;padding:6px 10px;margin:4px 0;font-size:13px}
+  .drLogM{font-size:11.5px;color:#9C8B8F;font-weight:700} .drLogT{white-space:normal;word-break:break-word}
+</style>`);

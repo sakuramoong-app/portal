@@ -13,7 +13,10 @@ let DC_LIST = [], dcOpen = true;
 const dcHm = s => { const d = new Date(s); return (d.getMonth() + 1) + "/" + d.getDate() + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
 // 2026/11/30 店長：出すのは受付にかかわる4つだけ（kind。前の記録は what の頭で見分ける）。重要な順：💴 バック → 📋 受付ルール → 🎁 個人オプション → 🗓 記録
 const DC_KINDS = { terms: { l: "💴 バック条件", c: "dcK-t" }, rule: { l: "📋 受付ルール", c: "dcK-r" }, pop: { l: "🎁 個人オプション", c: "dcK-p" }, log: { l: "🗓 記録", c: "dcK-l" } };
-const DC_ORDER = ["terms", "rule", "pop", "log"];
+const DC_ORDER = ["terms", "rule", "pop", "log", "room"];
+// 12/1 店長：🚪 在籍ルームができた（台帳の入店前に入れた／同じ名前の子とつないでいいか確認）→ 押すと台帳の「つなぐ」の画面（index.html?room=…）
+DC_KINDS.room = { l: "🚪 在籍ルーム", c: "dcK-room" };
+document.head.insertAdjacentHTML("beforeend", `<style>#dcBox .dcK-room{background:#FFF4E0 !important;border-color:#E0A23B !important;color:#8A5A00 !important}</style>`);
 function dcKindOf(x){
   if(x.kind) return DC_KINDS[x.kind] ? x.kind : "";
   const w = String(x.what || "");
@@ -34,9 +37,12 @@ function dcGroups(un){
 }
 function dcCastHtml(g){
   const by = {}; g.items.forEach(x => { const k = dcKindOf(x); (by[k] = by[k] || []).push(x); });
-  const open = k => g.cid ? `window.open('index.html?cast=${encodeURIComponent(g.cid)}&sec=${k}','_blank')` : "";
+  const open = k => {
+    if(k === "room"){ const it = (by.room || [])[0] || {}; if(it.room) return `window.open('index.html?room=${encodeURIComponent(it.room)}&name=${encodeURIComponent(g.name || "")}','_blank')`; }
+    return g.cid ? `window.open('index.html?cast=${encodeURIComponent(g.cid)}&sec=${k}','_blank')` : "";
+  };
   const chips = DC_ORDER.filter(k => by[k]).map(k => `<button type="button" class="dcK ${DC_KINDS[k].c}" title="台帳のこの場所を開く" onclick="${open(k)}">${DC_KINDS[k].l}${by[k].length > 1 ? ` ×${by[k].length}` : ""} ↗</button>`).join("");
-  const logs = (by.log || []).slice(0, 3).map(x => `<div class="dcLog">${esc(String(x.what || "").replace(/^🗓 /, ""))}</div>`).join("");
+  const logs = [...(by.room || []).slice(0, 2), ...(by.log || []).slice(0, 3)].map(x => `<div class="dcLog">${esc(String(x.what || "").replace(/^🗓 /, ""))}</div>`).join("");
   const who = [...new Set(g.items.map(x => x.by).filter(Boolean))].join("・"), last = g.items.map(x => x.at).sort().pop();
   return `<div class="dci"><div style="flex:1;min-width:0"><b>${esc(g.name || "?")}</b><div class="dcKs">${chips}</div>${logs}<small>${esc(who || "?")}・${dcHm(last)}</small></div>
     <div class="dcb"><button type="button" class="ok" onclick="dcRead('${g.items.map(x => x.id).join(",")}')">✓ 読んだ</button></div></div>`;
