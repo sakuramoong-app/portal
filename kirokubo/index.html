@@ -4737,7 +4737,19 @@ function iePaintList(){
   if(!el.dataset.dnd){ el.dataset.dnd = "1"; tplDnd(el); ieFileDrop(el); }
 }
 // 🧩 文・HTMLのブロックは、見たまま直せる（押して書く）。カーソルの場所をおぼえておく
+// 🎨 お店のボタンの形（紹介文の中の <style>）を、台帳の見本にも当てる（12/1 店長：台帳で見えている形のまま公式HPに上がるのが本質）
+//   台帳の画面のほかの所には効かないように、#ieBox .ieEdit の中だけに当てる
+function ieHpCssApply(){
+  if(!tplCur || !tplCur.inline) return;
+  const css = tplCur.m.blocks.filter(b => b.type === "html").map(b => [...String(b.html || "").matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map(m => m[1]).join("\n")).join("\n");
+  const any = tplCur.m.blocks.some(b => b.type === "html" && /class="button"/.test(String(b.html || "")));
+  const src = css.trim() || (any ? TPL_BTN_STYLE.replace(/<\/?style>|<!--[\s\S]*?-->/g, "") : "");
+  const scoped = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/([^{}]+)\{/g, (m, sel) => sel.trim().startsWith("@") ? m : sel.split(",").map(s => "#ieBox .ieEdit " + s.trim()).join(", ") + " {");
+  let el = $("ieHpCss"); if(!el){ el = document.createElement("style"); el.id = "ieHpCss"; document.head.appendChild(el); }
+  if(el.textContent !== scoped) el.textContent = scoped;
+}
 function iePaintHtml(b){
+  try{ ieHpCssApply(); }catch(e){}
   const host = $("tpPv_" + b.id); if(!host) return;
   if(host.shadowRoot){ const n = host.cloneNode(false); n.removeAttribute("data-sh"); host.replaceWith(n); return iePaintHtml(b); }   // 前の見え方（shadow）のままなら作りなおす
   if(document.activeElement === host) return;   // 書いている途中は描きなおさない
