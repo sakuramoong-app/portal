@@ -1077,8 +1077,15 @@ async function qStatusAt(id, v){
 /* ---------- 🗺 地図のURLを開く（入っていなければ、登録されているホテルの地図） ---------- */
 function openMapUrl(){
   const m = $("f_map") ? $("f_map").value.trim() : "";
-  const u = /^https?:\/\//i.test(m) ? m : (typeof hotelMapUrl === "function" ? hotelMapUrl() : "");
-  if(!u){ toast("地図のURLが入っていません"); return; }
+  let u = /^https?:\/\//i.test(m) ? m : (typeof hotelMapUrl === "function" ? hotelMapUrl() : "");
+  // 12/1 店長：地図のURLがないとき（自宅・出張など）は、入っている住所・ホテル名で Google マップを探す
+  if(!u){
+    const area = String(($("f_area") || {}).value || "").replace(/^出張（(.*)）$/, "$1").replace(/^出張$/, "");
+    const trip = String(($("f_trip") || {}).value || ""), addr = String(($("f_address") || {}).value || "").trim();
+    const qy = [trip || area, addr].filter(Boolean).join(" ").trim();
+    if(qy.length >= 2) u = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(qy);
+  }
+  if(!u){ toast("住所かホテル名を入れてから押してください"); return; }
   window.open(u, "_blank", "noopener");
 }
 
