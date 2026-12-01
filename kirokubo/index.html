@@ -2290,9 +2290,12 @@ function hpPvPaint(){
     let card = area.querySelector(`.hpPv[data-sk="${CSS.escape(x.sk)}"]`);
     if(!show){ if(card && x.state !== "done") card.remove(); return; }
     if(!card){
-      card = document.createElement("div"); card.className = "hpPv"; card.dataset.sk = x.sk;
-      card.innerHTML = `<div class="hpPvT">🏪 ${esc(STORE_LABEL_OF(x.sk))}　<a href="${esc(url)}" target="_blank" rel="noopener">🔍 公式HPを大きく見る</a></div>
-        <div class="hpPvG"><div><div class="hpPvL">ビフォー（今の公式HP）</div><div class="hpPvF"><div class="hpPvS"><iframe class="pvB" src="${esc(url)}?kbpv=${Date.now()}" loading="lazy"></iframe></div></div></div>
+      card = document.createElement("div"); card.className = "hpPv"; card.dataset.sk = x.sk; card.dataset.mode = "before";
+      // 12/1 店長「小さくて見えにくい」：ふだんは1つずつ大きく（ビフォー｜アフターを切りかえ）。↔ で左右に並べる
+      card.innerHTML = `<div class="hpPvT">🏪 ${esc(STORE_LABEL_OF(x.sk))}
+          <span class="hpPvTabs"><button type="button" data-m="before" onclick="hpPvMode(this)">ビフォー</button><button type="button" data-m="after" onclick="hpPvMode(this)">アフター</button><button type="button" data-m="both" onclick="hpPvMode(this)">↔ 並べる</button></span>
+          <a href="${esc(url)}" target="_blank" rel="noopener">🔍 公式HPを別のタブで開く</a></div>
+        <div class="hpPvG"><div><div class="hpPvL">ビフォー（今の公式HP）</div><div class="hpPvF"><div class="hpPvS"><iframe class="pvB" src="${esc(url)}?kbpv=${Date.now()}"></iframe></div></div></div>
         <div><div class="hpPvL">アフター（入れたあと）</div><div class="hpPvF"><div class="hpPvS"><div class="hpPvWait">入れたら、ここに出ます</div></div></div></div></div>`;
       area.appendChild(card);
     }
@@ -2300,10 +2303,13 @@ function hpPvPaint(){
       card.dataset.after = "1";
       const s = card.querySelectorAll(".hpPvS")[1];
       s.innerHTML = `<iframe class="pvA" src="${esc(url)}?kbpv=${Date.now()}"></iframe>`;
+      card.dataset.mode = "after";   // 入れたら、アフターを出す
     }
+    card.querySelectorAll(".hpPvTabs button").forEach(b => b.classList.toggle("on", b.dataset.m === card.dataset.mode));
   });
   hpPvScale();
 }
+function hpPvMode(btn){ const card = btn.closest(".hpPv"); if(!card) return; card.dataset.mode = btn.dataset.m; card.querySelectorAll(".hpPvTabs button").forEach(b => b.classList.toggle("on", b === btn)); hpPvScale(); }
 function hpPvScale(){
   document.querySelectorAll("#hpPvArea .hpPvF").forEach(f => {
     const w = f.clientWidth || 400, s = w / HP_PV_W;
@@ -2317,6 +2323,12 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   #hpPvArea .hpPv{border:1.5px solid #F1E3E7;border-radius:14px;padding:10px;margin-top:12px}
   #hpPvArea .hpPvT{font-weight:800;margin-bottom:6px} #hpPvArea .hpPvT a{font-size:12px;font-weight:700}
   #hpPvArea .hpPvG{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  #hpPvArea .hpPv[data-mode="before"] .hpPvG,#hpPvArea .hpPv[data-mode="after"] .hpPvG{grid-template-columns:1fr}
+  #hpPvArea .hpPv[data-mode="before"] .hpPvG>div:nth-child(2),#hpPvArea .hpPv[data-mode="after"] .hpPvG>div:nth-child(1){display:none}
+  #hpPvArea .hpPv:not([data-mode="both"]) .hpPvF{height:75vh}
+  #hpPvArea .hpPvTabs{display:inline-flex;gap:4px;margin:0 8px}
+  #hpPvArea .hpPvTabs button{border:1.5px solid #F1C6D4;background:#fff;color:#C2185B;border-radius:99px;padding:3px 12px;font-family:inherit;font-weight:800;font-size:12.5px;cursor:pointer}
+  #hpPvArea .hpPvTabs button.on{background:#E5638C;border-color:#E5638C;color:#fff}
   @media (max-width:640px){ #hpPvArea .hpPvG{grid-template-columns:1fr} }
   #hpPvArea .hpPvL{font-size:12px;font-weight:800;color:#9C8B8F;margin-bottom:4px}
   #hpPvArea .hpPvF{height:620px;overflow-y:auto;overflow-x:hidden;border:1px solid #eee;border-radius:10px;background:#fff}
