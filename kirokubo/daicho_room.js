@@ -35,6 +35,8 @@ async function drOpenRoom(rid, name){
   drModal(`<b style="font-size:16px">🚪 この在籍ルーム（${esc(name || rid)}）は、まだ台帳とつながっていません</b>
     <div class="hint" style="margin:6px 0 10px">つなぐキャストをえらんでください。つなぐと、在籍ルームから台帳のその子を開けるようになります。</div>
     ${cands.length ? `<div style="font-weight:800;margin-bottom:4px">同じ名前の子</div>${cands.map(x => `<button class="btn btn-primary btn-sm" style="margin:0 6px 6px 0" onclick="drLinkOpen('${x.id}','${esc(rid)}')">${esc(x.official_name || x.temp_name)}（${esc(x.id)}）につなぐ</button>`).join("")}` : `<div class="hint">同じ名前の子はいません</div>`}
+    ${CAN_EDIT ? `<div style="margin:10px 0 4px"><button class="btn btn-primary btn-sm" onclick="drNewFromRoom('${esc(rid)}','${esc(name || "")}')">＋ 台帳に新しく入れる（入店前）</button>
+      <span class="hint">台帳にまだいない子なら、これを押すだけ（ルームのお店・ランクも入ります）</span></div>` : ""}
     <div style="margin-top:10px;font-weight:800">ほかの子をえらぶ</div>
     <input id="dr_q" placeholder="名前で探す" oninput="drPaintPick('${esc(rid)}')" style="width:100%;margin:4px 0"><div id="dr_pick"></div>
     <div style="text-align:right;margin-top:10px"><button class="btn btn-ghost btn-sm" onclick="document.getElementById('drBg').remove()">閉じる</button></div>`);
@@ -45,6 +47,21 @@ function drPaintPick(rid){
   const qv = drNorm((document.getElementById("dr_q") || {}).value || "");
   const L = casts.filter(c => c.status !== "left" && (!qv || drNorm([c.official_name, c.temp_name, c.kana].join(" ")).includes(qv))).slice(0, 30);
   el.innerHTML = L.map(x => `<button class="btn btn-ghost btn-sm" style="margin:0 6px 6px 0" onclick="drLinkOpen('${x.id}','${esc(rid)}')">${esc(x.official_name || x.temp_name)}${(x.room_ids || []).length ? " 🚪" : ""}</button>`).join("") || `<div class="hint">いません</div>`;
+}
+// ＋ 台帳に新しく入れる（2026/12/2 店長）：ルームの名前で入店前のカードを作ってつなぐ（SQL 999 の room_daicho_link）。名前を直したら台帳の名前も（→ ルームの名前も自動で変わる）
+async function drNewFromRoom(rid, name){
+  const def = String(name || "").replace(/（[^（）]*作成）\s*$/, "").replace(/\s*さん$/, "").trim();
+  const nm = prompt("台帳に入れる名前（あとから直せます）", def); if(nm === null) return;
+  try{
+    const cid = q(await sb.rpc("room_daicho_link", { p_room: rid, p_cast_id: null }));
+    let row = q(await sb.from("master_casts").select("*").eq("id", cid).single());
+    if(nm.trim() && nm.trim() !== row.temp_name) row = q(await sb.from("master_casts").update({ temp_name: nm.trim().slice(0, 60) }).eq("id", cid).select().single());
+    casts = casts.filter(x => x.id !== cid).concat([row]);
+    const b = document.getElementById("drBg"); if(b) b.remove();
+    toast(`🚪 「${row.temp_name || row.official_name}」を台帳の「入店前」に入れて、ルームとつなぎました`);
+    try{ render(); }catch(e){}
+    openEdit(cid);
+  }catch(e){ toast("台帳に入れられませんでした：" + (e.message || e)); }
 }
 async function drLinkOpen(cid, rid){ if(await drLink(cid, rid)){ const b = document.getElementById("drBg"); if(b) b.remove(); openEdit(cid); } }
 // 🚪 在籍ルームとつなぐ（つながっていないルームの一覧）
@@ -58,7 +75,7 @@ async function drOpenList(){
     <div class="hint" style="margin:6px 0 10px">台帳とつながっていないルーム：<b>${free.length}こ</b>（全部で ${rooms.length}こ）。同じ名前の子がいれば「つなぐ」を押すだけです。</div>
     ${free.map(r => { const cs = drCands(r.cast_name);
       return `<div class="drrow"><div><b>${esc(r.cast_name || "（名前なし）")}</b> <small>${md(r.created_at)}</small></div>
-        <div>${cs.map(x => `<button class="btn btn-primary btn-sm" onclick="drLinkRow(this,'${x.id}','${esc(r.room_id)}')">${esc(x.official_name || x.temp_name)} につなぐ</button>`).join(" ") || `<span class="hint">同じ名前の子がいない</span>`}
+        <div>${cs.map(x => `<button class="btn btn-primary btn-sm" onclick="drLinkRow(this,'${x.id}','${esc(r.room_id)}')">${esc(x.official_name || x.temp_name)} につなぐ</button>`).join(" ") || `<span class="hint">同じ名前の子がいない</span> <button class="btn btn-primary btn-sm" onclick="drNewFromRoom('${esc(r.room_id)}','${esc(r.cast_name || "")}')">＋ 台帳に新しく入れる</button>`}
         <button class="btn btn-ghost btn-sm" onclick="drOpenRoom('${esc(r.room_id)}','${esc(r.cast_name || "")}')">ほかの子をえらぶ</button></div></div>`; }).join("") || `<div class="hint">つながっていないルームはありません 🎉</div>`}
     <div style="text-align:right;margin-top:10px"><button class="btn btn-ghost btn-sm" onclick="document.getElementById('drBg').remove()">閉じる</button></div>`;
   if(!document.getElementById("drCss")) document.head.insertAdjacentHTML("beforeend", `<style id="drCss">.drrow{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;border-bottom:1px solid #F3D6E0;padding:6px 0}.drrow .btn{margin:2px}</style>`);
