@@ -2238,6 +2238,7 @@ function hpFromAnswer(){   // プロフはもう答えと同じ → 答えのプ
 let hpPushCast = null;   // 公式HPに入れるキャスト（答えの画面からなら ansCur.c、台帳のプロフの欄からならそのキャスト）
 function openHpPush(sets, cast){
   const c = hpPushCast = cast || ansCur.c;
+  { const old = document.getElementById("hpBg"); if(old) old.remove(); }   // 前のキャストのビフォー・アフターを残さない
   hpPush =Object.keys(sets).map(sk => ({ sk, ...hpNoOf(c, sk), set: sets[sk], state: "wait", on: true, r: null }));
   paintHpPush();
   hpCheckAll();
@@ -2260,19 +2261,69 @@ function paintHpPush(){
     const ch = (r.changes || []).map(c => `<tr><td>${esc(c.label || HP_CMS_LABEL[c.k] || c.k)}</td><td style="color:#9C8B8F;white-space:pre-wrap">${esc(short(c.before))}</td><td style="white-space:pre-wrap"><b>${esc(short(c.after))}</b></td></tr>`).join("");
     return `<div class="ansSec"><label style="font-weight:800"><input type="checkbox" ${can && x.on ? "checked" : ""} ${can ? "" : "disabled"} onchange="hpPush[${i}].on=this.checked"> ${esc(STORE_LABEL_OF(x.sk))}</label>${hpLinkOf(hpPushCast, x.sk)}
       <div style="font-size:13px;margin-top:4px">${st}</div>
-      ${ch && x.state === "checked" ? `<table class="ansTbl" style="margin-top:4px"><tr><th>欄</th><th>今の公式HP</th><th>→ 入れる</th></tr>${ch}</table>` : ""}
+      ${ch && x.state === "checked" ? `<details style="margin-top:4px"><summary class="hint" style="cursor:pointer">📄 変わるところを文字で見る（くわしく）</summary><table class="ansTbl" style="margin-top:4px"><tr><th>欄</th><th>今の公式HP</th><th>→ 入れる</th></tr>${ch}</table></details>` : ""}
       <div class="hint">入れる欄：${Object.keys(x.set).filter(k => !["tabako", "skill"].includes(k)).map(k => esc(L[k] || k)).join("・")}</div></div>`;
   }).join("");
   const any = hpPush.some(x => x.on && x.state === "checked" && x.r && x.r.ok && x.r.changes && x.r.changes.length);
-  bg.innerHTML = `<div style="background:#fff;border-radius:16px;padding:16px;max-width:760px;width:100%;max-height:90vh;overflow:auto;font-size:13.5px">
+  // 12/1 店長：公式HPのページのビフォー・アフターを、お店ごとに左右に並べる（#hpPvArea は描きなおさない＝ページを読みなおさない）
+  if(!document.getElementById("hpMain")){
+    bg.innerHTML = `<div id="hpBox" style="background:#fff;border-radius:16px;padding:16px;max-width:1040px;width:100%;max-height:92vh;overflow:auto;font-size:13.5px"><div id="hpMain"></div><div id="hpPvArea"></div></div>`;
+  }
+  document.getElementById("hpMain").innerHTML = `
     <b style="font-size:16px">🌐 公式HPにも入れますか？</b>
     <div class="pfStoreNote">🏪 プロフの中身は<b>お店ごと</b>です：それぞれのお店のプロフ（キャスト台帳のお店のタブ）の中身を、そのお店の公式HPに入れます</div>
-    <div class="hint" style="margin:6px 0">キャストプロフには入れました。下は公式HPの管理画面を見て「変わるところ」を出しただけです（まだ何も変えていません）。入れるお店にチェックして「🌐 入れる」。エイティーン・極門は、オプションだけ入れます。</div>
+    <div class="hint" style="margin:6px 0">キャストプロフには入れました。直したところだけを公式HPに入れます（まだ何も変えていません）。入れるお店にチェックして「🌐 入れる」。下に、お店ごとの<b>今の公式HPのページ（ビフォー）</b>が出ます。入れたら右に<b>アフター</b>が出るので、見くらべてください。</div>
     ${rowsHtml}
-    <div style="display:flex;gap:8px;margin-top:12px">
+    <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
       <button class="btn btn-primary" ${any && !busyNow ? "" : "disabled"} onclick="hpPushAll()">🌐 チェックしたお店の公式HPに入れる</button>
-      <button class="btn btn-ghost" ${busyNow ? "disabled" : ""} onclick="document.getElementById('hpBg').remove()">${hpPush.some(x => x.state === "done") ? "閉じる" : "閉じる（公式HPには入れない）"}</button></div></div>`;
+      <button class="btn btn-ghost" ${busyNow ? "disabled" : ""} onclick="document.getElementById('hpBg').remove()">${hpPush.some(x => x.state === "done") ? "閉じる" : "閉じる（公式HPには入れない）"}</button></div>`;
+  try{ hpPvPaint(); }catch(e){ console.warn("hpPvPaint", e); }
 }
+// 🖼 ビフォー・アフター：公式HPのその子のページを、そのまま小さくして並べる（公式HPの本物のページ）
+const HP_PV_W = 1100, HP_PV_H = 3200;
+function hpPvUrl(x){ const site = HP_SITE_OF[x.mk]; return site && x.no ? `https://www.${site}.com/gal/gal-${x.no}.html` : ""; }
+function hpPvPaint(){
+  const area = document.getElementById("hpPvArea"); if(!area || !hpPush) return;
+  hpPush.forEach(x => {
+    const url = hpPvUrl(x); if(!url) return;
+    const show = (x.state === "checked" && x.r && x.r.ok && x.r.changes && x.r.changes.length) || x.state === "saving" || x.state === "done";
+    let card = area.querySelector(`.hpPv[data-sk="${CSS.escape(x.sk)}"]`);
+    if(!show){ if(card && x.state !== "done") card.remove(); return; }
+    if(!card){
+      card = document.createElement("div"); card.className = "hpPv"; card.dataset.sk = x.sk;
+      card.innerHTML = `<div class="hpPvT">🏪 ${esc(STORE_LABEL_OF(x.sk))}　<a href="${esc(url)}" target="_blank" rel="noopener">🔍 公式HPを大きく見る</a></div>
+        <div class="hpPvG"><div><div class="hpPvL">ビフォー（今の公式HP）</div><div class="hpPvF"><div class="hpPvS"><iframe class="pvB" src="${esc(url)}?kbpv=${Date.now()}" loading="lazy"></iframe></div></div></div>
+        <div><div class="hpPvL">アフター（入れたあと）</div><div class="hpPvF"><div class="hpPvS"><div class="hpPvWait">入れたら、ここに出ます</div></div></div></div></div>`;
+      area.appendChild(card);
+    }
+    if(x.state === "done" && !card.dataset.after){
+      card.dataset.after = "1";
+      const s = card.querySelectorAll(".hpPvS")[1];
+      s.innerHTML = `<iframe class="pvA" src="${esc(url)}?kbpv=${Date.now()}"></iframe>`;
+    }
+  });
+  hpPvScale();
+}
+function hpPvScale(){
+  document.querySelectorAll("#hpPvArea .hpPvF").forEach(f => {
+    const w = f.clientWidth || 400, s = w / HP_PV_W;
+    const inner = f.querySelector(".hpPvS"); if(!inner) return;
+    inner.style.width = w + "px"; inner.style.height = (HP_PV_H * s) + "px";
+    inner.querySelectorAll("iframe").forEach(fr => { fr.style.transform = `scale(${s})`; });
+  });
+}
+window.addEventListener("resize", () => { try{ hpPvScale(); }catch(e){} });
+document.head.insertAdjacentHTML("beforeend", `<style>
+  #hpPvArea .hpPv{border:1.5px solid #F1E3E7;border-radius:14px;padding:10px;margin-top:12px}
+  #hpPvArea .hpPvT{font-weight:800;margin-bottom:6px} #hpPvArea .hpPvT a{font-size:12px;font-weight:700}
+  #hpPvArea .hpPvG{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  @media (max-width:640px){ #hpPvArea .hpPvG{grid-template-columns:1fr} }
+  #hpPvArea .hpPvL{font-size:12px;font-weight:800;color:#9C8B8F;margin-bottom:4px}
+  #hpPvArea .hpPvF{height:620px;overflow-y:auto;overflow-x:hidden;border:1px solid #eee;border-radius:10px;background:#fff}
+  #hpPvArea .hpPvS{position:relative;overflow:hidden}
+  #hpPvArea iframe{position:absolute;left:0;top:0;width:${HP_PV_W}px;height:${HP_PV_H}px;border:0;transform-origin:0 0;pointer-events:none}
+  #hpPvArea .hpPvWait{padding:30px 10px;text-align:center;color:#bbb;font-weight:800}
+</style>`);
 async function hpCheckAll(){
   for(const x of hpPush){
     if(!x.no || !x.mk) continue;
