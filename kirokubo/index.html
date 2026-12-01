@@ -1422,9 +1422,16 @@ async function copyFor(id, btn){
     render();
   }catch(e){ toast("作れませんでした：" + (e.message || e)); btn.disabled = false; }
 }
-function copyConfirm(t, castId){
+// 12/1 店長：期限は「📋 コピーした日から14日後の23:59」（SQL 997）。LINEの文にもその日付を入れる
+function confirmDueText(iso){
+  const d = new Date(new Date(iso).getTime() + 9 * 3600e3);
+  return `${d.getUTCMonth() + 1}月${d.getUTCDate()}日（${"日月火水木金土"[d.getUTCDay()]}）23:59まで`;
+}
+async function copyConfirm(t, castId){
   const c = casts.find(x=>x.id === (castId || editingId)) || {};
-  const text =`${nameOf(c)}さん\nお疲れさまです🌸\nキャストさんごとの条件やOK・NGをもっと正確に管理するために、プロフの確認フォームを作りました。\nお手数ですが、下のURLから入力をお願いします🙏（10〜15分くらいです）\n📅 入力の期限：${CONFIRM_DUE}\n\n${CONFIRM_URL}${t}\n\n※このURLは${nameOf(c)}さん専用です。ほかの人には送らないでください。`;
+  let due = "";
+  try{ const e = q(await sb.rpc("prof_confirm_extend", { p_token: t, p_days: 14 })); if(e) due = confirmDueText(e); }catch(e){ due = ""; }
+  const text =`${nameOf(c)}さん\nお疲れさまです🌸\nキャストさんごとの条件やOK・NGをもっと正確に管理するために、プロフの確認フォームを作りました。\nお手数ですが、下のURLから入力をお願いします🙏（10〜15分くらいです）\n${due ? `📅 入力の期限：${due}\n` : ""}\n${CONFIRM_URL}${t}\n\n※このURLは${nameOf(c)}さん専用です。ほかの人には送らないでください。`;
   const done = ()=>toast(nameOf(c) + "さんのURLとLINEの文をコピーしました。LINEに貼りつけて送ってください");
   try{ navigator.clipboard.writeText(text).then(done, ()=>prompt("コピーしてLINEに貼ってください", text)); }catch(e){ prompt("コピーしてLINEに貼ってください", text); }
 }
