@@ -1580,23 +1580,42 @@ function netReply(){
     オプション行: ops ? "\n■オプション：" + ops : "", 希望プレイ行: $("f_play") && $("f_play").value.trim() ? "\n■希望プレイ（無料の範囲）：" + $("f_play").value.trim() : "", 料金: c.total.toLocaleString("ja-JP") + "円", 支払: !c.pay ? "お支払い方法はまだ" : c.pay === "cash" ? "現金" : c.pay === "split" ? "現金＋カード" : "カード", 電話: STORE_TEL[store] || "" };
   $("netReply").value = netTpl().replace(/\{(名前|店名|日時|キャスト|コース|場所|オプション行|希望プレイ行|料金|支払|電話)\}/g, (m, k) => V[k]);
 }
-const NET_TPL_DEF = `{名前}様
+// 12/1 店長のテンプレ集の形に（案内事項・女装のお願いが入っていなかった）。{確認電話}＝予約の日時で自動／{返信先}＝本チャット・本メール／{返信先の注意}＝ヘブンの電話番号・迷惑メール
+//   前に保存した文（net_reply_tpl）は使わない（新しい保存は net_reply_tpl_v2）
+const NET_TPL_DEF = `お問い合わせありがとうございます。
+下記内容ご確認いただき、{返信先}へのご返信をお願いいたします。
+お客様のご返信をもってご予約確定とさせていただきます。
 
-この度は{店名}をご利用いただき、誠にありがとうございます。
-下記の内容でご予約を承りました。
+【必ずご確認下さい】
+{返信先の注意}★””必ず{返信先}へのご返信””をお願いいたします。返信をもってご予約確定とさせていただきます。
+{確認電話}
+★約束のお時間までにご連絡がなかった場合、
+予約時間がずれ込む又は自動キャンセルになる可能性がございますので必ずご連絡の程よろしくお願いいたします。
 
+【重要なお願い】
+お客様が女装されたい場合は必ず事前に受付にてご確認ください。
+・女装レズが対応できないキャストがいます。
+・通常のヘルスコースとは料金が異なります。
+・万が一ご申告なくお会いした際に女装されていた場合は最悪の場合プレイ出来ない可能性がございます。
+その際のご返金は出来兼ねますのでご了承ください。
+
+━━━━━━━━━━━━━━━━━━━━━━━
 ■ご予約日時：{日時}
 ■キャスト：{キャスト}
 ■コース：{コース}
 ■ご利用場所：{場所}{オプション行}{希望プレイ行}
 ■料金総額：{料金}（{支払}）
+━━━━━━━━━━━━━━━━━━━━━━━
 
-ご不明な点やご変更がございましたら、お気軽にお電話ください。
-当日はどうぞよろしくお願いいたします。
+ご返信お待ちしております
+よろしくお願い申し上げます。
 
+--
 {店名}
-TEL：{電話}`;
-function netTpl(){ const v = M.set && M.set.net_reply_tpl; let t = typeof v === "string" && v.trim() ? v : NET_TPL_DEF;
+{電話}
+営業時間　12：00～翌5：00
+※毎週月曜日　12：00～22：00`;
+function netTpl(){ const v = M.set && M.set.net_reply_tpl_v2; let t = typeof v === "string" && v.trim() ? v : NET_TPL_DEF;
   // 前に保存した文に {希望プレイ行} がなければ、{オプション行} のあとに入れる（2026/11/7 店長：今のテンプレにも入るように）
   if(!t.includes("{希望プレイ行}")) t = t.includes("{オプション行}") ? t.replace("{オプション行}", "{オプション行}{希望プレイ行}") : t.replace(/(\n■料金総額)/, "{希望プレイ行}$1");
   return t; }
@@ -1616,8 +1635,8 @@ async function saveNetTpl(){
   if(!KB.CAN_EDIT) return;
   const v = $("nt_text").value;
   try{
-    q(await sb.from("kb_settings").upsert({ key: "net_reply_tpl", value: v, note: "📩 ネット予約のお客さまへの返信の文（受付の ✏️ 返信の文を直す）" }));
-    M.set.net_reply_tpl = v; $("ntBg").classList.remove("show"); toast("保存しました"); netReply();
+    q(await sb.from("kb_settings").upsert({ key: "net_reply_tpl_v2", value: v, note: "📩 ネット予約のお客さまへの返信の文（受付の ✏️ 返信の文を直す）" }));
+    M.set.net_reply_tpl_v2 = v; $("ntBg").classList.remove("show"); toast("保存しました"); netReply();
   }catch(e){ toast("保存できませんでした：" + (e.message || e)); }
 }
 

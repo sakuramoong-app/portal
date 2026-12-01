@@ -268,8 +268,56 @@ const NR_DEF = {
 {キャスト}さん人気のキャストですので、早めにご予約頂ければと思います。
 是非またのご連絡お待ちしております。
 
-{署名}` }
+{署名}` },
+  // 12/1 店長のテンプレ集から
+  bizok: { name: "⑧ ビジネスホテル（使えることが多いホテル）", text: `【ビジネスホテル利用について】
+風俗利用の実績を統計しているサイトの情報では、
+今回のホテルはご利用可能な確率が比較的高いとされています。
+ただし、万が一フロントからお声がけや確認があった場合の対応は、
+お客様ご自身でお願いいたします。
+
+その際、
+・追加料金を請求される
+・利用不可と案内される
+といった可能性がございます。
+
+もし利用不可となった場合は、近隣のラブホテルへご移動をお願いいたします。
+※移動にかかる交通費はお客様のご負担となります。
+
+なお、その際にキャンセルされる場合は、恐れ入りますが料金の全額をご負担いただいております。` },
+  bizroom: { name: "⑨ ビジネスホテル（お部屋タイプの確認）", text: `【ビジネスホテル利用について】
+ご利用予定のお部屋は、二人利用可能なお部屋でしょうか。
+
+もし一人用のお部屋の場合、
+同統計サイトの情報では風俗利用が可能な確率が低いため、当店でのご利用はお受けできかねます。
+
+その場合は恐れ入りますが、近隣のラブホテルでのご利用をお願いいたします。
+
+お手数ですが、お部屋タイプをご確認のうえご返信いただけますと幸いです。
+何卒よろしくお願いいたします。` },
+  foreign: { name: "⑩ 外国人のお客様の本人確認", text: `ご本人様の確認をしたいのですが、
+お客様の電話番号から店の電話番号に1コールだけでいいので着信を鳴らすことは可能ですか？（会話は不要です）` },
+  cardfee: { name: "⑪ カード決済の手数料", text: `カード決済の場合手数料として、総額の15％手数料をお願いしております。
+
+内容をご確認頂き、本メールへのご返信をお願いいたします。
+お客様のご返信をもってご予約確定とさせていただきます。
+ご返信頂いた後に、SMSにてお客様のスマートフォンに決済URLを送らせて頂きます。` },
+  review: { name: "⑫ 口コミ割引のご案内", text: `お問い合わせありがとうございます。
+
+口コミのご利用に関してご案内です
+当店の口コミ割引には2種類ございますどちらをご希望でしょうか？
+
+①対応媒体の中で1媒体お選びいただき、口コミ１投稿につき1,000円割引。ご予約ごとに何度でも割引可能です。
+②対応している3媒体それぞれに口コミをご投稿いただくと5,000円割引。ただし、口コミ割引の初回利用に限り、なおかつ1回限りの割引となります。②を使用後①を使用ということもできません。
+
+※口コミ割引対応媒体：ヘブン、口コミ情報局、ぴゅあらば
+※初回利用時に①か②をお選びいただいております。
+※①②共に他割引併用不可` }
 };
+// ① の返信先（12/1 店長：ヘブンのチャットと公式メールで文がちがう）
+let NR_CH = "chat";
+const NR_CH_TXT = { chat: { to: "本チャット", note: "★ヘブンに登録されている電話番号が実際の番号と異なる場合は必ずお申し出ください。\n" },
+                    mail: { to: "本メール", note: "★迷惑メールフィルターなどによって本メールが届かないトラブルが稀にございます。\n" } };
 let NR_KIND = "kakunin";
 function nrTpls(){ const v = (M.set && M.set.net_reply_tpls) || {}; const o = {}; Object.keys(NR_DEF).forEach(k => { o[k] = { name: NR_DEF[k].name, text: typeof v[k] === "string" && v[k].trim() ? v[k] : NR_DEF[k].text }; }); return o; }
 function nrPre(t){
@@ -277,7 +325,9 @@ function nrPre(t){
   let md = "", hm = st;
   if(d){ const x = new Date(d + "T12:00:00Z"); let s = x; if(st){ const [h, m] = st.split(":").map(Number); if(h < 6) s = new Date(x.getTime() + 864e5); hm = String(h % 24) + "：" + String(m).padStart(2, "0"); } md = `${s.getUTCMonth() + 1}/${s.getUTCDate()}(${DOW[s.getUTCDay()]})`; }
   const tei = ($("nrSuggest") && $("nrSuggest").value.trim()) || "（ここに書く）";
-  return t.replace(/\{提案\}/g, tei).replace(/\{月日\}/g, md || "（日付）").replace(/\{開始\}/g, hm || "（時間）").replace(/\{署名\}/g, NR_SIGN);
+  const ch = NR_CH_TXT[NR_CH] || NR_CH_TXT.chat;
+  return t.replace(/\{提案\}/g, tei).replace(/\{月日\}/g, md || "（日付）").replace(/\{開始\}/g, hm || "（時間）").replace(/\{署名\}/g, NR_SIGN)
+    .replace(/\{返信先の注意\}/g, ch.note).replace(/\{返信先\}/g, ch.to);
 }
 { const __netTplNR = netTpl; netTpl = function(){ return nrPre(NR_KIND === "kakunin" ? __netTplNR() : (nrTpls()[NR_KIND] || {}).text || __netTplNR()); }; }
 function nrBarPaint(){
@@ -287,6 +337,7 @@ function nrBarPaint(){
   const T = nrTpls(), uses = NR_KIND !== "kakunin" && /\{提案\}/.test(T[NR_KIND] ? T[NR_KIND].text : "");
   const keep = $("nrSuggest") ? $("nrSuggest").value : "";
   b.innerHTML = `<label>📩 返信の種類 <select id="nrKind" onchange="NR_KIND=this.value;nrBarPaint();netReply()"><option value="kakunin" ${NR_KIND === "kakunin" ? "selected" : ""}>① 予約の確認（いつもの文）</option>${Object.keys(T).map(k => `<option value="${k}" ${NR_KIND === k ? "selected" : ""}>${esc(T[k].name)}</option>`).join("")}</select></label>
+    ${NR_KIND === "kakunin" ? `<label>返信先 <select id="nrCh" onchange="NR_CH=this.value;netReply()"><option value="chat" ${NR_CH === "chat" ? "selected" : ""}>💬 チャット（ヘブン）</option><option value="mail" ${NR_CH === "mail" ? "selected" : ""}>✉ メール（公式）</option></select></label>` : ""}
     ${NR_KIND !== "kakunin" && KB.CAN_EDIT ? `<button type="button" class="btn btn-ghost btn-sm" onclick="nrEdit()">✏️ この文を直す</button>` : ""}
     <div id="nrSugWrap" style="${uses ? "" : "display:none"};width:100%"><label style="display:block;font-size:12.5px;font-weight:800">提案・案内する内容（{提案} に入ります）</label>
       <textarea id="nrSuggest" rows="2" style="width:100%" placeholder="例：15：00～16：30で鶯谷でのご予約でしたら90分／かんなさん、朝倉りかさん" oninput="netReply()">${esc(keep)}</textarea></div>`;
@@ -319,7 +370,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>
    ②〜⑦をえらんでいるときは、その文の編集（✏️ この文を直す）を開く */
 { const __openNetTplNR = openNetTpl; openNetTpl = function(){
   if(NR_KIND !== "kakunin"){ nrEdit(); return; }
-  const keep = netTpl; netTpl = function(){ const v = M.set && M.set.net_reply_tpl; let t = typeof v === "string" && v.trim() ? v : NET_TPL_DEF; return t; };
+  const keep = netTpl; netTpl = function(){ const v = M.set && M.set.net_reply_tpl_v2; let t = typeof v === "string" && v.trim() ? v : NET_TPL_DEF; return t; };
   try{ return __openNetTplNR.apply(this, arguments); } finally{ netTpl = keep; }
 }; }
 // 🤝 希望プレイに「キャストと相談」を足す（2026/11/18 店長）。もう入っていれば足さない
@@ -333,13 +384,13 @@ function nrCallLines(){
   const d = ($("f_day") && $("f_day").value) || day, st = ($("f_start") && $("f_start").value) || "", today = KB.bizDateOf();
   const gap = d && today ? Math.round((new Date(d + "T12:00:00Z") - new Date(today + "T12:00:00Z")) / 864e5) : 0;
   const a = [];
-  if(gap >= 3) a.push("★大変お手数ですが、ご予約日前日の12時～21時頃に確認のお電話をお客様よりお願いいたします。");
+  // 12/1 店長：中1日あいたら（受付日の2日後以降）前日に確認電話。あいていなければ、1時間前（12時の予約は11:45）
+  if(gap >= 2) a.push("★大変お手数ですが、ご予約日前日の１２時～２１時頃確認のお電話をお客様よりお願いいたします。");
   if(st){
     const [h, m] = st.split(":").map(Number);
-    if(h === 12) a.push("★大変お手数ですが、当日11:45に確認のお電話をお客様よりお願いいたします。");
-    else { let t = (h < 6 ? h + 24 : h) * 60 + m - 60; const hh = Math.floor(t / 60) % 24; a.push(`★大変お手数ですが、ご予約時間の1時間前（${hh}:${String(t % 60).padStart(2, "0")}）に確認のお電話をお客様よりお願いいたします。`); }
+    if(h === 12) a.push("★お手数ですがホテル入室前、11:45に確認のお電話をお願いいたします。");
+    else { let t = (h < 6 ? h + 24 : h) * 60 + m - 60; const hh = Math.floor(t / 60) % 24; a.push(`★お手数ですが予約時間1時間前（${hh}:${String(t % 60).padStart(2, "0")}）に確認のお電話をお願いいたします。`); }
   }
-  a.push("★必ずホテル入室前に、確認のお電話をお願いいたします。");
   return a;
 }
 { const __nrPreCall = nrPre; nrPre = function(t){
