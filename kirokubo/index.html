@@ -3565,8 +3565,18 @@ function hpPushLater(){
   const sks = pf.stores.filter(sk => hpNoOf(pf.c, sk).no);
   if(!sks.length){ toast("在籍番号のあるお店がありません"); return; }
   const sets = tplMerge(hpSetsOf(pf.prof.data || pf.data, sks));
+  // さっき「保存」したときの紹介文エディタの分（デリヘルタウン欄・白い欄・緑の欄）を足す（12/1 ムム）
+  if(pfStash && pfStash.cid === pf.c.id){
+    Object.entries(pfStash.sets).forEach(([sk, x]) => {
+      sets[sk] = sets[sk] || {};
+      if(["c1Text", "c1Html", "c2Text", "c2Html"].some(k => k in x)){ delete sets[sk].comment; delete sets[sk].mgrComment; }
+      ["deTown", "c1Text", "c1Html", "c2Text", "c2Html", "commentHtml"].forEach(k => { if(k in x) sets[sk][k] = x[k]; });
+    });
+  }
+  pfStash = null;
   if(Object.keys(sets).length) openHpPush(sets, pf.c); else toast("入れるものがありません");
 }
+let pfStash = null;   // { cid, sets }：「保存（あとで入れる）」で取り出した紹介文エディタの分
 async function saveProf(later){
   if(!pf) return;
   if(typeof pfFmtCheck === "function"){ const bad = pfFmtCheck("pf_b_"); if(bad){ toast("⚠️ " + bad); return; } }   // 年齢・サイズ・Pサイズ・状態の形（11/30）
@@ -3581,7 +3591,11 @@ async function saveProf(later){
   }catch(e){ toast("プロフを保存できませんでした：" + (e.message || e)); return; }
   pf.hotelDirty = false;
   // 公式HPにも：直したお店の基本情報・紹介文（エイティーン・極門はまだ入れない）
+  // 12/1 店長（ムム）：あとで入れるとき（later）は、紹介文エディタで直した分（introPending・tplPending）をここで使わずに残す
+  //   （前はここで取り出して捨てていた → つづけて「公式HPに入れる」を開くと、デリヘルタウン欄などで直した分が「もう同じ」になっていた）
+  //   → 取り出した分は pfStash に残して、hpPushLater で足す（paintProf で紹介文エディタが作りなおされても消えない）
   const sets = tplMerge(hpSetsOf(data, [...pf.dirty]));
+  if(later) pfStash = { cid: pf.c.id, sets };
   prof.data = JSON.parse(JSON.stringify(data)); pf.dirty.clear(); paintProf();
   if(later){ toast("保存しました。公式HPは「🌐 公式HPにまとめて入れる」であとから入れられます"); return; }
   toast("プロフを保存しました");
@@ -5715,7 +5729,7 @@ function nhCollect(){
 function nhAdd(){ nhCollect(); nhList.push({ name: "", from: "", to: "" }); nhRender(); }
 async function saveCast(){
   if(!CAN_EDIT){ toast("作成中のため、直せるのは店長だけです"); return; }
-  if(pf && $("pf_c")){ pfCollect(); if((pf.dirty.size || pf.hotelDirty) && confirm("プロフも直しています。いっしょにプロフも保存しますか？\n（公式HPには入れません。あとで「🌐 公式HPにまとめて入れる」で入れられます）")) await saveProf(true); }
+  if(pf && $("pf_c")){ pfCollect(); if((pf.dirty.size || pf.hotelDirty || Object.keys(tplPending).length || Object.keys(introPending).length) && confirm("プロフも直しています。いっしょにプロフも保存しますか？\n（公式HPには入れません。あとで「🌐 公式HPにまとめて入れる」で入れられます）")) await saveProf(true); }
   const official = $("e_official").value.trim(), temp = $("e_temp").value.trim();
   if(!official && !temp){ toast("正式な名前か仮の名前を入れてね"); return; }
   const aliases = $("e_aliases").value.split(/[、,，]/).map(s=>s.trim()).filter(Boolean).filter(a=>a!==official && a!==temp);
