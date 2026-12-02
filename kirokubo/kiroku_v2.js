@@ -171,19 +171,24 @@
 
     // 12/3 店長：メールを貼って自動で入ったとき・日付や時刻を入れたとき、右を「その子のその日のタイムライン」まで自動でスクロール
     //   （右の枠の中だけ動かす。左の入力の場所はそのまま。キャストがまだ決まっていない・せまい画面では動かさない）
-    window.v2JumpTl = function(){
-      const tl = $("castTimeline"); if(!tl || !tl.textContent.trim()) return false;
+    //   12/3（2回目）：メールを貼ったときは まっすぐタイムラインへ（すぐ）。キャストを選んだときは「キャストのこと」の頭へ
+    window.v2JumpTl = function(where, instant){
       if(getComputedStyle(side).position !== "sticky") return false;
-      const s = tl.closest(".v2s");
-      if(s && s.classList.contains("v2closed")){ s.classList.remove("v2closed"); const b = s.querySelector(".v2tog"); if(b) b.textContent = "▲ 閉じる"; }
-      const y = tl.getBoundingClientRect().top - side.getBoundingClientRect().top + side.scrollTop - 34;
-      side.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
-      tl.classList.remove("v2flash"); void tl.offsetWidth; tl.classList.add("v2flash");
+      const tl = $("castTimeline"), s = tl && tl.closest(".v2s");
+      const target = where === "cast" ? s : tl;
+      if(!target || !s || s.classList.contains("v2empty") || (where !== "cast" && !tl.textContent.trim())) return false;
+      if(s.classList.contains("v2closed")){ s.classList.remove("v2closed"); const b = s.querySelector(".v2tog"); if(b) b.textContent = "▲ 閉じる"; }
+      const y = target.getBoundingClientRect().top - side.getBoundingClientRect().top + side.scrollTop - (where === "cast" ? 4 : 34);
+      side.scrollTo({ top: Math.max(0, y), behavior: instant ? "auto" : "smooth" });
+      target.classList.remove("v2flash"); void target.offsetWidth; target.classList.add("v2flash");
       return true;
     };
-    let jt = null; const jumpSoon = () => { clearTimeout(jt); jt = setTimeout(() => { try{ window.v2JumpTl(); }catch(e){} }, 450); };
-    ["f_day", "f_start"].forEach(id => { const e = $(id); if(e) e.addEventListener("change", jumpSoon); });
-    if(typeof mailApply === "function"){ const __ma = mailApply; mailApply = function(){ const r = __ma.apply(this, arguments); jumpSoon(); return r; }; }
+    let jt = null, mailUntil = 0;
+    const jumpSoon = (where, instant, ms) => { clearTimeout(jt); jt = setTimeout(() => { try{ window.v2JumpTl(where, instant); }catch(e){} }, ms == null ? 450 : ms); };
+    // メールで入れた直後（日付やキャストの change がつづけて起きる）は、タイムラインのまま
+    ["f_day", "f_start"].forEach(id => { const e = $(id); if(e) e.addEventListener("change", () => { if(Date.now() < mailUntil) return; jumpSoon("tl"); }); });
+    if(cs) cs.addEventListener("change", () => { if(Date.now() < mailUntil) return; jumpSoon("cast"); });
+    if(typeof mailApply === "function"){ const __ma = mailApply; mailApply = function(){ mailUntil = Date.now() + 1500; const r = __ma.apply(this, arguments); jumpSoon("tl", true, 350); return r; }; }
   }
   if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", build); else build();
 })();
