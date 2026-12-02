@@ -544,19 +544,22 @@ function settleParts(id){
   c.minusItems.forEach(x => { if(Number(x.amount)) pm.push([x.label || "マイナス", -Number(x.amount)]); });
   // いっしょに精算する未精算（精算済なら、そのときのもの）
   const cd = unsCD()[id] || {}, snap = cd.settle_snapshot || {};
+  // 12/2 店長（おりひめ）：①を精算済にしたあとで予約がふえた（②の精算）ときは、①でいっしょに精算した未精算（A・B）を足さない
+  //   （前は cd.settled のまま①の snapshot の未精算を使っていた → ②の画面・明細が「A＋B＋②」になっていた）。②の予約だけ・②でえらんだ未精算だけ
+  const p2 = (c.partNo || 1) > 1, useSnap = cd.settled && !p2;
   let uns = [];
-  if(cd.settled && Array.isArray(snap.uns)) uns = snap.uns.map(x => ({ date: x.date, amount: x.amount || 0, label: x.label || "" }));
+  if(useSnap && Array.isArray(snap.uns)) uns = snap.uns.map(x => ({ date: x.date, amount: x.amount || 0, label: x.label || "" }));
   else { const sel = unsSel[id] || new Set(), open = unsOpen(id); uns = open.filter(x => sel.has(x.key)).map(x => ({ date: x.date, amount: x.amount, label: unsLine(x, open.indexOf(x), id) })); }
   const due = c.drop + uns.reduce((a, x) => a + x.amount, 0);
   // 合算の行：A・B・C…（未精算・お釣り）、いちばん下が本日精算
   const sum = uns.map(x => ({ date: x.date, kind: x.amount >= 0 ? "未精算" : "お釣り", amount: x.amount }))
     .concat([{ date: day, kind: "本日精算", amount: c.drop }]).map((x, i) => Object.assign(x, { abc: UNS_ABC[i] || String(i + 1) }));
   // 今日はいっしょに精算しない未精算（お知らせとして画像・文に出す）
-  const rest = cd.settled ? [] : (() => { const sel = unsSel[id] || new Set(), open = unsOpen(id); return open.filter(x => !sel.has(x.key)).map(x => unsLine(x, open.indexOf(x), id)); })();
+  const rest = useSnap ? [] : (() => { const sel = unsSel[id] || new Set(), open = unsOpen(id); return open.filter(x => !sel.has(x.key)).map(x => unsLine(x, open.indexOf(x), id)); })();
   // 精算メモ（1営業日に1枚）
   const memo = [[day, c.drop]]; uns.forEach(x => { const m = memo.find(y => y[0] === x.date); if(m) m[1] += x.amount; else memo.push([x.date, x.amount]); });
   memo.sort((p, q) => String(p[0]).localeCompare(String(q[0])));
-  const res = c.all.filter(r => r.status !== "cancel" && r.status !== "tobi" && r.status !== "flowed").map((r, i) => {   // キャンセル・トビは出さない
+  const res = (p2 ? (c.live || []) : c.all).filter(r => r.status !== "cancel" && r.status !== "tobi" && r.status !== "flowed").map((r, i) => {   // キャンセル・トビは出さない（②の精算は、②の予約だけ）
     const off = r.status === "cancel" || r.status === "tobi" || r.status === "flowed";
     const bo = off ? [] : (r.options || []).filter(o => (o.back || 0) > 0);
     // オプションは、お客さんの料金もいっしょに（右の「＋」はキャストのバック）2026/11/12 店長
