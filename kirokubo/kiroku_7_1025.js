@@ -1972,7 +1972,8 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .tl2bar .b i,.tl2bar .b em{font-style:normal} .tl2bar .b em{font-weight:800;font-size:10.5px;margin-left:3px}
   .tl2bar .b .kbstore{font-size:10px;padding:0 6px}
   .tl2bar .res.ok{background:#BDEFC8;color:#173D22;border:2px solid #7FD796} .tl2bar .res.wait{background:#FFE08A;color:#4D3A00;border:2px solid #F2B705} .tl2bar .res.dn{opacity:.6}
-  .tl2bar .cur{background:#FF9F43;color:#2A1600;border:2px solid #fff;z-index:2} .tl2bar .cur.clash{background:#EF4444;color:#fff}
+  .tl2bar .cur{background:#FF9F43;color:#2A1600;border:2px solid #fff;z-index:2} .tl2bar .cur.clash{background:#EF4444;color:#fff;animation:tl2blink .7s steps(2,start) infinite}
+  @keyframes tl2blink{0%{background:#EF4444;box-shadow:0 0 0 3px #fff,0 0 14px 4px #ff3b3b}50%{background:#FFE14D;color:#7a0000;box-shadow:0 0 0 3px #ff3b3b,0 0 18px 6px #ffe14d}}   /* 12/3 店長：重なったら びかびか */
   .tl2bar .free{border:1.5px dashed #6E67C9;color:#C9C5EE;justify-content:center;text-align:center} .tl2bar .free span{align-items:center}
   .tl2bar .mv{background:repeating-linear-gradient(135deg,#5A54A8 0 5px,#2A2650 5px 10px);border-radius:5px;padding:0}
   .tl2bar .tlnow{position:absolute;top:0;bottom:0;width:3px;margin-left:-1px;background:#FF4D8D;box-shadow:0 0 8px 2px rgba(255,77,141,.8);animation:none;z-index:3}
@@ -2128,6 +2129,8 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 const CC2_WD = "日月火水木金土";
 const cc2Date = d => { if(!d) return "日付なし"; const t = new Date(d + "T00:00:00"); const y = d.slice(0, 4) !== String(new Date().getFullYear()) ? d.slice(2, 4) + "/" : ""; return y + d.slice(5).replace("-", "/") + (isNaN(t) ? "" : "（" + CC2_WD[t.getDay()] + "）"); };
 const cc2Live = p => !["cancel", "tobi", "flowed"].includes(p.status);
+// 12/3 店長：利用履歴の 📝 に自動の記録（🔁 状態・📥 エクセルからうつした・ホテル・カード…）は出さない。人が書いたメモだけ（顧客台帳と同じ）
+const CC2_AUTO = /^(🔁|📥|状態 ?→|状態 .*→「|登録時の状態|🏨 ?ホテル・部屋|ホテル・部屋 ?→|アウトコール|キャストに伝えた|カード：|💳|🏦 ?振込|⏰|🗑|👥)/;
 const cc2Memo = {};   // お客さんID → { "r123": "メモ", "x2026-10-01|名前": "メモ" }
 let cc2More = false;
 async function cc2LoadMemo(c, list){
@@ -2137,7 +2140,7 @@ async function cc2LoadMemo(c, list){
   try{
     const ids = list.filter(p => !p.excel && p.id).map(p => p.id);
     if(ids.length){ const r = await sb.from("kb_reservations").select("id,note,memo_log").in("id", ids);
-      (r.data || []).forEach(x => { const t = [x.note, ...(Array.isArray(x.memo_log) ? x.memo_log.map(l => l && l.text) : [])].filter(Boolean).join(" ／ "); if(t) m["r" + x.id] = t; }); }
+      (r.data || []).forEach(x => { const t = [x.note, ...(Array.isArray(x.memo_log) ? x.memo_log.map(l => l && l.text).filter(t => !CC2_AUTO.test(String(t || "").trim())) : [])].filter(Boolean).join(" ／ "); if(t) m["r" + x.id] = t; }); }
   }catch(e){}
   try{
     if(list.some(p => p.excel)){ const h = await sb.from("kb_cust_history").select("biz_date,cast_id,cast_raw,memo").eq("customer_id", c.id).order("biz_date", { ascending: false }).limit(60);

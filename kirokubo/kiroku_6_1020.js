@@ -696,8 +696,8 @@ function resCard(r, i){
   const payUrl = (r.payment === "card" || isSplitPay(r)) && (r.card_step || "unsent") === "unsent" ? `<a class="payurl" href="${PAY_ADMIN_URL}" target="_blank" rel="noopener" title="${esc(PAY_ADMIN_URL)}">💳 決済URL</a>` : "";
   // 1〜2行に：時間・お店・状態・場所・コース・総額（支払い）・電話・カードの状態・伝えた。ほかは「くわしく」にたたむ
   const nLog = logOf(r).length;
-  // 閉じていても、備考を「キャストOK」の右に出す（新しい順に2つまで。登録時の状態など自動のログも出す）
-  const lastLogs = logOf(r).filter(x => x.text && String(x.text).trim()).slice(-2).reverse();
+  // 閉じていても、備考を「キャストOK」の右に出す（新しい順に2つまで。🔁 状態のログは出さない 12/3 店長）
+  const lastLogs = logOf(r).filter(x => x.text && String(x.text).trim() && !/^\s*🔁/.test(String(x.text))).slice(-2).reverse();
   const memoInline = lastLogs.length ? `<div class="rc-memo" title="${esc(lastLogs.map(l => String(l.text).trim() + "（" + (l.by || "") + " " + whenShort(l.at) + "）").join("\n"))}">📝 ${lastLogs.map(l => esc(String(l.text).trim())).join("<i>／</i>")}</div>` : "";
   const mates = partyMates(r);
   return `<div class="rescard ${cx ? "cx" : ""} ${r.kari_at && !cx ? "kari" : ""} ${no == null ? "" : "rcs rs-" + r.status}" id="rc-${r.id}">   <!-- ①〜⑥の色は、予約の状態の色（2026/11/5） -->

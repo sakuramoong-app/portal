@@ -20,9 +20,10 @@
     .v2top{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;align-items:start;background:#FFF4F8;border:2px solid #F3C6D6;border-radius:16px;padding:10px 12px;margin-bottom:10px}
     .v2top .f{margin:0}
     .v2top #f_visit{margin:0}
-    /* 上の枠：①電話｜メールアドレス  ②名前｜メール予約を貼る  ③種別｜お客様のこと  ④探す（2026/11/23 店長） */
-    .v2top .v2-phone{grid-column:1;grid-row:1} .v2top .v2-email{grid-column:2;grid-row:1} .v2top #mailBar{grid-column:2;grid-row:2;margin:0}
-    .v2top .v2-name{grid-column:1;grid-row:2} .v2top .v2visit{grid-column:1;grid-row:3} .v2top .v2-guest{grid-column:2;grid-row:3} .v2top .v2-fs{grid-column:1/-1;grid-row:4}
+    /* 上の枠（左の列の幅だけ。12/3 店長）：①電話｜名前  ②メールアドレス（＋メール予約を貼る）  ③種別｜お客様のこと  ④探す */
+    .v2top .v2-phone{grid-column:1;grid-row:1} .v2top .v2-name{grid-column:2;grid-row:1}
+    .v2top .v2-email{grid-column:1/-1;grid-row:2} .v2top #mailBar{grid-column:1/-1;grid-row:3;margin:0}
+    .v2top .v2visit{grid-column:1;grid-row:4} .v2top .v2-guest{grid-column:2;grid-row:4} .v2top .v2-fs{grid-column:1/-1;grid-row:5}
     .v2top>*,.v2g>*,.v2main,.v2side,.v2s,.v2card{min-width:0}
     body.v2 #formBg .drawer input,body.v2 #formBg .drawer select,body.v2 #formBg .drawer textarea{max-width:100%}
     .v2s,.v2card{overflow-x:auto}
@@ -59,7 +60,7 @@
     .v2flash{animation:v2fl 1.6s ease-out 1;border-radius:12px}
     .v2note{font-size:12px;color:var(--sub,#888);margin:-4px 0 8px}
     @media (max-width:1000px){ .v2grid{grid-template-columns:1fr} .v2side{position:static;max-height:none} }
-    @media (max-width:700px){ .v2top{grid-template-columns:1fr} .v2top>*{grid-column:auto !important;grid-row:auto !important} .v2top .v2-phone{order:1} .v2top .v2-email{order:2} .v2top #mailBar{order:3} .v2top .v2-name{order:4} .v2top .v2visit{order:5} .v2top .v2-guest{order:6} .v2top .v2-fs{order:7} .v2req .v2g{grid-template-columns:1fr} }
+    @media (max-width:700px){ .v2top{grid-template-columns:1fr} .v2top>*{grid-column:auto !important;grid-row:auto !important} .v2top .v2-phone{order:1} .v2top .v2-name{order:2} .v2top .v2-email{order:3} .v2top #mailBar{order:4} .v2top .v2visit{order:5} .v2top .v2-guest{order:6} .v2top .v2-fs{order:7} .v2req .v2g{grid-template-columns:1fr} }
   </style>`);
 
   function build(){
@@ -70,8 +71,11 @@
     firstStep.parentNode.insertBefore(root, firstStep);
     root.appendChild(el("div", "v2note", "左＝必須をまとめて／右＝説明・チェック・注意（右の枠は「▲ 閉じる」でたためます）"));
 
-    // ---------- 上：電話・名前・種別 ----------
-    const top = el("div", "v2top"); root.appendChild(top);
+    const grid = el("div", "v2grid"); root.appendChild(grid);
+    const main = el("div", "v2main"), side = el("div", "v2side"); grid.appendChild(main); grid.appendChild(side);
+
+    // ---------- 上：電話・名前・種別 ----------（12/3 店長：左の列の中へ。右の「お客さんのこと」が上まで来る）
+    const top = el("div", "v2top"); main.appendChild(top);
     // ①電話 ②メール予約を貼る（開いたときに電話の前に入る。並びは CSS の order で）
     // ③名前 ④種別 → その下に 🔎探す
     const ph = fOf("f_phone"), nm = fOf("f_name"), vis = fOf("f_visit"), fs = $("fsBox");
@@ -82,9 +86,6 @@
     if(em){ em.classList.add("v2-email"); top.appendChild(em); }
     if(gu){ gu.classList.add("v2-guest"); top.appendChild(gu); }
     if(fs){ fs.classList.add("v2-fs"); top.appendChild(fs); }
-
-    const grid = el("div", "v2grid"); root.appendChild(grid);
-    const main = el("div", "v2main"), side = el("div", "v2side"); grid.appendChild(main); grid.appendChild(side);
 
     // ---------- 左：必須 ----------
     const req = el("div", "v2card v2req", `<h3>✅ 必須（ここがそろえば登録できる）</h3>`); main.appendChild(req);
@@ -127,9 +128,10 @@
     const closedKey = "kbV2Closed", closed = (() => { try{ return JSON.parse(localStorage.getItem(closedKey) || "{}"); }catch(e){ return {}; } })();
     const sec = (title, ids) => { const key = title, s = el("div", "v2s" + (closed[key] ? " v2closed" : ""), `<h4><span>${title}</span><button type="button" class="v2tog">${closed[key] ? "▼ 開く" : "▲ 閉じる"}</button></h4>`);
       s.querySelector(".v2tog").onclick = () => { const c = s.classList.toggle("v2closed"); s.querySelector(".v2tog").textContent = c ? "▼ 開く" : "▲ 閉じる"; if(key !== "🙋 お客さんのこと"){ closed[key] = c; try{ localStorage.setItem(closedKey, JSON.stringify(closed)); }catch(e){} } }; ids.forEach(id => { const n = typeof id === "string" ? $(id) : id; if(n) s.appendChild(n); }); side.appendChild(s); return s; };
-    sec("📌 受付のルール・お知らせ", ["receptionNotes"]);
     // お客さんのことは、受付を開くたびに「開いた」状態から（閉じたことは覚えない。2026/11/23 店長）
+    // 12/3 店長：右のいちばん上（電話番号の横）に
     const custSec = sec("🙋 お客さんのこと", ["custInfo"]);
+    sec("📌 受付のルール・お知らせ", ["receptionNotes"]);
     const custOpen = () => { custSec.classList.remove("v2closed"); const b = custSec.querySelector(".v2tog"); if(b) b.textContent = "▲ 閉じる"; };
     delete closed["🙋 お客さんのこと"]; custOpen();
     if(typeof openForm === "function"){ const __ofV2 = openForm; openForm = function(){ const r = __ofV2.apply(this, arguments); try{ custOpen(); }catch(e){} return r; }; }
@@ -166,6 +168,22 @@
       v.scrollIntoView({ block: "center", behavior: "smooth" });
       v.classList.remove("v2flash"); void v.offsetWidth; v.classList.add("v2flash");
     }, 250));
+
+    // 12/3 店長：メールを貼って自動で入ったとき・日付や時刻を入れたとき、右を「その子のその日のタイムライン」まで自動でスクロール
+    //   （右の枠の中だけ動かす。左の入力の場所はそのまま。キャストがまだ決まっていない・せまい画面では動かさない）
+    window.v2JumpTl = function(){
+      const tl = $("castTimeline"); if(!tl || !tl.textContent.trim()) return false;
+      if(getComputedStyle(side).position !== "sticky") return false;
+      const s = tl.closest(".v2s");
+      if(s && s.classList.contains("v2closed")){ s.classList.remove("v2closed"); const b = s.querySelector(".v2tog"); if(b) b.textContent = "▲ 閉じる"; }
+      const y = tl.getBoundingClientRect().top - side.getBoundingClientRect().top + side.scrollTop - 34;
+      side.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
+      tl.classList.remove("v2flash"); void tl.offsetWidth; tl.classList.add("v2flash");
+      return true;
+    };
+    let jt = null; const jumpSoon = () => { clearTimeout(jt); jt = setTimeout(() => { try{ window.v2JumpTl(); }catch(e){} }, 450); };
+    ["f_day", "f_start"].forEach(id => { const e = $(id); if(e) e.addEventListener("change", jumpSoon); });
+    if(typeof mailApply === "function"){ const __ma = mailApply; mailApply = function(){ const r = __ma.apply(this, arguments); jumpSoon(); return r; }; }
   }
   if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", build); else build();
 })();
