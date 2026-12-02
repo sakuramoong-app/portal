@@ -2368,7 +2368,7 @@ function hpPvScale(){
   document.querySelectorAll("#hpPvArea .hpPvF").forEach(f => {
     const w = f.clientWidth || 400, s = w / HP_PV_W;
     const inner = f.querySelector(".hpPvS"); if(!inner) return;
-    inner.style.width = w + "px"; inner.style.height = (HP_PV_H * s) + "px";
+    inner.style.width = "100%"; inner.style.height = (HP_PV_H * s) + "px";   // 幅は100%（前は幅を決めうちにしていて、↔ 並べるにしても半分にならなかった 12/2）
     inner.querySelectorAll("iframe").forEach(fr => { fr.style.transform = `scale(${s})`; });
   });
 }
@@ -2376,7 +2376,7 @@ window.addEventListener("resize", () => { try{ hpPvScale(); }catch(e){} });
 document.head.insertAdjacentHTML("beforeend", `<style>
   #hpPvArea .hpPv{border:1.5px solid #F1E3E7;border-radius:14px;padding:10px;margin-top:12px}
   #hpPvArea .hpPvT{font-weight:800;margin-bottom:6px} #hpPvArea .hpPvT a{font-size:12px;font-weight:700}
-  #hpPvArea .hpPvG{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  #hpPvArea .hpPvG{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px} #hpPvArea .hpPvG>div{min-width:0}
   #hpPvArea .hpPv[data-mode="before"] .hpPvG,#hpPvArea .hpPv[data-mode="after"] .hpPvG{grid-template-columns:1fr}
   #hpPvArea .hpPv[data-mode="before"] .hpPvG>div:nth-child(2),#hpPvArea .hpPv[data-mode="after"] .hpPvG>div:nth-child(1){display:none}
   #hpPvArea .hpPv:not([data-mode="both"]) .hpPvF{height:75vh}
