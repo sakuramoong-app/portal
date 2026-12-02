@@ -92,9 +92,11 @@ function statusLog(r, newSt, by){
   const text = r ? `🔁 状態 ${STATUS[prev] || prev || "（なし）"} →「${STATUS[newSt] || newSt}」` : `🔁 登録時の状態：「${STATUS[newSt] || newSt}」`;
   return logOf(r || {}).concat([{ at: new Date().toISOString(), by: by || "（担当者なし）", text }]);
 }
+let LOG_NEXT = null;   // 次の1回だけ、備考に付けるしるし（{ cust_hide: true } ＝ 顧客台帳に出さない 12/3）
 async function pushLog(id, text, extra){
   const r = rows.find(x=>x.id === id); if(!r) return false;
-  const log = logOf(r).concat([{ at: new Date().toISOString(), by: KB.operatorName() || "（担当者なし）", text }]);
+  const fl = LOG_NEXT || {}; LOG_NEXT = null;
+  const log = logOf(r).concat([Object.assign({ at: new Date().toISOString(), by: KB.operatorName() || "（担当者なし）", text }, fl)]);
   try{
     q(await sb.from("kb_reservations").update(Object.assign({ memo_log: log, updated_by: KB.operatorName() }, extra || {})).eq("id", id));
     Object.assign(r, extra || {}, { memo_log: log, updated_by: KB.operatorName(), updated_at: new Date().toISOString() });

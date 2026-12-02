@@ -379,7 +379,7 @@ function hl(s){ return esc(s).replace(/(NG|ＮＧ|出禁|トビ|飛んだ|飛ば
    ・料金は内訳つき（基本・指名料・OP・交通費・割引 → 総額） ---------- */
 const HIST_AUTO = /^(🔁|状態 ?→|状態 .*→「|登録時の状態|🏨 ?ホテル・部屋|ホテル・部屋 ?→|アウトコール|キャストに伝えた|カード：|💳|🏦 ?振込|⏰|🗑|👥)/;
 function histNotes(log){
-  return (Array.isArray(log) ? log : []).map(m => ({ text: kbClean(String((m && m.text) || "")).trim(), by: (m && m.by) || "", at: (m && m.at) || "" }))
+  return (Array.isArray(log) ? log : []).filter(m => !(m && m.cust_hide)).map(m => ({ /* 📋 書くときに「顧客台帳に出さない」にしたものは出さない（12/3） */ text: kbClean(String((m && m.text) || "")).trim(), by: (m && m.by) || "", at: (m && m.at) || "" }))
     .filter(m => m.text && !HIST_AUTO.test(m.text));
 }
 function histWhen(t){ if(!t) return ""; const d = new Date(t); if(isNaN(d)) return ""; return (d.getMonth() + 1) + "/" + d.getDate() + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); }

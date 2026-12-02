@@ -2140,7 +2140,7 @@ async function cc2LoadMemo(c, list){
   try{
     const ids = list.filter(p => !p.excel && p.id).map(p => p.id);
     if(ids.length){ const r = await sb.from("kb_reservations").select("id,note,memo_log").in("id", ids);
-      (r.data || []).forEach(x => { const t = [x.note, ...(Array.isArray(x.memo_log) ? x.memo_log.map(l => l && l.text).filter(t => !CC2_AUTO.test(String(t || "").trim())) : [])].filter(Boolean).join(" ／ "); if(t) m["r" + x.id] = t; }); }
+      (r.data || []).forEach(x => { const t = [x.note, ...(Array.isArray(x.memo_log) ? x.memo_log.filter(l => l && !l.cust_hide).map(l => l.text).filter(t => !CC2_AUTO.test(String(t || "").trim())) : [])].filter(Boolean).join(" ／ "); if(t) m["r" + x.id] = t; }); }
   }catch(e){}
   try{
     if(list.some(p => p.excel)){ const h = await sb.from("kb_cust_history").select("biz_date,cast_id,cast_raw,memo").eq("customer_id", c.id).order("biz_date", { ascending: false }).limit(60);

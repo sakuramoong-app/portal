@@ -243,6 +243,7 @@
     const fg = parse(cs.color), lightBg = (bgL.has(el) ? bgL.get(el) : under(el)) >= .55;
     if (fg && !lightBg) { const d = lightText(fg); if (d) out.push("color:" + d); }
     else if (fg && bgL.has(el) && hsl(fg).l < .46) out.push("color:" + cs.color);   // 明るいまま残した背景（黄色の見出しなど）は、文字を元の黒のままに（親の白い文字をひきつがない）
+    else if (fg && bgL.has(el) && bgL.get(el) >= .68 && hsl(fg).l > .6 && el.parentElement && getComputedStyle(el.parentElement).color === cs.color) out.push("color:#1E1A1C");   // 12/3：明るい背景の上に、親からひきついだ白い文字（エリアの見出し 池袋・五反田・出張）→ 黒に（明るい背景に白い文字は、もとの画面でもありえない）
     SIDES.forEach(sd => { if (parseFloat(cs.getPropertyValue(`border-${sd}-width`)) > 0) { const c = parse(cs.getPropertyValue(`border-${sd}-color`)), d = c && darkLine(c); if (d) out.push(`border-${sd}-color:` + d); } });
     return out.join(";");
   }
