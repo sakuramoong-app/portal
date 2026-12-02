@@ -381,7 +381,7 @@ function refreshNeed(){
   let list = [];
   try{ list = stv === "flowed" ? tentativeMissing() : missingRequired(true); }catch(e){}
   list.forEach(([, id]) => { const el = $(id); if(el) el.classList.add("need"); });
-  document.querySelectorAll('#castChecks .cchk[data-kind="announce"]').forEach(b => { if(!b.checked) b.closest("label").classList.add("need"); });
+  document.querySelectorAll('#castChecks .cchk[data-kind="announce"], #rqCast .cchk[data-kind="announce"]').forEach(b => { if(!b.checked) b.closest("label").classList.add("need"); });
 }
 let needTimer = null;
 const needSoon = () => { clearTimeout(needTimer); needTimer = setTimeout(refreshNeed, 50); };

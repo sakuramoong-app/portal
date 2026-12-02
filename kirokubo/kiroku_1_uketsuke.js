@@ -919,7 +919,7 @@ function renderCastChecks(c){
   const el = $("castChecks");
   if(!c){ el.innerHTML = ""; return; }
   // いまチェックしてあるもの（描きなおしても消さない）＋ 前に保存したもの
-  const keep = new Set([...document.querySelectorAll("#castChecks .cchk:checked")].map(b=>b.dataset.text));
+  const keep = new Set([...document.querySelectorAll("#castChecks .cchk:checked, #rqCast .cchk:checked")].map(b=>b.dataset.text));
   if(el.dataset.cast !== c.id){ keep.clear(); }
   if(editing && editing.cast_id === c.id) (editing.checks || []).forEach(x=>keep.add(x.text));
   el.dataset.cast = c.id;
@@ -1021,7 +1021,7 @@ function prepTodoTexts(c){
 }
 // 保存用：{ list（チェックしたもの）, missAnnounce, missConfirm, longNg, todos }
 function checksForSave(){
-  const boxes = [...document.querySelectorAll("#castChecks .cchk")];
+  const boxes = [...document.querySelectorAll("#castChecks .cchk, #rqCast .cchk")];
   const prev = editing ? (editing.checks || []) : [];
   const by = KB.operatorName(), at = new Date().toISOString();
   const list = boxes.filter(b=>b.checked).map(b=>{ const t = b.dataset.text; return prev.find(p=>p.text === t) || { text: t, kind: b.dataset.kind, at, by }; });
@@ -1678,9 +1678,9 @@ async function saveRes(){
   if(!cancelLike && !editing && (($("f_day") && $("f_day").value) || day) === day && (castDays[$("f_cast").value] || {}).full_at){ toast("🈵 " + castName($("f_cast").value) + "さんは満了です。受けるときは、キャストの枠の「🈵 満了」を外してから"); return; }
   // 🔎 要確認のお客さん：新しい予約は、キャストに確認したかを聞く（返事待ちの状態なら聞かない）2026/11/7
   if(!cancelLike && !tentSave && !editing && !waiting && curCustomer && (curCustomer.tags || []).some(x => /要確認/.test(x)) && !confirm("🔎 要確認のお客さんです。\nキャストに確認しましたか？\n（まだなら「キャンセル」を押して、状態を「キャスト返事待ち」にしてください）")) return;
-  if(!cancelLike && ck.longNg){ toast("🚫 このキャストでは受けられません（赤い枠の理由を見てください）"); $("castChecks").scrollIntoView({ block: "center" }); return; }
-  if(!cancelLike && !tentSave && ck.missAnnounce){ toast("📣 お客様に案内することに、まだチェックがついていません"); $("castChecks").scrollIntoView({ block: "center" }); return; }
-  if(!cancelLike && !tentSave && ck.missConfirm && !waiting){ toast("✅ キャストに確認してから受けるものがあります。確認したらチェック、まだなら状態を「キャスト返事待ち」に"); $("castChecks").scrollIntoView({ block: "center" }); return; }
+  if(!cancelLike && ck.longNg){ toast("🚫 このキャストでは受けられません（赤い枠の理由を見てください）"); ($("rqCast") && $("rqCast").classList.contains("on") ? $("rqCast") : $("castChecks")).scrollIntoView({ block: "center" }); return; }
+  if(!cancelLike && !tentSave && ck.missAnnounce){ toast("📣 お客様に案内することに、まだチェックがついていません"); ($("rqCast") && $("rqCast").classList.contains("on") ? $("rqCast") : $("castChecks")).scrollIntoView({ block: "center" }); return; }
+  if(!cancelLike && !tentSave && ck.missConfirm && !waiting){ toast("✅ キャストに確認してから受けるものがあります。確認したらチェック、まだなら状態を「キャスト返事待ち」に"); ($("rqCast") && $("rqCast").classList.contains("on") ? $("rqCast") : $("castChecks")).scrollIntoView({ block: "center" }); return; }
   const checks = ck.list;
   if(!cancelLike && !tentSave && !$("f_free").value && (!radioVal("f_afw") || !radioVal("f_rafw"))){ toast("🔸 AF・逆AF のご希望を聞いて、選んでください"); $("optDetails").scrollIntoView({ block: "center" }); return; }
   if(!LITE && !$("f_course").value){ toast("コースを選んでください"); return; }
