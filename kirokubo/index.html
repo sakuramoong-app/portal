@@ -2296,17 +2296,71 @@ function hpPvPaint(){
           <span class="hpPvTabs"><button type="button" data-m="before" onclick="hpPvMode(this)">ビフォー</button><button type="button" data-m="after" onclick="hpPvMode(this)">アフター</button><button type="button" data-m="both" onclick="hpPvMode(this)">↔ 並べる</button></span>
           <a href="${esc(url)}" target="_blank" rel="noopener">🔍 公式HPを別のタブで開く</a></div>
         <div class="hpPvG"><div><div class="hpPvL">ビフォー（今の公式HP）</div><div class="hpPvF"><div class="hpPvS"><iframe class="pvB" src="${esc(url)}?kbpv=${Date.now()}"></iframe></div></div></div>
-        <div><div class="hpPvL">アフター（入れたあと）</div><div class="hpPvF"><div class="hpPvS"><div class="hpPvWait">入れたら、ここに出ます</div></div></div></div></div>`;
+        <div><div class="hpPvL"><span class="pvAL">アフター（入れる前の見本）</span> <button type="button" class="pvRe" style="display:none" onclick="hpPvReload(this)">🔄 読みなおす</button></div><div class="pvNote"></div><div class="hpPvF"><div class="hpPvS"><div class="hpPvWait">見本を作っています…</div></div></div></div></div>`;
       area.appendChild(card);
+      if(x.state === "checked") hpPvSample(x, card);
     }
     if(x.state === "done" && !card.dataset.after){
       card.dataset.after = "1";
+      card.querySelector(".pvAL").textContent = "アフター（入れたあとの公式HP）";
+      card.querySelector(".pvNote").innerHTML = `<div class="hint">公式HPに出るまで少しかかることがあります。前のままなら「🔄 読みなおす」</div>`;
+      card.querySelector(".pvRe").style.display = "";
       const s = card.querySelectorAll(".hpPvS")[1];
       s.innerHTML = `<iframe class="pvA" src="${esc(url)}?kbpv=${Date.now()}"></iframe>`;
       card.dataset.mode = "after";   // 入れたら、アフターを出す
+      setTimeout(() => { try{ hpPvReload(card.querySelector(".pvRe")); }catch(e){} }, 20000);   // 20秒後にもう一度
     }
     card.querySelectorAll(".hpPvTabs button").forEach(b => b.classList.toggle("on", b.dataset.m === card.dataset.mode));
   });
+  hpPvScale();
+}
+function hpPvReload(btn){ const card = btn && btn.closest(".hpPv"); const fr = card && card.querySelector("iframe.pvA"); if(fr) fr.src = fr.src.replace(/kbpv=\d+/, "kbpv=" + Date.now()); }
+/* 🖼 入れる前の「アフターの見本」（2026/12/2 店長：現場の声「アフターを見てから更新したい」）
+   今の公式HPのページ（ロボットで読む）の中の、直した欄だけを新しい中身にかえて見せる
+   ・プロフの欄（年齢・性格・Pサイズ…）：見出し「性格：」のあとの中身をかえる
+   ・紹介文・デリヘルタウン欄：今の中身がページにそのままあれば、かえる（動画などのコード %…% はそのまま）
+   ・かえられなかった欄（オプション・アイコンなど）は「見本に入っていない欄」に出す → 入れたあとのアフターで確かめる */
+const hpPvEscRe = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const hpPvNorm = s => String(s == null ? "" : s).replace(/\r\n/g, "\n").replace(/<br\s*\/?>/gi, "<br>");
+function hpPvApply(html, ch){
+  const L = HP_CMS_LABEL[ch.k] || "", miss = [];
+  if(/^(Dttcomm\d+|gye|g3s)$/.test(ch.k)){
+    if(!L) return { html, ok: false };
+    const re = new RegExp(`(${hpPvEscRe(L)}\\s*[：:]\\s*</span>)([\\s\\S]*?)(</li>)`);
+    if(re.test(html)) return { html: html.replace(re, (m, a, b, c) => a + esc(ch.after) + (ch.k === "gye" && /歳/.test(b) ? " 歳" : "") + c), ok: true };
+    return { html, ok: false };
+  }
+  if(/^(comm\d+a?|HpGalDeTown)$/.test(ch.k)){
+    const isText = /^comm\d+$/.test(ch.k);
+    const bf = hpPvNorm(ch.before), af = hpPvNorm(ch.after), H = hpPvNorm(html);
+    const cands = isText ? [[bf.replace(/\n/g, "<br>\n"), af.replace(/\n/g, "<br>\n")], [bf, af]] : [[bf, af]];
+    for(const [b, a] of cands){
+      if(b.trim() && H.includes(b.trim())) return { html: H.replace(b.trim(), (isText ? a : a).trim()), ok: true };
+    }
+    // コード（%MP4FREE1-W% など）のところで分けて、同じ形なら、あいだの文だけかえる
+    const codeRe = /%[A-Z0-9_-]+%/g, bs = bf.split(codeRe), as = af.split(codeRe);
+    if(bs.length > 1 && bs.length === as.length && JSON.stringify(bf.match(codeRe)) === JSON.stringify(af.match(codeRe))){
+      let out = H, n = 0;
+      bs.forEach((seg, i) => { const s = seg.trim(); if(s && s !== as[i].trim() && out.includes(s)){ out = out.replace(s, as[i].trim()); n++; } });
+      if(n) return { html: out, ok: true };
+    }
+    return { html, ok: false };
+  }
+  return { html, ok: false };
+}
+async function hpPvSample(x, card){
+  if(!card || card.dataset.sample) return; card.dataset.sample = "1";
+  const s = card.querySelectorAll(".hpPvS")[1], note = card.querySelector(".pvNote");
+  let r = null; try{ r = await hpFn({ action: "hp_page", site: HP_SITE_OF[x.mk], no: x.no }); }catch(e){}
+  if(card.dataset.after) return;
+  if(!r || !r.ok || !r.html){ s.innerHTML = `<div class="hpPvWait">見本を作れませんでした（入れたあとのアフターで確かめてください）</div>`; return; }
+  let h = r.html.replace(/&#(\d+);/g, (m, d) => Number(d) > 127 ? String.fromCodePoint(Number(d)) : m);
+  const miss = [];
+  ((x.r && x.r.changes) || []).forEach(ch => { const o = hpPvApply(h, ch); if(o.ok) h = o.html; else miss.push(ch.label || HP_CMS_LABEL[ch.k] || ch.k); });
+  h = h.replace(/<head([^>]*)>/i, `<head$1><base href="${esc(r.url)}">`);
+  s.innerHTML = `<iframe class="pvA pvSample" sandbox="allow-same-origin"></iframe>`;
+  s.querySelector("iframe").srcdoc = h;
+  if(note) note.innerHTML = miss.length ? `<div class="hint">⚠️ 見本に入っていない欄：${esc([...new Set(miss)].join("・"))}（入れたあとのアフターで確かめてください）</div>` : `<div class="hint">直したところを、今の公式HPのページに入れた見本です（まだ公式HPは変わっていません）</div>`;
   hpPvScale();
 }
 function hpPvMode(btn){ const card = btn.closest(".hpPv"); if(!card) return; card.dataset.mode = btn.dataset.m; card.querySelectorAll(".hpPvTabs button").forEach(b => b.classList.toggle("on", b === btn)); hpPvScale(); }
