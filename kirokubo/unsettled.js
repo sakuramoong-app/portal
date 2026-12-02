@@ -559,7 +559,9 @@ function settleParts(id){
   // 精算メモ（1営業日に1枚）
   const memo = [[day, c.drop]]; uns.forEach(x => { const m = memo.find(y => y[0] === x.date); if(m) m[1] += x.amount; else memo.push([x.date, x.amount]); });
   memo.sort((p, q) => String(p[0]).localeCompare(String(q[0])));
-  const res = (p2 ? (c.live || []) : c.all).filter(r => r.status !== "cancel" && r.status !== "tobi" && r.status !== "flowed").map((r, i) => {   // キャンセル・トビは出さない（②の精算は、②の予約だけ）
+  // ②の精算は②の予約だけ。番号はその日の通し（「2本目」のまま。12/2 店長）
+  const p2ids = new Set((c.live || []).map(r => r.id));
+  const res = c.all.filter(r => r.status !== "cancel" && r.status !== "tobi" && r.status !== "flowed").map((r, i) => {   // キャンセル・トビは出さない
     const off = r.status === "cancel" || r.status === "tobi" || r.status === "flowed";
     const bo = off ? [] : (r.options || []).filter(o => (o.back || 0) > 0);
     // オプションは、お客さんの料金もいっしょに（右の「＋」はキャストのバック）2026/11/12 店長
@@ -571,9 +573,9 @@ function settleParts(id){
     const vk = ({ new: "新規", repeat: "店リピ", honshi: "本指名" })[r.visit_kind] || "";
     // 本指名バック：コースのバックのうち本指名の分を別の行に（nomi_back。報酬を手で直した予約は分けない）2026/11/7
     const nomi = !off && r.back_override == null && Number(r.nomi_back) > 0 && Number(r.nomi_back) <= courseBack ? Number(r.nomi_back) : 0;
-    return { no: i + 1, head, off, st: r.status, courseBack, nomi, ops, opSum, total: courseBack + opSum, guest: Number(r.total) || 0, vk };
+    return { no: i + 1, id: r.id, head, off, st: r.status, courseBack, nomi, ops, opSum, total: courseBack + opSum, guest: Number(r.total) || 0, vk };
   });
-  return { c, d, pay, pm, uns, sum, due, memo, res, rest };
+  return { c, d, pay, pm, uns, sum, due, memo, res: p2 ? res.filter(x => p2ids.has(x.id)) : res, rest };
 }
 const pmYen = v => (v >= 0 ? "＋" : "−") + yen(Math.abs(v));
 // A＋B−C＋D＝ と 15,000＋13,000−2,000＋…＝
