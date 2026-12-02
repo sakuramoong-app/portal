@@ -184,6 +184,11 @@
       target.classList.remove("v2flash"); void target.offsetWidth; target.classList.add("v2flash");
       return true;
     };
+    // 12/3（4回目）店長：店舗を選ぶ前でも、キャストを選んだらその子のその日のタイムラインを出す
+    //   （料金の計算 recalc は店舗がないと止まるので、タイムラインはここで直接かく）
+    const tlDraw = () => { try{ if(typeof drawTimeline === "function") drawTimeline(); }catch(e){} };
+    if(typeof onCast === "function"){ const __ocTl = onCast; onCast = function(){ const r = __ocTl.apply(this, arguments); tlDraw(); return r; }; }
+    ["f_day", "f_start"].forEach(id => { const e = $(id); if(e) e.addEventListener("change", tlDraw); });
     let jt = null, mailUntil = 0;
     const jumpSoon = (where, instant, ms) => { clearTimeout(jt); jt = setTimeout(() => { try{ window.v2JumpTl(where, instant); }catch(e){} }, ms == null ? 450 : ms); };
     // メールで入れた直後（日付やキャストの change がつづけて起きる）は、タイムラインのまま
