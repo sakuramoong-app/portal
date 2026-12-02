@@ -175,6 +175,7 @@
     window.v2JumpTl = function(where, instant){
       if(getComputedStyle(side).position !== "sticky") return false;
       const tl = $("castTimeline"), s = tl && tl.closest(".v2s");
+      if(where === "tlcast") where = tl && tl.textContent.trim() ? "tl" : "cast";
       const target = where === "cast" ? s : tl;
       if(!target || !s || s.classList.contains("v2empty") || (where !== "cast" && !tl.textContent.trim())) return false;
       if(s.classList.contains("v2closed")){ s.classList.remove("v2closed"); const b = s.querySelector(".v2tog"); if(b) b.textContent = "▲ 閉じる"; }
@@ -187,7 +188,8 @@
     const jumpSoon = (where, instant, ms) => { clearTimeout(jt); jt = setTimeout(() => { try{ window.v2JumpTl(where, instant); }catch(e){} }, ms == null ? 450 : ms); };
     // メールで入れた直後（日付やキャストの change がつづけて起きる）は、タイムラインのまま
     ["f_day", "f_start"].forEach(id => { const e = $(id); if(e) e.addEventListener("change", () => { if(Date.now() < mailUntil) return; jumpSoon("tl"); }); });
-    if(cs) cs.addEventListener("change", () => { if(Date.now() < mailUntil) return; jumpSoon("cast"); });
+    // 12/3（3回目）店長：キャストを選んだときもタイムラインへ（まだ出ていなければキャストのことの頭へ）
+    if(cs) cs.addEventListener("change", () => { if(Date.now() < mailUntil) return; jumpSoon("tlcast"); });
     if(typeof mailApply === "function"){ const __ma = mailApply; mailApply = function(){ mailUntil = Date.now() + 1500; const r = __ma.apply(this, arguments); jumpSoon("tl", true, 350); return r; }; }
   }
   if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", build); else build();
