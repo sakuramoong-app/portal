@@ -13,6 +13,7 @@ function mailParse(t){
   const line = re => { const m = t.match(re); return m ? m[1].trim() : ""; };
   const o = {};
   o.name = line(/お名前[：:]\s*(.+?)\s*様/);
+  { const sj = line(/【WEB予約】[ \t　]*([^\n]+)/); if(sj) o.store = sj; }   // 件名「【WEB予約】ニューハーフヘルスのサクラムーン池袋店」もいっしょに貼ったとき（12/3）
   o.phone = line(/電話番号\s*[⇒：:]\s*([0-9０-９\-－+ ]+)/).replace(/[０-９]/g, d => String.fromCharCode(d.charCodeAt(0) - 0xFEE0)).replace(/[^\d]/g, "");
   o.email = line(/メール\s*[⇒：:]\s*(\S+@\S+)/);
   const dt = t.match(/ご利用日時[：:]\s*(\d{1,2})月\s*(\d{1,2})日[^\d\n]*?(\d{1,2})時\s*(\d{1,2})?\s*分?/);
@@ -27,6 +28,14 @@ function mailParse(t){
   const ot = t.match(/その他[：:][ \t]*([\s\S]*?)(?:\n━|\n--\s*\n|$)/);
   o.other = ot ? ot[1].trim() : "";
   return o;
+}
+// 12/3：キャストの名前（と公式HPの番号）から売上店舗。決められないときは ""
+function mailStoreFromCast(o){
+  if(!o || !o.cast || typeof castByRaw !== "function") return "";
+  const c = castByRaw(o.cast); if(!c) return "";
+  const real = Object.entries(c.stores || {}).filter(([k, s]) => s && M.stores.some(x => x.key === k && !x.dummy));
+  if(o.castNo){ const hit = real.filter(([, s]) => Number(s.siteNo) === Number(o.castNo)); if(hit.length === 1) return hit[0][0]; }
+  return real.length === 1 ? real[0][0] : "";
 }
 // 予約の日：今年（その月日がもう2か月以上前なら来年）
 function mailDay(o){
@@ -82,6 +91,12 @@ function mailApply(o, quiet){
     const k = o.storeKey && M.stores.some(s => s.key === o.storeKey) ? o.storeKey : mailStoreKey(o.store);
     if(k){ $("f_store").value = k; try{ onStore(); }catch(e){} done.push("売上店舗"); }
     else left.push("売上店舗（" + o.store + "）");
+  }
+  // 12/3 店長：公式のWEB予約は本文にお店の名前がない → ご希望のキャスト「18:あすか」から決める
+  //   （公式HPの番号 18 が、そのキャストのどのお店の番号か。番号がなければ、その子のお店が1つだけのとき）
+  if($("f_store") && !$("f_store").value){
+    const k = mailStoreFromCast(o);
+    if(k){ $("f_store").value = k; try{ onStore(); }catch(e){} done.push("売上店舗（キャストから：" + storeLabel(k) + "）"); }
   }
   // 売上店舗がえらばれていれば：キャスト・コース・オプション
   const store = $("f_store") && $("f_store").value;
@@ -472,7 +487,7 @@ function mailBlock(t, head){
   return (m[1] + "\n" + m[2]).trim();
 }
 // お店の名前 → 売上店舗（「ニューハーフ・…デリヘルのラナ鴬谷店」→ ラナ鶯谷）
-function mailStoreNorm(s){ return mailZen(String(s || "")).normalize("NFKC").replace(/鴬/g, "鶯").replace(/^.*デリヘル(の)?\s*/, "").replace(/\s|様|店$/g, "").replace(/店$/, ""); }
+function mailStoreNorm(s){ return mailZen(String(s || "")).normalize("NFKC").replace(/鴬/g, "鶯").replace(/^.*(デリヘル|ヘルス)(の)?\s*/, "").replace(/\s|様|店$/g, "").replace(/店$/, ""); }
 function mailStoreKey(s){
   const n = mailStoreNorm(s); if(!n || !Array.isArray(M.stores)) return "";
   const cands = M.stores.filter(x => !x.dummy).map(x => ({ k: x.key, names: [x.label].concat(x.aliases || []).map(mailStoreNorm).filter(Boolean) }));
