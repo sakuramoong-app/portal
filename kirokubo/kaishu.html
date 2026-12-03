@@ -132,6 +132,8 @@
 <script>
 // 🏦 キャンセル料の振込は「振込処理完了」になってから入れる（2026/11/30 店長）
 const trCx = r => ["cancel", "tobi", "flowed"].includes(r.status) && r.transfer_status === "done";
+// 🏦 振込のお釣り（振込処理完了で自動で作る未精算「🏦 振込（…）のお釣り：…」）。精算の記録（settle_snapshot.uns）の label で見分ける（12/3）
+const isTrUns = x => /🏦\s*振込（/.test(String((x && (x.label || x.note)) || "").replace(/<[^>]*>/g, ""));
 /* ============================================================
    📦 回収明細（紙の回収明細のかわり。店長と社長だけ。社長は見る＋サイン＋「受け取った」）
    ・キャストごと：店落ち（暫定的な残額＋雑費）／カード。回収サイン：✔黒＝当日回収／✔赤＝店長が回収／■赤＝未回収のまま社長に渡す（kb_collections・SQL 171）
@@ -302,7 +304,9 @@ function rowsFor(day, R){
     // 精算場所が「回収」（内勤がその場でお金を受け取った）なら、チェックしなくても ✔ 当日回収（精算した内勤・時刻を出す）
     //   あとの日に精算して受け取った（kind＝later）なら ✔ 後日内勤回収（2026/11/6）
     const auto = !cl.state && (kind === "done" || kind === "later") && cd.settle_place === "回収";
-    return { id, cd, s, cl, day, paidOn, shop, card, tr, amt: shop - card - tr, exact, kind, place: cd.settle_place || "", state: cl.state || (auto ? (kind === "later" ? "later" : "day") : ""), auto, done: !!cl.done, nRes: mine.length, R };
+    // 🏦 振込のキャストバック（キャンセル料などの振込のお釣り）をこの日の精算で渡した分：お金は社長の口座（振込）から → この日の袋は、その分少なくてよい（12/3 神崎レナ）
+    const trBack = s ? (Array.isArray(s.uns) ? s.uns : []).filter(x => isTrUns(x) && Number(x.amount) < 0).reduce((a, x) => a - Number(x.amount), 0) : 0;
+    return { id, cd, s, cl, day, paidOn, shop, card, tr, trBack, amt: shop - card - tr - trBack, exact, kind, place: cd.settle_place || "", state: cl.state || (auto ? (kind === "later" ? "later" : "day") : ""), auto, done: !!cl.done, nRes: mine.length, R };
   })
   // 売上0の子（予約なし・店落ちもカードも振込も投函も0：お茶・休みなど）は回収明細に出さない（合計は0円なので変わらない）2026/11/7
   .filter(r => r.nRes || r.shop || r.card || r.tr || Number(r.cd.deposited || 0))
@@ -373,9 +377,9 @@ function totalsFor(day, R, rows){
     todo: rows.reduce((a, r) => a + todoOf(r), 0),
   };
   // 経費・内勤日払い・手渡しは、その日の全部（場所で絞っても）
-  const A = { shop: sum(all, r => r.shop), card: sum(all, r => r.card), tr: sum(all, r => r.tr), notCol: sum(all.filter(r => r.state === "none" || !r.state), r => r.amt), yetN: all.filter(r => !r.state).length };
+  const A = { shop: sum(all, r => r.shop), card: sum(all, r => r.card), tr: sum(all, r => r.tr), trBack: sum(all, r => r.trBack || 0), notCol: sum(all.filter(r => r.state === "none" || !r.state), r => r.amt), yetN: all.filter(r => !r.state).length };
   // 紙の回収明細と同じ：B（キャストの A の合計）＋振込 − C（内勤日払い）＝ F（店落ち粗利）。F − D（カード）− 振込 − E（経費）＝ 最終的に社長に渡す額
-  const B = A.shop + tr, F = B - staffSum, fin = F - A.card - A.tr - tr - ex;
+  const B = A.shop + tr, F = B - staffSum, fin = F - A.card - A.tr - A.trBack - tr - ex;
   // 🪙 キキララから払った日払いは、その日の回収金からは出ていない（回収金に残っている）→ 足す。
   //    キキララへ返した日に、はじめてその日の回収金から引く
   const kikiPaid = (R.kikiPaid || []).filter(x => x.biz_date === day), kikiPaidSum = sum(kikiPaid, kikiAmt);
@@ -864,6 +868,7 @@ function paintDay(){
       <span class="eq">＝ 想定店落ち 1日の粗利（F）</span><span class="v eq">${yen(F)}</span>
       <span>− クレジットカード総額（D）</span><span class="v">−${yen(A.card)}</span>
       ${rowsFor(D.day, D).filter(r => r.tr).map(r => `<span>− 🏦 振込（もらい忘れ）：${esc(names[r.id] || r.id)}</span><span class="v">−${yen(r.tr)}</span>`).join("")}
+      ${rowsFor(D.day, D).filter(r => r.trBack).map(r => `<span>− 🏦 振込のキャストバックを渡した：${esc(names[r.id] || r.id)}（${((r.s && r.s.uns) || []).filter(isTrUns).map(x => md(x.date)).join("・")}の振込の分。お金は振込で社長の口座に入っている）</span><span class="v">−${yen(r.trBack)}</span>`).join("")}
       ${trRes.filter(trCx).map(r => `<span>− 🏦 振込：${trLine(r)}</span><span class="v">−${yen(r.transfer_amount)}</span>`).join("")}
       ${tr - trCancel ? `<span>− 振込（回収明細で入れた分）</span><span class="v">−${yen(tr - trCancel)}</span>` : ""}
       <span>− 経費（E：キャッシュフローに補充）</span><span class="v">−${yen(ex)}</span>
@@ -1071,7 +1076,7 @@ function movesOf(r){
       if(cfA < 0) a.push({ sgn: -1, amt: -cfA, d: "", text: `🚃 この袋から <b>${num(-cfA)}円</b> → キャッシュフローへ（${md(x.date)}のマイナス）` });
     });
   }
-  unsList(r).forEach(x => { const n = Number(x.amount);
+  unsList(r).filter(x => !isTrUns(x)).forEach(x => { const n = Number(x.amount);   // 🏦 振込のお釣りは、ほかの日の袋からは動かさない（社長の口座＝振込から。上の「社長に渡す額」で引く）12/3
     a.push(n > 0 ? { sgn: -1, amt: n, d: x.date, text: `📤 ${md(x.date)}の袋へ <b>${num(n)}円</b> 移す（${md(x.date)}の未精算の分）` }
                  : { sgn: 1, amt: -n, d: x.date, text: `📥 ${md(x.date)}の袋から <b>${num(-n)}円</b> もらう（${md(x.date)}のお釣りを返した分）` }); });
   ((r.R && r.R.unsMade) || []).filter(u => u.cast_id === r.id && u.biz_date === r.day && isMoveUns(u) && u.done_on && u.done_on !== r.day).forEach(u => { const n = Number(u.amount);

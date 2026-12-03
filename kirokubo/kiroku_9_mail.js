@@ -65,8 +65,11 @@ function mailApply(o, quiet){
   MAIL_LAST = o;
   const done = [], left = [];
   const fire = el => { try{ el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); }catch(e){} };
-  if(o.phone && $("f_phone") && !$("f_phone").value.trim()){ $("f_phone").value = o.phone; done.push("電話番号"); try{ lookupCustomer(); }catch(e){} }
-  if(o.name && $("f_name") && !$("f_name").value.trim()){ $("f_name").value = o.name; done.push("名前"); }
+  // 12/3 店長：名前は台帳（電話番号）の名前より、メールに書いてきた名前を優先。「お客さんに名前を聞いた」は ✅ にする
+  const mailName = () => { if(!o.name || !$("f_name")) return; $("f_name").value = o.name; try{ nameAsked = true; nameHintPaint(curCustomer); paintReqBar(); }catch(e){} };
+  if(o.name && $("f_name")){ $("f_name").value = o.name; done.push("名前"); }
+  if(o.phone && $("f_phone") && !$("f_phone").value.trim()){ $("f_phone").value = o.phone; done.push("電話番号"); try{ const p = lookupCustomer(true); if(p && p.then) p.then(mailName, mailName); }catch(e){} }
+  mailName();
   if(o.email && $("f_email") && !$("f_email").value.trim()){ $("f_email").value = o.email; done.push("メール"); }
   const d = mailDay(o);
   if(d && $("f_day")){ $("f_day").value = d; fire($("f_day")); done.push("日付"); }
