@@ -29,12 +29,11 @@ function mailParse(t){
   o.other = ot ? ot[1].trim() : "";
   return o;
 }
-// 12/3：キャストの名前（と公式HPの番号）から売上店舗。決められないときは ""
+// 12/3：貼る小窓で売上店舗をえらばなかったとき、キャストのお店が1つだけならそのお店（公式HPの番号ではお店はわからない：店長）。決められないときは ""
 function mailStoreFromCast(o){
   if(!o || !o.cast || typeof castByRaw !== "function") return "";
   const c = castByRaw(o.cast); if(!c) return "";
   const real = Object.entries(c.stores || {}).filter(([k, s]) => s && M.stores.some(x => x.key === k && !x.dummy));
-  if(o.castNo){ const hit = real.filter(([, s]) => Number(s.siteNo) === Number(o.castNo)); if(hit.length === 1) return hit[0][0]; }
   return real.length === 1 ? real[0][0] : "";
 }
 // 予約の日：今年（その月日がもう2か月以上前なら来年）
@@ -92,8 +91,7 @@ function mailApply(o, quiet){
     if(k){ $("f_store").value = k; try{ onStore(); }catch(e){} done.push("売上店舗"); }
     else left.push("売上店舗（" + o.store + "）");
   }
-  // 12/3 店長：公式のWEB予約は本文にお店の名前がない → ご希望のキャスト「18:あすか」から決める
-  //   （公式HPの番号 18 が、そのキャストのどのお店の番号か。番号がなければ、その子のお店が1つだけのとき）
+  // 12/3 店長：公式のWEB予約は本文にお店の名前がない → 貼る小窓でえらぶ。えらばなかったら、キャストのお店が1つだけのときだけそのお店
   if($("f_store") && !$("f_store").value){
     const k = mailStoreFromCast(o);
     if(k){ $("f_store").value = k; try{ onStore(); }catch(e){} done.push("売上店舗（キャストから：" + storeLabel(k) + "）"); }
@@ -170,16 +168,21 @@ function mailOpen(){
   bg.innerHTML = `<div class="modal" style="max-width:620px"><button class="x" onclick="document.getElementById('mailBg').remove()">×</button>
     <h2>✉ メール予約を貼る</h2>
     <div class="hint">お客さんから来た予約メールを、そのまま下に貼ってください（ぜんぶでOK）。電話番号・名前・日時・コース・場所・キャスト・オプション・サイト・その他を受付に入れます</div>
+    <div class="mailstore"><b>🏪 売上店舗</b><select id="mailStore"></select><span class="hint">メールにお店の名前がないとき（公式のWEB予約など）は、ここでえらぶ。えらぶとキャスト・コース・オプションまで入ります</span></div>
     <textarea id="mailText" style="width:100%;min-height:200px;margin-top:8px;font-size:13px" placeholder="ここに貼る（Ctrl＋V）"></textarea>
     <div style="display:flex;gap:6px;margin-top:8px"><button type="button" class="btn btn-primary" onclick="mailGo()">受付に入れる</button><button type="button" class="btn btn-ghost" onclick="document.getElementById('mailBg').remove()">やめる</button></div></div>`;
   document.body.appendChild(bg);
+  // 12/3 店長：貼るときに売上店舗もえらべる（受付の売上店舗と同じ一覧。もうえらんであれば、それ）
+  try{ const ms = $("mailStore"), fs = $("f_store"); if(ms && fs){ ms.innerHTML = fs.innerHTML; ms.value = fs.value; if(!ms.options[0] || ms.options[0].value) ms.insertAdjacentHTML("afterbegin", `<option value="">（メールから自動）</option>`); else ms.options[0].textContent = "（メールから自動）"; ms.value = fs.value || ""; } }catch(e){}
   setTimeout(() => { const t = $("mailText"); if(t) t.focus(); }, 50);
 }
 function mailGo(){
   const t = $("mailText").value, o = mailParse(t);
   if(o.chat){ alert("これは「新着チャット」のお知らせです（予約ではありません）。\nじゃぱんのネット予約管理画面で、お客さんのメッセージを見てください。\n\n本文：" + (o.chatText || "（なし）")); return; }
   if(!o.phone && !o.month && !o.cast){ toast("予約メールの形ではないようです（電話番号・ご利用日時・ご希望のキャストが見つかりません）"); return; }
+  const pick = $("mailStore") && $("mailStore").value;
   document.getElementById("mailBg").remove();
+  if(pick && $("f_store") && $("f_store").value !== pick){ $("f_store").value = pick; try{ onStore(); }catch(e){} }
   mailApply(o);
   const r = $("mailRes"); if(r) r.scrollIntoView({ block: "center", behavior: "smooth" });
 }
@@ -197,6 +200,8 @@ function mailGo(){
 }; }
 document.head.insertAdjacentHTML("beforeend", `<style>
   .mailbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 8px;padding:6px 8px;background:#EEF6FF;border-radius:12px}
+  .mailstore{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px;padding:8px 10px;background:#FFF4F8;border:1.5px solid #F3C6D6;border-radius:12px}
+  .mailstore select{font-size:15px;padding:4px 8px;min-width:220px} .mailstore .hint{flex-basis:100%;font-size:12px}
   .mailbar #mailRes{width:100%;display:grid;gap:4px} .mailbar #mailRes:empty{display:none}
   .mailok{font-weight:800;color:#1E7A3C;font-size:13px} .mailng{font-weight:800;color:#c0392b;font-size:13px}
 </style>`);
