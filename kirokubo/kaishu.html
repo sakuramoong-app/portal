@@ -1311,8 +1311,8 @@ function envSignHtml(r, ed){
 function mergedCard(r, ed){
   const pd = r.s.paidOn, v = r.s.drop != null ? Number(r.s.drop) : r.amt;
   return `<details class="envc merged" open><summary>${typeof KBF !== "undefined" ? KBF.img(r.id, 26) : ""}<b>${esc(names[r.id] || r.id)}</b>
-      <small><b>${md(r.day)}の分</b>・${md(pd)} に合算で精算</small><span class="envst">📦 ${md(pd)}の封筒</span></summary>
-    <div class="envwhen">🧾 → ${md(pd)} ${r.cd.settled_at ? (when(r.cd.settled_at).split(" ")[1] || "") : ""} に合算で精算${r.cd.settled_by ? "・" + (typeof KBF !== "undefined" ? KBF.staffTag(r.cd.settled_by) : esc(r.cd.settled_by)) : ""}${r.cl.state && r.cl.updated_by ? `<br>✔ 回収サイン：${typeof KBF !== "undefined" ? KBF.staffTag(r.cl.updated_by) : esc(r.cl.updated_by)} ${r.cl.updated_at ? when(r.cl.updated_at) : ""}` : ""}</div>
+      <small><b>${md(r.day)}の分</b>・${md(pd)} に${r.s.only ? "個別で精算（未精算だけの精算）" : "合算で精算"}</small><span class="envst">📦 ${md(pd)}の封筒</span></summary>
+    <div class="envwhen">🧾 → ${md(pd)} ${r.cd.settled_at ? (when(r.cd.settled_at).split(" ")[1] || "") : ""} に${r.s.only ? "個別で精算（未精算だけの精算）" : "合算で精算"}${r.cd.settled_by ? "・" + (typeof KBF !== "undefined" ? KBF.staffTag(r.cd.settled_by) : esc(r.cd.settled_by)) : ""}${r.cl.state && r.cl.updated_by ? `<br>✔ 回収サイン：${typeof KBF !== "undefined" ? KBF.staffTag(r.cl.updated_by) : esc(r.cl.updated_by)} ${r.cl.updated_at ? when(r.cl.updated_at) : ""}` : ""}</div>
     ${envLinksHtml(r)}
     ${envSignHtml(r, ed)}
     <div class="envsub" style="font-size:12.5px;color:#5b3fa6">この日の分は、${md(pd)} の封筒にいっしょに入っています（精算メモ ${md(r.day)} ${v < 0 ? "¥-" : "¥"}${Math.abs(v).toLocaleString("ja-JP")}）。中身のチェックは ${md(pd)} の封筒カードで</div>
