@@ -1320,6 +1320,25 @@ function mergedCard(r, ed){
     <button type="button" class="btn btn-primary btn-sm envchain" onclick="chainView('${esc(r.id)}','${r.day}')">🔗 関係する日をならべる</button></details>`;
 }
 // 📒 封筒中が精算の投函とちがうとき：ボタンでキャストの未精算（お釣り）にする（2026/11/15 店長：確認ダイアログではなくボタン）
+/* 📮 1日に精算を2回以上（① 予約①＋前の日を先に／② のこりをあとで）→ 封筒が2つ以上（12/3 おりひめ：① 85,000 手渡し・② 12,500 五反田）
+   ・封筒中は「全部の封筒の合計」。まだ数えていない封筒があれば、未精算ではなく「封筒 ② がまだ」と出して、回収したら足すボタン */
+const envParts = r => { const p = r.s && Array.isArray(r.s.parts) ? r.s.parts.filter(x => x && x.deposited != null) : []; return p.length >= 2 ? p : []; };
+function envPartMiss(r, cnt){   // 封筒中が、はじめの何こかの封筒の合計と同じ → のこりの封筒がまだ（その封筒の一覧）
+  const p = envParts(r); if(!p.length || cnt == null) return null;
+  let acc = 0;
+  for(let i = 0; i < p.length - 1; i++){ acc += Number(p[i].deposited) || 0; if(acc === cnt) return p.slice(i + 1).map((x, j) => ({ no: i + j + 1, x })); }
+  return null;
+}
+function envPartsHtml(r, cnt, ed){
+  const p = envParts(r), miss = envPartMiss(r, cnt), mk = n => (typeof PART_MARK !== "undefined" && PART_MARK[n]) || "①②③④⑤"[n] || n + 1;
+  const where = x => `${x.at ? when(x.at) : ""}${x.place ? "・" + esc(x.place === "回収" ? "手渡し" : x.place + "に投函") : ""}`;
+  const add = miss ? miss.reduce((a, m) => a + (Number(m.x.deposited) || 0), 0) : 0;
+  return `<div class="envparts">📮 この日は精算が ${p.length}回 → <b>封筒が ${p.length}つ</b>（封筒中は ${p.length}つの合計）
+    ${p.map((x, i) => `<div>${mk(i)} ${where(x)}：投函 <b>${num(x.deposited)}円</b>${miss && miss.some(m => m.no === i) ? ` <span style="color:#c0392b;font-weight:800">← まだ数えていない</span>` : ""}</div>`).join("")}
+    ${miss ? `<div style="margin-top:4px">${miss.map(m => mk(m.no)).join("・")} の封筒（${num(add)}円）は、まだ封筒中に入っていません（未精算ではありません）。回収したら↓</div>
+      ${ed ? `<button type="button" class="btn btn-primary btn-sm" onclick="setCollected('${esc(r.id)}','${cnt + add}',${r.amt},'${r.day}',${rawDep(r) == null ? "null" : rawDep(r)})">📮 ${miss.map(m => mk(m.no)).join("・")} の封筒 ${num(add)}円 を回収した（封筒中を ${num(cnt + add)} に）</button>` : ""}` : ""}</div>`;
+}
+document.head.insertAdjacentHTML("beforeend", `<style>.envparts{background:#FFF8E6;border:1.5px dashed #E0B44C;border-radius:10px;padding:7px 10px;margin:6px 0;font-size:13px;line-height:1.7}.envparts .btn{margin-top:4px}</style>`);
 function envUnsHtml(r, cnt, dep, ed){
   if(cnt == null || dep == null) return "";
   const dif = cnt - dep, cu = ((r.R && r.R.unsMade) || []).find(u => u.cast_id === r.id && u.biz_date === r.day && isCountUns(u));
@@ -1358,7 +1377,8 @@ function envHtml(rows, ed, pre, title){
       <div class="envh">① ${refund ? "返金の精算（キャストからのお金はありません）" : "透明封筒を開けて、中のお金を数えて入れる"}</div>
       <div class="envcount">
         ${refund ? `<div class="envsub">封筒中：${num(cnt)}円（お店から渡した分）</div>` : `<div class="envin">封筒中 ${ed ? `<input type="number" class="cnt" value="${cnt != null ? cnt : ""}" placeholder="数えた額" onchange="setCollected('${esc(r.id)}',this.value,${r.amt},'${r.day}',${E.dep == null ? "null" : E.dep})">` : `<b>${cnt != null ? num(cnt) : "—"}</b>`} 円</div>`}
-        ${refund || cnt == null || E.dep == null ? "" : `<div class="envcmp">${dif === 0 ? `✅ 封筒中は、精算で投函した額（${num(E.dep)}円）と同じ` : `⚠️ 封筒中が、精算で投函した額 ${num(E.dep)}円 より ${num(Math.abs(dif))}円 ${dif < 0 ? "少ない" : "多い"}`}</div>${envUnsHtml(r, cnt, E.dep, ed)}`}</div>
+        ${!refund && envParts(r).length ? envPartsHtml(r, cnt, ed) : ""}
+        ${refund || cnt == null || E.dep == null ? "" : envPartMiss(r, cnt) ? "" : `<div class="envcmp">${dif === 0 ? `✅ 封筒中は、精算で投函した額（${num(E.dep)}円）と同じ` : `⚠️ 封筒中が、精算で投函した額 ${num(E.dep)}円 より ${num(Math.abs(dif))}円 ${dif < 0 ? "少ない" : "多い"}`}</div>${envUnsHtml(r, cnt, E.dep, ed)}`}</div>
       ${envMerged(r) ? `<div class="envmerged">📦 この日の分は、<b>${md(r.s.paidOn)}</b> にいっしょに精算して、${md(r.s.paidOn)} の封筒に入っていました。${md(r.s.paidOn)} の封筒から <b>この日の分（${num(rawDep(r))}円）</b> を分けて、下に入れてください。<button type="button" class="btn btn-ghost btn-sm" onclick="openDay('${r.s.paidOn}')">📮 ${md(r.s.paidOn)}の封筒へ</button></div>` : ""}
       <div class="envh">② 精算メモ・領収書を見くらべる（合っていたら ✓）</div>${envMerged(r) ? `<div class="envsub">${md(r.s.paidOn)} の封筒で見たので、ここでは ✓ しなくてOK</div>` : E.checks.map(([k, h]) => cb(k, h)).join("")}
       <div class="envh">③ 交通費・未精算など、別の処理（金額が合っていたら ✓ して処理）</div>
