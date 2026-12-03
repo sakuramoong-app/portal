@@ -4805,7 +4805,7 @@ function iePaintSum(){
   const parts = [cnt.new && `🆕 足す ${cnt.new}`, cnt.edit && `✏️ 直す ${cnt.edit}`, cnt.moved && `↕ 動かす ${cnt.moved}`, tplCur.removed.length && `🗑 消す ${tplCur.removed.length}`, wch && `⬜ 白い欄 ${wch}`].filter(Boolean);
   el.innerHTML = parts.length ? `変わるところ：${parts.join("・")}　<b style="color:#C2185B">→ いちばん下の「💾 プロフを保存」で公式HPにも入ります</b>` : "まだ何も変えていません";
 }
-const IE_WHITE_EMOJI = "⚠ 白い欄に入れた絵文字は、公式HPで「□」に化けます。絵文字を使うときは、下の🟩緑の欄に書いてね（緑の欄の絵文字は、そのまま出ます）";
+const IE_WHITE_EMOJI = "";   // 12/3 店長：削除（12/1 から白い欄の絵文字もそのまま公式HPに出る）
 function ieSetW(p, v){ if(!tplCur) return; tplCur.w[p] = v; { const wn = $("ieWarn_" + p); if(wn) wn.textContent = hasEmoji(v) ? IE_WHITE_EMOJI : ""; } clearTimeout(ieT); ieT = setTimeout(ieSync, 300); }
 let ieT = 0;
 function ieGrow(el){ if(!el.offsetParent) return; el.style.height = "auto"; el.style.height = (el.scrollHeight + 4) + "px"; }   // 白い欄は中身の高さに（中でスクロールしない）

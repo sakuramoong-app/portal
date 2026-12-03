@@ -566,7 +566,7 @@ const TR_ST = [["", "なし"], ["wait", "振込待ち"], ["owner", "社長の確
 function stOpts(r, keys){
   const st = r.transfer_status || "", has = "transfer_status" in r;   // SQL 173 がまだなら振込は出さない
   const trL = st ? "・🏦" + ((TR_ST.find(x=>x[0] === st) || [])[1] || "").replace("✅ ", "") : "";
-  return (keys || statusKeys(r.status)).map(k=>`<option value="${k}" ${k === r.status ? "selected" : ""}>${STATUS[k]}${k === r.status ? trL : ""}</option>`).join("")
+  return (keys || statusKeys(r.status)).map(k=>`<option value="${k}" ${k === r.status ? "selected" : ""}>${typeof stLabel === "function" ? stLabel(k) : STATUS[k]}${k === r.status ? trL : ""}</option>`).join("")
     + (has ? `<optgroup label="🏦 振込（キャンセル料・もらい忘れ）">${TR_ST.filter(([k])=>k || st).map(([k, l])=>`<option value="tr:${k}">${k === st ? "✔ " : "　"}🏦 ${k ? l : "振込なしにもどす"}</option>`).join("")}</optgroup>` : "");
 }
 function trRow(r, ed){   // 振込にしたときだけ、カードの行の下に「額・キャストバック」の行

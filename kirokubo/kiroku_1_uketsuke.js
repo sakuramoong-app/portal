@@ -12,6 +12,9 @@ const { sb, q, esc, yen, toast } = KB;
 const $ = id => document.getElementById(id);
 const DOW = ["日","月","火","水","木","金","土"];
 const STATUS = { pre_call:"前日確認電話", pre_mail:"前日確認メール", hour_call:"1H前確認電話", hour_mail:"1H前確認メール", moving:"移動中", arrive_call:"到着連絡", wait_guest:"客ホテル入室待ち", wait_cast:"キャストホテル入室待ち", working:"仕事中", done:"終了", wait_cast_reply:"キャスト返事待ち", wait_guest_reply:"お客様返事待ち", wait_foreign_call:"外国人1コール待ち", cancel:"キャンセル", tobi:"トビ", flowed:"流れた（予約不成立）", checking:"確認中（旧）", wait_hotel:"ホテル連絡待ち（旧）" };   // 並び：前日確認〜終了 → 返事待ち → キャンセル・トビ
+// 12/3 店長：状態のえらぶ欄に絵文字（えらぶ欄だけ。ログ・キャストに送る文はそのまま）
+const STATUS_EMO = { pre_call:"📞", pre_mail:"✉️", hour_call:"☎️", hour_mail:"📩", moving:"🚃", arrive_call:"📍", wait_guest:"🧏‍♂️", wait_cast:"🧏‍♀️", working:"💗", done:"✅", wait_cast_reply:"💬", wait_guest_reply:"⏳", wait_foreign_call:"🌏", cancel:"❌", tobi:"💨", flowed:"🌊", checking:"🔍", wait_hotel:"🏨" };
+const stLabel = k => (STATUS_EMO[k] ? STATUS_EMO[k] + " " : "") + (STATUS[k] || k);
 const STATUS_OLD = ["checking", "wait_hotel"];   // 今は選べない（前の予約のために残している）
 const VISIT = [["new","新規"],["repeat","店リピ"],["honshi","本指名"]];
 const FREE_SUFFIX = { "":"", free:"フリー", special_free:"特別フリー", event_free:"イベフリー" };
@@ -178,7 +181,7 @@ function openForm(id){
   }).join("");
   $("f_cast").value = r.cast_id || "";
   $("f_start").value = r.start_at ? hmIn(r.start_at) : "";
-  $("f_status").innerHTML = `<option value="">⚠️ 選択してください</option>` + Object.keys(STATUS).filter(k=>!STATUS_OLD.includes(k) || k === r.status).map(k=>`<option value="${k}">${STATUS[k]}</option>`).join("");
+  $("f_status").innerHTML = `<option value="">⚠️ 選択してください</option>` + Object.keys(STATUS).filter(k=>!STATUS_OLD.includes(k) || k === r.status).map(k=>`<option value="${k}">${stLabel(k)}</option>`).join("");
   $("f_status").value = r.status || "";
   stColor();
   // キャストに伝えたか

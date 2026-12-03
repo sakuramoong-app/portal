@@ -98,7 +98,7 @@
     put(g, fOf("f_store"), fOf("f_day"));
     full(fOf("f_cast"));   // キャストは写真の一覧になるので、横いっぱい
     full($("dummyWrap"));
-    grp("v2g-course", "⏳ コース・OP・割引");
+    grp("v2g-course", "⏳ コース・OP・割引・AF・希望プレイ");
     put(g, fOf("f_course"), fOf("endView"));
     full(document.querySelector(".feechk"));
     // 11/30 店長：コース → OP・延長・デート → 割引 の順（割引・女装（キューティ）・OP・延長・デートはコースの近く 11/23）
@@ -106,12 +106,17 @@
     full($("dressWrap"));
     full(fOf("f_discount"));
     { const sm = $("optDetails") && $("optDetails").querySelector("summary"); const t = sm && [...sm.childNodes].find(n => n.nodeType === 3 && /OP/.test(n.nodeValue)); if(t) t.nodeValue = "🎀✨ OP ・ ⏰➕ 延長 ・ 💑🍽 デート"; }   // 11/30 店長：絵文字を多めに
-    grp("v2g-place", "📍 場所・交通費・AF・希望プレイ");
-    put(g, fOf("f_areaSel"), fOf("f_place"));
-    full(fOf("f_map"));   // 地図のURL・交通費はエリアの近く（2026/11/23 店長）
-    { const tr = $("f_transport"); if(tr) full(tr.closest(".row2") || fOf("f_transport")); }
+    // 12/3 店長：AF・逆AF のご希望と希望プレイは、黄色の「コース・OP・割引」の中へ
     full($("afBox"));
     full(fOf("f_play"));   // 希望プレイは AF・逆AF のすぐ下（2026/11/23 店長）
+    full($("courseInfo"));   // コースの説明もコースの枠に（12/3）
+    // 12/3 店長：右にあった「🏨 場所・ホテル・コース」（過去の場所・ホテルの確認・ビジホ・メモ・交通費の目安）は、左の場所の枠の中へ
+    grp("v2g-place", "📍 場所・ホテル・交通費");
+    put(g, fOf("f_areaSel"), fOf("f_place"));
+    ["placePick", "hotelStatusBox", "p3HotelBox", "bizBox", "newHotelBox", "hotelMemoBox"].forEach(id => full($(id)));
+    full(fOf("f_map"));   // 地図のURL・交通費はエリアの近く（2026/11/23 店長）
+    { const tr = $("f_transport"); if(tr) full(tr.closest(".row2") || fOf("f_transport")); }
+    full($("areaInfo")); full($("nextFeeInfo"));
     grp("v2g-pay", "💳 支払い・状態・媒体");
     put(g, fOf("f_pay"));
     put(g, fOf("f_status"));
@@ -136,7 +141,6 @@
     delete closed["🙋 お客さんのこと"]; custOpen();
     if(typeof openForm === "function"){ const __ofV2 = openForm; openForm = function(){ const r = __ofV2.apply(this, arguments); try{ custOpen(); }catch(e){} return r; }; }
     sec("👤 キャストのこと", ["castInfo", "castChecks", "castTimeline", "neighborBox", "castCal"]);
-    sec("🏨 場所・ホテル・コース", ["placePick", "hotelStatusBox", "p3HotelBox", "bizBox", "newHotelBox", "hotelMemoBox", "areaInfo", "nextFeeInfo", "courseInfo"]);
     const msg = $("msg"), ms = sec("📨 最終確認・キャストへの連絡", ["finalSummary"]);
     if(msg){ const lab = msg.previousElementSibling, btns = msg.nextElementSibling; put(ms, lab, msg, btns); }
     put(ms, $("netReplyWrap"));
