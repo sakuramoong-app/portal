@@ -57,3 +57,31 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 .cc2hmx{display:flex;flex-direction:column;gap:2px}.cc2pt{display:flex;gap:4px;align-items:flex-start}.cc2pt input{margin:3px 0 0;cursor:pointer}
 .cc2pt.off span{opacity:.5;text-decoration:line-through}.cc2pt.off small{text-decoration:none;display:inline-block}
 </style>`);
+// 12/3 店長：予約カード・受付の備考の ✏️ でも「📋 顧客台帳にも出す」の ☑ を切りかえられる（文を直さなくても ☑ だけ変えられる）
+bikoEdit = async function(id, i){
+  if(!KB.CAN_EDIT) return;
+  const pending = id == null, r = pending ? null : rows.find(x => x.id === id) || (editing && editing.id === id ? editing : null);
+  const list = pending ? formPending : logOf(r || {});
+  const l = list[i]; if(!l) return;
+  const p = kbTextPrompt("✏️ 備考を直す（消すことはできません）", l.text || "");
+  let cb = null;
+  try{ const bx = $("logSave") && $("logSave").parentNode; if(bx){ bx.insertAdjacentHTML("beforebegin", custShowBox("logCust")); cb = $("logCust"); cb.checked = !l.cust_hide; } }catch(e){}
+  const t = await p;
+  if(t == null) return;
+  if(!t.trim()){ toast("備考は消せません。直す文を入れてください"); return; }
+  const hide = cb ? !cb.checked : !!l.cust_hide, txtChg = t.trim() !== l.text, hideChg = hide !== !!l.cust_hide;
+  if(!txtChg && !hideChg) return;
+  const by = KB.operatorName() || "（担当者なし）";
+  const nl = Object.assign({}, l, txtChg ? { text: t.trim(), orig: l.orig != null ? l.orig : l.text, edited_at: new Date().toISOString(), edited_by: by } : {});
+  if(hide) nl.cust_hide = true; else delete nl.cust_hide;
+  if(pending){ formPending[i] = nl; renderFormLog(); return; }
+  const log = list.slice(); log[i] = nl;
+  try{
+    q(await sb.from("kb_reservations").update({ memo_log: log, updated_by: by }).eq("id", id));
+    if(r) Object.assign(r, { memo_log: log, updated_by: by, updated_at: new Date().toISOString() });
+    if(editing && editing.id === id) editing.memo_log = log;
+    toast(txtChg ? "備考を直しました" : hide ? "🙈 顧客台帳に出さないにしました" : "📋 顧客台帳に出すにしました");
+  }catch(e){ toast("保存できませんでした：" + (e.message || e)); return; }
+  if(curCustomer){ delete cc2Memo[curCustomer.id]; delete cc2Parts[curCustomer.id]; }
+  renderList(); if(editing && editing.id === id) renderFormLog();
+};
