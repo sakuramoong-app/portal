@@ -758,9 +758,9 @@ function paintDay(){
   // 👛 袋の差を覚える（どの日にも出す）。数えたときに合っていた日は出さない（2026/11/21 店長）：
   //   ・数えたときの「はず」（bag_hand）とぴったり ／ ・前の決まり（キキララを足して返した日に引く。11/21 まで）でぴったり
   { const bagN = ho && ho.bag_amount != null ? Number(ho.bag_amount) : null, hc = BAGH[D.day];
-    const okThen = bagN != null && ((hc && bagN === Number(hc.hand)) || bagN === hand + kikiPaidSum - kikiRetSum);
+    const okThen = bagN != null && ((hc && bagN === Number(hc.hand)) || bagN === hand - kikiKeep.reduce((a, x) => a + kikiAmt(x), 0) + kikiPaidSum - kikiRetSum);
     // 前の決まりでくらべたほうが差が小さい日は、そちらの差を出す（キキララのお金を袋に入れたまま数えた日など）
-    const dNew = bagN == null ? null : bagN - hand, dOld = bagN == null ? null : bagN - (hand + kikiPaidSum - kikiRetSum);
+    const dNew = bagN == null ? null : bagN - hand, dOld = bagN == null ? null : bagN - (hand - kikiKeep.reduce((a, x) => a + kikiAmt(x), 0) + kikiPaidSum - kikiRetSum);
     bagDiffSave(D.day, bagN == null || okThen ? null : (Math.abs(dOld) < Math.abs(dNew) ? dOld : dNew)); }
   if(dayTab === "today"){ $("dayArea").innerHTML = tabBarHtml() + bagWarnHtml() + todayHtml(); return; }
   if(dayTab !== "today" && envSel !== "day"){ $("dayArea").innerHTML = tabBarHtml() + bagWarnHtml() + `<div class="card">${envTabHtml(rows, ed)}</div>`; return; }
@@ -885,10 +885,7 @@ function paintDay(){
       <div class="handrow"><span>＝ 🤝 随時の回収合計（今、社長に渡す額）</span><span style="color:#E0001B;font-size:18px">${yen(hand)}</span></div>
       ${place ? "" : `<div class="handbag">${bagHtml(ho, hand, ed)}</div>`}
     </div>
-    <div class="flow" style="margin-top:12px">
-      ${(() => { const cash = staffSum - kikiPaidSum - unpaidSum + kikiRetSum;   // 回収金から出ていったお金：回収金から払った日払い＋キキララへの返金
-        return `<span class="ref">当日現金回収金額合計（✔黒 ${yen(T.daySum)}${cash ? " − 回収金から払った日払い・キキララへの返金 " + yen(cash) : ""}）</span><span class="v ref">${yen(T.daySum - cash)}</span>`; })()}
-    </div></div>
+    ${cashBoxHtml(rows, staff, kikiRet, notColRows)}</div>
   <div class="card"><h2>💼 経費（E：回収金からキャッシュフローに補充）</h2>
     <div class="leg" style="margin:0 0 6px">キャッシュフローが足りなくなったときに、回収金から補充した額を入れます。キャストの交通費は、キャッシュフローから出したものなので、ここには入れません。</div>
     <table class="ex">${itemRows(ex2.filter(x => !x.type || x.type === "ex"), "ex")}
@@ -1564,6 +1561,27 @@ function setReceived(on){
 }
 
 /* ■ 未回収のお金：だれの・どこで・いつ精算した分か（2026/11/22 店長） */
+/* 💰 当日現金回収金額（12/3 店長）：回収済みの一覧の合算 − ひくもの ＝ 現在の封筒の中身。未回収は別の枠
+   ・キキララへの返金は、返金完了を押すまで式に入れない（文字で「返金未完了」と出す）。押したら引く */
+function cashBoxHtml(rows, staff, kikiRet, notColRows){
+  const got = rows.filter(r => r.state === "day" && r.amt), gotSum = got.reduce((a, r) => a + r.amt, 0);
+  const paidCash = staff.filter(x => x.paid && Number(x.day_paid) - kikiAmt(x) > 0).map(x => ({ t: `内勤日払い ${esc(staffNames[x.staff_id] || x.staff_id)}（回収金から払った）`, v: Number(x.day_paid) - kikiAmt(x) }));
+  const ret = kikiRet.map(x => ({ t: `🪙 キキララへ返金 ${esc(staffNames[x.staff_id] || x.staff_id)}（${md(x.biz_date)}の日払い・✅ 返金完了）`, v: kikiAmt(x) }));
+  const open = staff.filter(x => x.paid && kikiAmt(x) > 0 && !x.kiki_returned_on);
+  const minus = paidCash.concat(ret), minusSum = minus.reduce((a, x) => a + x.v, 0);
+  return `<div class="flow cashbox" style="margin-top:12px">
+      <span class="eq" style="grid-column:1/-1">💰 当日現金回収金額（✔ 当日回収のお金）</span>
+      ${got.length ? got.map(r => `<span>✔ ${esc(names[r.id] || r.id)}</span><span class="v">${yen(r.amt)}</span>`).join("") : `<span style="color:var(--sub)">まだ当日回収はありません</span><span class="v">0円</span>`}
+      <span class="eq">＝ 回収済みの合計</span><span class="v eq">${yen(gotSum)}</span>
+      ${minus.map(x => `<span>− ${x.t}</span><span class="v">−${yen(x.v)}</span>`).join("")}
+      ${open.map(x => `<span style="color:var(--sub)">（🪙 ${esc(staffNames[x.staff_id] || x.staff_id)} ${yen(kikiAmt(x))}：<b style="color:#c0392b">返金未完了</b>。キキララへ返したら「返金完了」→ ここで引きます）</span><span class="v" style="color:var(--sub)">—</span>`).join("")}
+      <div class="handrow"><span>＝ 現在の封筒の中身</span><span>${yen(gotSum - minusSum)}</span></div>
+    </div>
+    ${notColRows.length ? `<div class="flow cashbox" style="margin-top:8px">
+      <span class="eq" style="grid-column:1/-1">■ 未回収（まだ集めていないお金・上の式には入らない）</span>
+      ${notColRows.map(r => `<span>■ ${esc(names[r.id] || r.id)}${r.state ? "" : "（まだチェックしていない）"}</span><span class="v">${yen(r.amt)}</span>`).join("")}
+      <span class="eq">＝ 未回収の合計</span><span class="v eq">${yen(notColRows.reduce((a, r) => a + r.amt, 0))}</span></div>` : ""}`;
+}
 function notColList(rows){
   return rows.filter(r => (r.state === "none" || !r.state) && r.amt).map(r => {
     const where = r.place ? (r.place === "回収" ? "手渡し" : r.place + "に投函") : "", at = r.cd && r.cd.settled_at ? when(r.cd.settled_at) : "";
