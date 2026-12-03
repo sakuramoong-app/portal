@@ -388,7 +388,7 @@ function totalsFor(day, R, rows){
   const rfOut = rfOutOf(R, day), rfRet = rfRetOf(R, day), rfOutSum = sum(rfOut, rfAmt), rfRetSum = sum(rfRet, rfAmt);   // 💴 キキララから立て替えた返金：その日は回収金に残っている（＋）／返金完了の日に回収金から（−）
   // 🪙 キキララから払った日払いは、かならずキキララへ返すお金なので、社長には渡さない（足しもどさない）。返金した日も引かない（2026/11/21 店長）
   // 👛 封筒中を数えて入れた日で、移したあとも「はず」とずれている分（足りない＝キャストの未精算・まだ袋にない）12/3 おりひめ
-  const envGap = all.filter(r => r.cl && r.cl.collected != null && (r.state === "later" || r.state === "me") && !(r.s && r.s.refund)).map(r => ({ r, gap: afterOf(r) || 0 })).filter(x => x.gap), envGapSum = sum(envGap, x => x.gap);
+  const envGap = all.filter(r => r.cl && r.cl.collected != null && (r.state === "later" || r.state === "me") && r.s && !r.s.refund && !r.s.only && !envPart(r)).map(r => ({ r, gap: afterOf(r) || 0 })).filter(x => x.gap), envGapSum = sum(envGap, x => x.gap);
   const hand = fin - A.notCol + envGapSum + unpaidSum - advOpen + advBackSum;   // 随時の回収合計（キキララのお金は＋も−もしない。2026/11/21）（未回収 ■ を引いた、今渡す額・実際のお金）
   return { T, A, ho, ex, tr, trRes, trCancel, staff, staffSum, B, F, fin, hand, all, envGap, envGapSum, kikiPaid, kikiPaidSum, kikiRet, kikiRetSum, unpaid, unpaidSum, adv, advOpen, advBack, advBackSum, rfOut, rfRet, rfOutSum, rfRetSum };
 }
