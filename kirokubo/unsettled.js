@@ -409,22 +409,33 @@ async function unsOnlySettle(cid){
   const sum = picked.reduce((a, x) => a + x.amount, 0), place = $("uo_pl_" + cid).value, dv = $("uo_dep_" + cid).value;
   const dep = dv === "" ? null : Number(dv) || 0, diff = dep != null ? dep - sum : null;
   const labels = picked.map(x => unsLine(x, l.indexOf(x), cid));
-  if(!confirm(`${castName(cid)} の未精算だけを精算済にしますか？（${unsMd(day)}・${place}）\n${labels.join("\n")}\n→ 合計 ${sum >= 0 ? "投函 " + yen(sum) : "お店から渡す " + yen(-sum)}` + (diff ? `\n投函した額 ${yen(dep)} → ${diff < 0 ? "足りない " + yen(-diff) + " を未精算に" : "多い " + yen(diff) + " をお釣りに"}` : ""))) return;
+  // 📦 封筒は、まとめた日のうち いちばん新しい日の封筒（12/3 店長：セリナ 11/23 お釣り＋11/29＋12/1 を 12/2 16:43 に受け取り → 12/1 の封筒）
+  //    その日を「ふつうの精算（ほかの日を合算）」にする。受け取った日・時刻は settled_at と receivedOn に残す
+  const host = picked.filter(x => x.kind === "day").sort((p, q) => String(q.date).localeCompare(String(p.date)))[0] || null;
+  const envDay = host ? host.date : day;
+  if(!confirm(`${castName(cid)} の未精算だけを精算済にしますか？（${unsMd(day)} に受け取り・${place}）\n${labels.join("\n")}\n→ 合計 ${sum >= 0 ? "投函 " + yen(sum) : "お店から渡す " + yen(-sum)}` + (host ? `\n📦 ${unsMd(envDay)} の封筒にまとめます（いちばん新しい日）` : "") + (diff ? `\n投函した額 ${yen(dep)} → ${diff < 0 ? "足りない " + yen(-diff) + " を未精算に" : "多い " + yen(diff) + " をお釣りに"}` : ""))) return;
   const by = KB.operatorName(), at = bizTimeAt($("uo_t_" + cid).value) || new Date().toISOString(), cam = $("uo_cam_" + cid).value;
   try{
     for(const x of picked){
-      const txt = `${unsMd(day)}に、この日の${x.kind === "day" ? "精算" : "未精算（" + x.what + "）"}を精算しました（未精算だけの精算・合計 ${yen(sum)}・${place}）`;
+      const txt = `${unsMd(day)}に、この日の${x.kind === "day" ? "精算" : "未精算（" + x.what + "）"}を精算しました（未精算だけの精算・合計 ${yen(sum)}・${place}${host ? `・📦 ${unsMd(envDay)}の封筒` : ""}）`;
       if(x.kind === "day"){
-        const s2 = { reward: x.raw.c.reward, option: x.raw.c.option, takeHome: x.raw.c.takeHome, total: x.raw.c.total, cardPaid: x.raw.c.cardPaid, drop: x.raw.c.drop, zappi: x.raw.c.zappi, transportBack: x.raw.c.transportBack, plus: x.raw.c.plus, minus: x.raw.c.minus, withholding: x.raw.c.withholding, realDrop: x.raw.c.realDrop, paidOn: day, by, at, only: true };   // only＝未精算だけの個別精算
+        const s2 = { reward: x.raw.c.reward, option: x.raw.c.option, takeHome: x.raw.c.takeHome, total: x.raw.c.total, cardPaid: x.raw.c.cardPaid, drop: x.raw.c.drop, zappi: x.raw.c.zappi, transportBack: x.raw.c.transportBack, plus: x.raw.c.plus, minus: x.raw.c.minus, withholding: x.raw.c.withholding, realDrop: x.raw.c.realDrop, by, at, receivedOn: day };
+        if(x !== host) s2.paidOn = envDay;   // ほかの日は、いちばん新しい日の封筒に合算
         s2.resIds = (x.raw.c.live || []).map(r => r.id); s2.shopDrop = x.raw.c.shopDrop; s2.transferPaid = x.raw.c.transferPaid || 0;   // ② 前の精算と合わせる
         const s2all = (x.raw.c.prevParts || []).length ? kbSumParts(x.raw.c.prevParts.concat([s2])) : s2;
+        if(x === host){   // この日の封筒に、ほかの日・未精算・お釣りをいっしょに（ふつうの合算の精算と同じ形）
+          const others = picked.filter(y => y !== host);
+          Object.assign(s2all, { uns: others.map(y => ({ kind: y.kind, date: y.date, amount: y.amount, id: (y.raw && y.raw.id) || null, label: labels[picked.indexOf(y)] })),
+            due: sum, deposited: dep != null ? dep : sum, diff: diff || 0, receivedOn: day });
+          delete s2all.paidOn; delete s2all.only;
+        }
         await unsLogOther(x.date, cid, txt, { settled: true, settled_at: at, settled_by: by, settle_place: place, settle_snapshot: s2all }, { at, kind: "late", place, amount: x.amount, cam });
       } else {
-        q(await sb.from("kb_unsettled").update({ done_on: day, done_by: by, done_at: at }).eq("id", x.raw.id));
+        q(await sb.from("kb_unsettled").update({ done_on: envDay, done_by: by, done_at: at }).eq("id", x.raw.id));   // 受け取った時刻は done_at
         await unsLogOther(x.date, cid, txt, null, { at, kind: "late", place, amount: x.amount, cam });
       }
     }
-    if(diff && UNS !== null) q(await sb.from("kb_unsettled").insert({ cast_id: cid, biz_date: day, amount: -diff, source: "auto", created_by: by,
+    if(diff && UNS !== null) q(await sb.from("kb_unsettled").insert({ cast_id: cid, biz_date: envDay, amount: -diff, source: "auto", created_by: by,
       note: diff < 0 ? "未精算の精算で投函が足りなかった（投函 " + yen(dep) + "／" + yen(sum) + "）" : "未精算の精算で多く投函した（投函 " + yen(dep) + "／" + yen(sum) + "）" }));
     // 今日のこの子の精算の備考にも残す（今日の精算は「精算済」にはしない）
     await unsLogOther(day, cid, `💴 未精算だけ精算しました（${place}）\n${labels.join("／")}\n→ 合計 ${sum >= 0 ? "投函 " + yen(sum) : "お店から渡す " + yen(-sum)}` + (dep != null ? `／投函した額 ${yen(dep)}` : ""), null, { at, kind: "late", place, amount: dep, cam });
@@ -862,7 +873,7 @@ cardHtml = function(id, c){
   return `<div class="card svc ${done ? "done" : ""} ${!done && home ? "home" : ""} ${cd.status === "お茶" ? "tea" : cd.status === "欠勤" ? "absent" : ""}" id="card-${id}">
     <h2>${typeof KBF !== "undefined" ? KBF.img(id, 40) : ""}${esc(castName(id))}${cd.status === "お茶" ? `<span class="st tea">🟩 お茶</span>` : cd.status === "欠勤" ? `<span class="st absent">🟥 欠勤</span>` : ""}<span class="st">${done ? "精算済" + (cd.settle_place ? "（" + esc(cd.settle_place) + "）" : "") : home ? "🏠 直帰" : nothing ? "精算なし（キャンセル・トビだけ）" : "未精算"}</span>${done && (UNS || []).some(x => x.cast_id === id && x.biz_date === day && !x.done_on) ? `<span class="st" style="background:#FDE7E7;color:#c0392b;margin-left:4px">⚠️ 未精算あり</span>` : ""}
       ${done && cd.settled_at ? (() => { const s = cd.settle_snapshot || {}, later = s.paidOn && s.paidOn !== day;   // いつ・どこで・だれが（後日の合算・個別の精算も）2026/11/5
-        return `<small class="hint2 sdwho">${later ? `<b>${s.only ? "📮 後日に個別精算" : "📮 後日に合算で精算"}</b>：` : ""}${esc(logWhen(cd.settled_at))}${cd.settle_place ? "・" + esc(cd.settle_place) : ""}${cd.settled_by ? "・" + KBF.staffTag(cd.settled_by) : ""}</small>`; })() : ""}</h2>
+        return `<small class="hint2 sdwho">${later ? `<b>${s.only ? "📮 後日に個別精算" : "📮 後日に合算で精算"}</b>：` : s.receivedOn && s.receivedOn !== day ? `<b>📮 ${unsMd(s.receivedOn)} に受け取り（未精算だけの精算・この日の封筒にまとめた）</b>：` : ""}${esc(logWhen(cd.settled_at))}${cd.settle_place ? "・" + esc(cd.settle_place) : ""}${cd.settled_by ? "・" + KBF.staffTag(cd.settled_by) : ""}</small>`; })() : ""}</h2>
     ${!done && !off && !nothing ? sgHtml(id, c, cd) : ""}
     ${resPickHtml(id, c)}
     <div class="svg2"><div class="svl">
@@ -928,7 +939,7 @@ function shopStatusHtml(id, c, done, home){
   let head;
   if(done){
     const later = s.paidOn && s.paidOn !== day;
-    head = `<div class="ssh ok">✅ ${later ? (s.only ? "後日に個別で精算済" : "後日に合算で精算済") : "精算済"}　${who(cd.settled_at, cd.settled_by, cd.settle_place === "回収" ? "手渡し（回収）" : cd.settle_place ? cd.settle_place + "に投函" : "")}</div>`;
+    head = `<div class="ssh ok">✅ ${later ? (s.only ? "後日に個別で精算済" : "後日に合算で精算済") : s.receivedOn && s.receivedOn !== day ? unsMd(s.receivedOn) + " に受け取り・この日の封筒にまとめて精算済" : "精算済"}　${who(cd.settled_at, cd.settled_by, cd.settle_place === "回収" ? "手渡し（回収）" : cd.settle_place ? cd.settle_place + "に投函" : "")}</div>`;
     const due = s.due != null ? s.due : c.drop;
     if(cd.deposited != null){
       const diff = cd.deposited - due;
