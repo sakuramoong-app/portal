@@ -1438,6 +1438,13 @@ async function copyConfirm(t, castId){
 }
 // ---------- 📨 確認フォームの答えを片づける（何を聞いて、何と答えたか ＋ 項目ごとの「対応した」） ----------
 const ANS_PROFILE_LABELS = { age:"年齢", size:"サイズ", psize:"Pサイズ", state:"状態（竿/玉）", hair:"髪の毛", personality:"性格", hobby:"趣味", erogenous:"性感帯", charm:"チャームポイント" };
+// 💬 12/4 店長：確認フォームの「女の子からの一言（新しい形）」— 答えのまま見せて、コピーできる
+const HK_TEXTS = [];
+function hkAnsHtml(d){
+  const t = d && d.hitokoto && String(d.hitokoto.text || "").trim(); if(!t) return "";
+  const i = HK_TEXTS.push(t) - 1;
+  return `<div class="ansText" style="white-space:pre-wrap"><b>💬 女の子からの一言（新しい形）：</b><button type="button" class="btn btn-ghost btn-sm" style="margin-left:6px" onclick="navigator.clipboard.writeText(HK_TEXTS[${i}]).then(()=>toast('📋 一言をコピーしました'),()=>toast('コピーできませんでした'))">📋 コピー</button>\n${esc(t)}</div>`;
+}
 const ANS_SECTIONS = [["profile","📝 プロフィール"],["intro","💬 紹介文"],["options","✅ オプション"],["reception","📣 受付へのお願い"],["personality","🧠 性格タイプ"]];
 const PROF_STAFF_URL = "https://sakuramoong-app.github.io/cast-sakura-profile/staff.html?cast=";
 const reflBtn = (kind, label) => CAN_EDIT && ansCur && ansCur.c.prof_id ? `<button class="btn btn-primary btn-sm" onclick="openReflect('${kind}')">${label}</button>` : "";
@@ -1471,7 +1478,7 @@ function paintAnswer(){
   // 💬 紹介文
   const intro = ["self", "mgr"].map(k => { const s = (d.introChange || {})[k] || {}, t = k === "self" ? "自己紹介文（本人から一言）" : "店長紹介文（店長から一言）";
     return qa(t + "は、今のままでいいですか？", s.want === "change" ? `<b style="color:#E5638C">変えたい</b>` : s.want === "keep" ? "このままでOK" : nv(""),
-      s.want === "change" ? `<div class="ansText">${esc(s.text || "")}</div><div class="hint">${k === "self" ? "↑ この文章にしてほしい" : "↑ こういう内容で書いてほしい"}</div>` : ""); }).join("");
+      s.want === "change" ? `<div class="ansText">${esc(s.text || "")}</div><div class="hint">${k === "self" ? "↑ この文章にしてほしい" : "↑ こういう内容で書いてほしい"}</div>` : ""); }).join("") + (hkAnsHtml(d) ? qa("女の子からの一言（新しい形）", "", hkAnsHtml(d)) : "");
   // ✅ オプション（ピンク＝公式HPとちがう）
   const opts = Object.keys(d.options || {}).map(k => {
     const v = d.options[k], hpv = (d.hpOptions || {})[k] || ((k.indexOf("3P／お客様") === 0) ? (d.hpOptions || {})["3P（有料）"] : "")   /* 公式HPの「3P（有料）」はお客様2名のこと（キャスト2名は公式HPにない） */ || "";
@@ -1589,7 +1596,7 @@ function paintFin(){
     return qa(ANS_PROFILE_LABELS[k], `<textarea class="finIn" rows="1" oninput="finSet('profile','${k}',this.value);finGrow(this)">${esc(ed.profile[k] || "")}</textarea>${notes ? `<div class="hint">${notes}</div>` : ""}`);
   }).join("");
   // 💬 紹介文（お店ごとにタブ）
-  const want = ["self", "mgr"].map(k => { const s = (d.introChange || {})[k] || {}; return s.want === "change" ? `<div class="ansText"><b>${k === "self" ? "本人から一言" : "店長から一言"}の希望：</b>${esc(s.text || "")}</div>` : ""; }).join("");
+  const want = ["self", "mgr"].map(k => { const s = (d.introChange || {})[k] || {}; return s.want === "change" ? `<div class="ansText"><b>${k === "self" ? "本人から一言" : "店長から一言"}の希望：</b>${esc(s.text || "")}</div>` : ""; }).join("") + hkAnsHtml(d);
   const tab = stores.includes(fin.tab) ? fin.tab : stores[0], ti = stores.indexOf(tab), it = ed.intro[tab] || {};
   const intro = (want || `<div class="hint">キャストは紹介文を「このままでOK」と答えています。直すところがあれば直してください。</div>`)
     + `<div class="fintabs">${stores.map(sk => `<button type="button" class="fintab ${sk === tab ? "on" : ""}" onclick="finTab('${esc(sk)}')">${esc(finTabName(sk))}</button>`).join("")}</div>`
@@ -1914,7 +1921,7 @@ function paintReflect(){
   const title = { profile: "📝 プロフィールをキャストプロフに反映", options: "✅ オプションをキャストプロフに反映", intro: "💬 紹介文をお店ごとに書いてキャストプロフに反映" }[kind];
   let body;
   if(kind === "intro"){
-    const want = ["self", "mgr"].map(k => { const s = (d.introChange || {})[k] || {}; return s.want === "change" ? `<div class="ansText"><b>${k === "self" ? "本人から一言" : "店長から一言"}の希望：</b>${esc(s.text || "")}</div>` : ""; }).join("");
+    const want = ["self", "mgr"].map(k => { const s = (d.introChange || {})[k] || {}; return s.want === "change" ? `<div class="ansText"><b>${k === "self" ? "本人から一言" : "店長から一言"}の希望：</b>${esc(s.text || "")}</div>` : ""; }).join("") + hkAnsHtml(d);
     body = `${want || '<div class="hint">キャストは「このままでOK」と答えています。直すところがあれば直してください。</div>'}
       <div class="hint" style="margin:6px 0">同じ文章が並ぶと公式HPの検索に不利なので、お店ごとに口調・語尾・言い回しを少し変えてください。「↓ ほかのお店にコピー」でコピーしてから直すと早いです。</div>
       ${rows.map((r, i) => `<div class="ansSec"><b>${esc(STORE_LABEL_OF(r.sk))}</b>${hpLinkOf(ansCur.c, r.sk)}
