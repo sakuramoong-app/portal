@@ -2851,7 +2851,20 @@ function pfImgOf(p){
   return new Promise((ok, ng) => { const im = new Image(); im.onload = () => { p.im = im; ok(im); }; im.onerror = () => ng(new Error("画像が読めませんでした：" + p.file.name)); im.src = p.url; });
 }
 // 🖼 写真をきれいに小さくする（2026/11/30 店長「がびがびになる」）：大きい写真を1回で小さくするとギザギザになる → 半分ずつ小さくしてから描く
-const PF_SCALE = 2;   // 公式HPには2倍の大きさで入れる（スマホ・大きい画面でもぼやけない）
+// 12/4 店長「ゆずがぼやける」：公式HPは写真をかならず 390×520（一覧 180×240）に縮めて保存する（2倍で送るとHPの縮め方でぼやける）
+//   → こちらできれいに縮めて（半分ずつ）、ぴったりの大きさ・軽いシャープ（フォトショの「バイキュービック法（シャープ）」の代わり）で送る
+const PF_SCALE = 1;
+const PF_SHARP = 0.22;   // シャープの強さ（0＝なし）
+function pfSharpen(g, W, H, a){
+  if(!a) return;
+  const src = g.getImageData(0, 0, W, H), s = src.data, out = g.createImageData(W, H), o = out.data, k = 1 + 4 * a;
+  for(let y = 0; y < H; y++) for(let x = 0; x < W; x++){
+    const i = (y * W + x) * 4, u = y ? i - W * 4 : i, d = y < H - 1 ? i + W * 4 : i, l = x ? i - 4 : i, r = x < W - 1 ? i + 4 : i;
+    for(let c = 0; c < 3; c++) o[i + c] = k * s[i + c] - a * (s[u + c] + s[d + c] + s[l + c] + s[r + c]);
+    o[i + 3] = s[i + 3];
+  }
+  g.putImageData(out, 0, 0);
+}
 function pfStep(im, s){
   let src = im, w = im.width, h = im.height, n = 0;
   const cache = im.__pfSteps || (im.__pfSteps = []);   // トリミング中に何回も描くので、小さくしたものは覚えておく
@@ -2874,8 +2887,10 @@ async function pfPhotoRender(p, k, mk){
   const c = p.c || (p.c = { z: 1, ox: 0.5, oy: 0.5, logo: Object.assign({}, LOGO_DEF) });
   const logo = k === 0 ? null : await pfLogoOf(mk);
   const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
-  pfDraw(cv.getContext("2d"), im, c, W, H, logo);
-  return cv.toDataURL("image/jpeg", 0.95).split(",")[1];
+  const g = cv.getContext("2d");
+  pfDraw(g, im, c, W, H, null); pfSharpen(g, W, H, PF_SHARP);   // 写真だけシャープ（ロゴにはかけない）
+  const L = c.logo; if(logo && L && L.on){ const lw = W * L.w, lh = lw * logo.height / logo.width; g.globalAlpha = L.a; g.drawImage(logo, L.x * W - lw / 2, L.y * H - lh / 2, lw, lh); g.globalAlpha = 1; }
+  return cv.toDataURL("image/jpeg", 0.97).split(",")[1];
 }
 let crop = null;   // いまトリミングしている { k, mk, p, logo, drag }
 async function pfCropOpen(k){
