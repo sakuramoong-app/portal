@@ -79,7 +79,7 @@
     // 🏦 振込（SQL 173）：あとで振り込んでもらう分は、カードと同じでキャストの手元にない
     const trList = live.filter(r => r.transfer_status && Number(r.transfer_amount)), transferPaid = trList.reduce((a, r) => a + n0(r.transfer_amount), 0), trIds = trList.map(r => r.id);
     const drop = total - takeHome - cardPaid - transferPaid;
-    const withholding = gensen(reward + option);         // 源泉：エクセルと同じく四捨五入
+    const withholding = gensen(reward + option + bonus);   // 源泉：エクセルと同じく四捨五入（待機場所ボーナスも報酬なので入れる 12/4）
     const provisional = total - reward - option - bonus;  // 暫定残額（総額 − 報酬。待機場所ボーナスも報酬）
     const shopDrop = total - reward - option - bonus + zappi;   // 店落ち＝総額−報酬＋雑費（交通費・プラスマイナスは経費なので入れない。待機場所ボーナスだけは報酬なので引く）
     const realDrop = provisional - withholding;           // 実質的な店落ち（暫定残額 − 源泉）
