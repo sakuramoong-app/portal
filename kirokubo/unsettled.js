@@ -22,7 +22,7 @@ const unsCD = () => (typeof castDays !== "undefined" ? castDays : days);
    ・精算済にしたとき、その精算に入れた予約（resIds）を覚えておく。いくつか精算したら settle_snapshot.parts に①②…が並び、上の数字は合計
    ・精算済のあとで予約がふえたら「②の精算をはじめる」→ ふえた予約だけで計算して、もう一度精算済に（回収明細・集計は ①＋② の合計）
    ・前の版の精算（resIds がない）は、精算した時刻より前に作った予約を ① とみなす ---------- */
-const PART_SUM_KEYS = ["reward", "option", "transportBack", "plus", "zappi", "minus", "takeHome", "total", "cardPaid", "drop", "withholding", "shopDrop", "realDrop", "deposited", "transferPaid", "due"];
+const PART_SUM_KEYS = ["reward", "option", "transportBack", "plus", "zappi", "minus", "takeHome", "total", "cardPaid", "drop", "withholding", "shopDrop", "bonus", "realDrop", "deposited", "transferPaid", "due"];
 const PART_MARK = "①②③④⑤⑥";
 // エクセルから取りこんだ日（settled_by＝エクセル）は精算済だが、精算のときの記録（settle_snapshot）がない → その日の予約はぜんぶ精算したものとする（2026/11/6 10月の取りこみで未精算に出ていた）
 function kbSnapParts(cd){ const s = cd && cd.settle_snapshot; if(!s) return cd && cd.settled ? [{}] : []; if(Array.isArray(s.parts)) return s.parts; return cd.settled ? [s] : []; }
@@ -278,7 +278,7 @@ settle = async function(id, stay){   // stay：精算して、そのあとも待
   const labels = picked.map(x => unsLine(x, open.indexOf(x), id));
   const snap = { reward: c.reward, option: c.option, transportBack: c.transportBack, plus: c.plus, zappi: c.zappi, minus: c.minus,
                  takeHome: c.takeHome, total: c.total, cardPaid: c.cardPaid, drop: c.drop, withholding: c.withholding,
-                 shopDrop: c.shopDrop, realDrop: c.realDrop, deposited: c.deposited, diff, by, at, transferPaid: c.transferPaid || 0, trIds: c.trIds || [],
+                 shopDrop: c.shopDrop, bonus: c.bonus || 0, realDrop: c.realDrop, deposited: c.deposited, diff, by, at, transferPaid: c.transferPaid || 0, trIds: c.trIds || [],
                  uns: picked.map((x, i) => ({ kind: x.kind, date: x.date, amount: x.amount, id: x.raw.id || null, label: labels[i] })), due };
   // ② この精算に入れた予約を覚える。前の精算（①…）があれば、合計した数字にして parts に並べる
   snap.resIds = c.live.map(r => r.id); snap.part = (c.partNo || 1); snap.place = place;   // どこで精算したか（②のときに①を出す）

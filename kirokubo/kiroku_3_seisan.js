@@ -63,8 +63,8 @@ function cardHtml(id, c){
     </div>`}
     <details style="margin-top:6px"><summary style="cursor:pointer;font-size:12.5px;font-weight:800;color:var(--sub)">🏪 店落ち・税務用</summary>
       <div class="scalc" style="margin-top:4px">
-        <span class="k">暫定的な残額（総額 − 報酬）</span><span class="v">${yen(c.provisional)}</span>
-        <span class="k"><b>店落ち</b>（総額 − 報酬 ＋ 雑費）</span><span class="v">${yen(c.shopDrop)}</span>
+        <span class="k">暫定的な残額（総額 − 報酬${c.bonus ? " − 🏠待機場所ボーナス " + yen(c.bonus) : ""}）</span><span class="v">${yen(c.provisional)}</span>
+        <span class="k"><b>店落ち</b>（総額 − 報酬${c.bonus ? " − 🏠ボーナス" : ""} ＋ 雑費）</span><span class="v">${yen(c.shopDrop)}</span>
         <span class="k">【税務用】源泉徴収（手取りからは引かない）</span><span class="v">${yen(c.withholding)}</span>
         <span class="k">実質的な店落ち（暫定的な残額 − 源泉）</span><span class="v">${yen(c.realDrop)}</span>
       </div>
@@ -101,7 +101,7 @@ function settle(id){
   if(!confirm(castName(id) + " を精算済にしますか？\n手取り " + yen(c.takeHome) + "／投函額 " + yen(c.drop))) return;
   const snap = { reward: c.reward, option: c.option, transportBack: c.transportBack, plus: c.plus, zappi: c.zappi, minus: c.minus,
                  takeHome: c.takeHome, total: c.total, cardPaid: c.cardPaid, drop: c.drop, withholding: c.withholding,
-                 shopDrop: c.shopDrop, realDrop: c.realDrop, deposited: c.deposited, diff: c.diff, by: KB.operatorName(), at: new Date().toISOString() };
+                 shopDrop: c.shopDrop, bonus: c.bonus || 0, realDrop: c.realDrop, deposited: c.deposited, diff: c.diff, by: KB.operatorName(), at: new Date().toISOString() };
   saveDay(id, { settled: true, settled_at: new Date().toISOString(), settled_by: KB.operatorName(), settle_place: $("pl-" + id).value, settle_snapshot: snap });
 }
 function unsettle(id){

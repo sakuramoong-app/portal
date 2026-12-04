@@ -10,7 +10,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/portal/session_guard.js"></script><!-- 退勤時刻で自動ログアウト -->
 <script src="kb_common.js?v=33"></script>
-<script src="kb_money.js?v=4"></script><!-- 💴 お金の計算はここ1か所 -->
+<script src="kb_money.js?v=5"></script><!-- 💴 お金の計算はここ1か所 -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx-populate/1.21.0/xlsx-populate.min.js"></script>
@@ -282,21 +282,22 @@ async function loadLive(){
       const exempt = KBM.zappiExempt(KBM.rulesOn(rules, id, d), d);   // 💴 計算は kb_money.js の1か所に
       const zappi = cd.settle_snapshot && cd.settle_snapshot.zappi != null ? n0(cd.settle_snapshot.zappi)
                   : cd.zappi_override != null ? n0(cd.zappi_override) : (exempt || !rs.length ? 0 : KBM.zappiAuto(reward + option));
-      const drop = total - reward - option + zappi;
+      const bonus = (Array.isArray(cd.plus_items) ? cd.plus_items : []).filter(b => KBM.KB_BONUS_RX.test(String(b && b.label || ""))).reduce((a, b) => a + n0(b.amount), 0);   // 🏠 待機場所ボーナスは報酬（12/4）
+      const drop = total - reward - option - bonus + zappi;
       const cast = nameOf(id);
       L.days.push({ d, cast, work_hours: absent || !real ? 0 : real.end - real.start,
         plan_shift: p ? hourTxt(p.start) + "-" + hourTxt(p.end) : "", real_shift: real && !absent ? hourTxt(real.start) + "-" + hourTxt(real.end) : "",
         status: absent ? "欠勤" : (!rs.length ? "お茶" : ""),
         late_h: p && real && real.start > p.start ? real.start - p.start : null, early_h: p && real && real.end < p.end ? p.end - real.end : null,
         early_in_h: p && real && real.start < p.start ? p.start - real.start : null, ext_h: p && real && real.end > p.end ? real.end - p.end : null,   // 早出・延長（2026/11/20）
-        drop_yen: drop, reward: reward + option, total, zappi,
+        drop_yen: drop, reward: reward + option + bonus, total, zappi,
         n_new: rs.filter(r=>r.visit_kind === "new").length, n_repeat: rs.filter(r=>r.visit_kind === "repeat").length, n_honshi: rs.filter(r=>r.visit_kind === "honshi").length, cnt: rs.length });
       // 1予約ずつ（雑費は、その日の予約で同じだけ分ける）
       rs.forEach(r=>{
         const back = r.back_override != null ? n0(r.back_override) : n0(r.course_back) + n0(r.extra_back) + n0(r.option_back);
         const j = new Date(new Date(r.start_at).getTime() + 9 * 3600 * 1000).getUTCHours();
         L.res.push({ d, ym: ymOf(d), cast, store: storeLabel(r.store_key), area: r.area || "（なし）", band: r.start_at && (j >= 22 || j < 6) ? "深夜" : "昼", team: KBM.teamOf(r.created_by),
-          visit: r.visit_kind, media: (r.media || []).map(mediaLabel), total: n0(r.total), prov: n0(r.total) - back, drop: n0(r.total) - back + zappi / rs.length,
+          visit: r.visit_kind, media: (r.media || []).map(mediaLabel), total: n0(r.total), prov: n0(r.total) - back - bonus / rs.length, drop: n0(r.total) - back - bonus / rs.length + zappi / rs.length,
           back, card: (r.payment === "card" || r.payment === "card_paid") ? n0(r.total) : n0(r.card_total), course: r.course || "" });   // back・card・course：📥 お金のデータ用（2026/11/7）
       });
     });

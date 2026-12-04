@@ -11,6 +11,7 @@
    ============================================================ */
 (function(){
   const n0 = v => Number(v) || 0;
+  const KB_BONUS_RX = /^(待機場所ボーナス|交通費（出勤日）)$/;   // 🏠 報酬あつかいのプラス（2026/12/4）
   // キャンセル・トビ・流れた予約は、お金に入れない
   const isLive = r => r.status !== "cancel" && r.status !== "tobi" && r.status !== "flowed";
   // 1予約の報酬（OP込み）
@@ -66,6 +67,9 @@
     const minusItems = Array.isArray(cd.minus_items) ? cd.minus_items : [];
     const plus = Math.max(0, plusItems.reduce((a, b) => a + n0(b.amount), 0) - prevSum("plus"));     // ②：前の精算で払ったプラス・マイナスは引く
     const minus = Math.max(0, minusItems.reduce((a, b) => a + n0(b.amount), 0) - prevSum("minus"));
+    // 🏠 待機場所ボーナス（りぃ 鶯谷1万）は経費ではなく報酬：店落ち・暫定残額からも引く（2026/12/4 店長）
+    const bonusSum = plusItems.filter(b => KB_BONUS_RX.test(String(b && b.label || ""))).reduce((a, b) => a + n0(b.amount), 0);
+    const bonus = Math.max(0, Math.min(plus, bonusSum - prevSum("bonus")));
     const takeHome = reward + option + transportBack + plus - zappi - minus;
     const total = live.reduce((a, r) => a + (r.total || 0), 0);
     // カードは予約の1時間前までに決済URLで先に払ってもらう（現金はキャストに入らない）。「カード」「カード精算済」どちらも引く
@@ -76,14 +80,14 @@
     const trList = live.filter(r => r.transfer_status && Number(r.transfer_amount)), transferPaid = trList.reduce((a, r) => a + n0(r.transfer_amount), 0), trIds = trList.map(r => r.id);
     const drop = total - takeHome - cardPaid - transferPaid;
     const withholding = gensen(reward + option);         // 源泉：エクセルと同じく四捨五入
-    const provisional = total - reward - option;          // 暫定残額（総額 − 報酬）
-    const shopDrop = total - reward - option + zappi;     // 店落ち＝総額−報酬＋雑費（交通費・プラスマイナスは経費なので入れない）
+    const provisional = total - reward - option - bonus;  // 暫定残額（総額 − 報酬。待機場所ボーナスも報酬）
+    const shopDrop = total - reward - option - bonus + zappi;   // 店落ち＝総額−報酬＋雑費（交通費・プラスマイナスは経費なので入れない。待機場所ボーナスだけは報酬なので引く）
     const realDrop = provisional - withholding;           // 実質的な店落ち（暫定残額 − 源泉）
     // 投函した額：精算済にすると空にもどす（②の精算で前の額が残らないように）。精算済の枠では、精算したときの額を出す（2026/11/5）
     const snapDep = cd.settled && !prevParts.length && cd.settle_snapshot ? cd.settle_snapshot.deposited : null;
     const deposited = cd.deposited != null ? cd.deposited : snapDep != null ? Number(snapDep) : null;
     const diff = deposited != null ? deposited - drop : null;   // マイナス＝未精算／プラス＝お釣り
-    return { partNo: prevParts.length + 1, prevParts, allLive, transferPaid, trIds, all, live, cd, reward, option, transportBack, why, exempt, zappiAuto: zappiA, zappi, plusItems, minusItems, plus, minus, takeHome, total, cardPaid, cardUnconfirmed, drop, withholding, provisional, shopDrop, realDrop, deposited, diff };
+    return { partNo: prevParts.length + 1, prevParts, allLive, transferPaid, trIds, all, live, cd, reward, option, transportBack, why, exempt, zappiAuto: zappiA, zappi, plusItems, minusItems, plus, bonus, minus, takeHome, total, cardPaid, cardUnconfirmed, drop, withholding, provisional, shopDrop, realDrop, deposited, diff };
   }
   /* 🌞🌙 店落ちを「受けた内勤」で分ける（2026/11/14 店長）：🌞＝きゃ・らん・すや が受けた予約／🌙＝わか・かみ が受けた予約
      ・予約の created_by（受付した人）で分ける。合計は今までの店落ち（暫定＋雑費）と同じ（どちらでもない人の分は other）
@@ -99,5 +103,5 @@
     });
     return out;
   }
-  window.KBM = { isLive, backOf, zappiAuto, gensen, rulesOn, zappiExempt, calcCast, dropByTeam, teamOf };
+  window.KBM = { KB_BONUS_RX, isLive, backOf, zappiAuto, gensen, rulesOn, zappiExempt, calcCast, dropByTeam, teamOf };
 })();

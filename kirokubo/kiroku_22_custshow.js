@@ -5,7 +5,7 @@
    ・予約の備考（くわしく・カード）には今までどおり出る（🙈 台帳に出さない の小さい印つき）
    ============================================================ */
 const CUSTSHOW_LABEL = "📋 顧客台帳にも出す";
-function custShowBox(id){ return `<label class="cshow"><input type="checkbox" id="${id}" checked> ${CUSTSHOW_LABEL}</label>`; }
+function custShowBox(id){ return `<label class="cshow" style="display:flex;align-items:center;gap:6px;margin-top:6px;cursor:pointer;text-align:left"><input type="checkbox" id="${id}" checked style="transform:scale(1.2);margin:0;flex:none;width:auto;min-width:0"><span class="cshowt" style="font-size:13px;font-weight:800;color:#5E35B1;line-height:1.4">${CUSTSHOW_LABEL}<small style="display:block;font-weight:600;color:#8a7f88;font-size:11.5px">✅のまま＝このメモを顧客台帳（お客さんの履歴）にも出す／外す＝この予約の備考だけに書く</small></span></label>`; }
 // 受付の画面の備考欄：入れる欄の下にチェック
 { const __rfl22 = renderFormLog; renderFormLog = function(){
   const keep = $("formLogCust") ? $("formLogCust").checked : true;

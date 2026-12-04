@@ -11,7 +11,7 @@
 <script src="/portal/session_guard.js"></script><!-- 退勤時刻で自動ログアウト -->
 <script src="kb_common.js?v=33"></script>
 <script src="kb_face.js?v=9"></script><!-- 🖼 キャストの写真アイコン -->
-<script src="kb_money.js?v=4"></script><!-- 💴 お金の計算はここ1か所 -->
+<script src="kb_money.js?v=5"></script><!-- 💴 お金の計算はここ1か所 -->
 <style>
   body{font-size:14.5px;}
   .wrap{max-width:1180px;}
@@ -293,6 +293,7 @@ function rowsFor(day, R){
       card = Number(s.cardPaid || 0); tr = Number(s.transferPaid || 0);
     } else {
       shop = mine.reduce((a, r) => a + (Number(r.total) || 0) - backOf(r), 0) + zappiOf(id, day, cd, mine);   // 雑費も入れる（精算と同じ）
+      shop -= (Array.isArray(cd.plus_items) ? cd.plus_items : []).filter(b => KBM.KB_BONUS_RX.test(String(b && b.label || ""))).reduce((a, b) => a + (Number(b.amount) || 0), 0);   // 🏠 待機場所ボーナスは報酬（12/4）
       card = mine.reduce((a, r) => a + ((r.payment === "card" || r.payment === "card_paid") ? (Number(r.total) || 0) : (Number(r.card_total) || 0)), 0);   // 現金＋カードはカードの分だけ
       tr = mine.filter(r => r.transfer_status && Number(r.transfer_amount)).reduce((a, r) => a + (Number(r.transfer_amount) || 0), 0);
       exact = false;
@@ -391,8 +392,10 @@ function totalsFor(day, R, rows){
   const envGap = all.filter(r => r.cl && r.cl.collected != null && (r.state === "later" || r.state === "me") && r.s && !r.s.refund && !r.s.only && !envPart(r)).map(r => ({ r, gap: afterOf(r) || 0 })).filter(x => x.gap), envGapSum = sum(envGap, x => x.gap);
   // 🪙 キキララから払った日払いは、返金完了を押すまで回収金に残っている → 足す。返金完了（回収金からキキララへ返した）で足さない（12/3 店長）
   const kikiKeep = kikiPaid.filter(x => !x.kiki_returned_on), kikiKeepSum = sum(kikiKeep, kikiAmt);
-  const hand = fin - A.notCol + envGapSum + unpaidSum + kikiKeepSum - advOpen + advBackSum;   // 随時の回収合計（キキララのお金は＋も−もしない。2026/11/21）（未回収 ■ を引いた、今渡す額・実際のお金）
-  return { T, A, ho, ex, tr, trRes, trCancel, staff, staffSum, B, F, fin, hand, all, envGap, envGapSum, kikiKeep, kikiKeepSum, kikiPaid, kikiPaidSum, kikiRet, kikiRetSum, unpaid, unpaidSum, adv, advOpen, advBack, advBackSum, rfOut, rfRet, rfOutSum, rfRetSum };
+  // 👛 封筒中が「多い」（キャストに返すお釣り）は社長のお金ではない → 社長に渡す額に入れない。袋には入っているので、袋の差として「お釣り」と出す（12/4 店長）
+  const envShortSum = sum(envGap.filter(x => x.gap < 0), x => x.gap), envOverSum = sum(envGap.filter(x => x.gap > 0), x => x.gap);
+  const hand = fin - A.notCol + envShortSum + unpaidSum + kikiKeepSum - advOpen + advBackSum;   // 随時の回収合計（キキララのお金は＋も−もしない。2026/11/21）（未回収 ■ を引いた、今渡す額・実際のお金）
+  return { T, A, ho, ex, tr, trRes, trCancel, staff, staffSum, B, F, fin, hand, all, envGap, envGapSum, envOverSum, kikiKeep, kikiKeepSum, kikiPaid, kikiPaidSum, kikiRet, kikiRetSum, unpaid, unpaidSum, adv, advOpen, advBack, advBackSum, rfOut, rfRet, rfOutSum, rfRetSum };
 }
 
 /* ---------- 1日ごと ---------- */
@@ -752,7 +755,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 function paintDay(){
   if(!D) return;
   const all = rowsFor(D.day, D), rows = all.filter(r => !place || r.place === place);
-  const { T, A, ho, ex, tr, trRes, trCancel, staff, staffSum, B, F, fin, hand, envGap, kikiKeep, kikiPaid, kikiPaidSum, kikiRet, kikiRetSum, unpaid, unpaidSum, adv, advOpen, advBack, advBackSum } = totalsFor(D.day, D, rows);
+  const { T, A, ho, ex, tr, trRes, trCancel, staff, staffSum, B, F, fin, hand, envGap, envOverSum, kikiKeep, kikiPaid, kikiPaidSum, kikiRet, kikiRetSum, unpaid, unpaidSum, adv, advOpen, advBack, advBackSum } = totalsFor(D.day, D, rows);
   const TRL = { wait: "振込待ち", owner: "社長の確認待ち", done: "✅ 振込処理完了" }, trLine = r => `${esc(names[r.cast_id] || "")} ${["cancel", "tobi", "flowed"].includes(r.status) ? "キャンセル料" : "もらい忘れ"}（${TRL[r.transfer_status] || ""}）`;
   const ed = KB.CAN_EDIT && !D.no171, dt = new Date(D.day + "T12:00:00Z");
   // 👛 袋の差を覚える（どの日にも出す）。数えたときに合っていた日は出さない（2026/11/21 店長）：
@@ -879,11 +882,12 @@ function paintDay(){
       <span class="eq">＝ 全部回収したときに社長に渡す額</span><span class="v eq">${yen(fin)}</span>
       ${notColRows.map(r => `<span>− 未回収 <b class="mk none">■</b> ${esc(names[r.id] || r.id)}${r.state ? "" : "（まだチェックしていない）"}</span><span class="v">−${yen(r.amt)}</span>`).join("")}
       ${kikiKeep.map(x => `<span style="color:#c0392b">＋ 🪙 キキララから払った日払い ${esc(staffNames[x.staff_id] || x.staff_id)}（まだ返金完了していない＝回収金に残っている。回収金からキキララへ返したら「返金完了」）</span><span class="v" style="color:#c0392b">＋${yen(kikiAmt(x))}</span>`).join("")}
-      ${envGap.map(x => `<span style="color:#c0392b">${x.gap < 0 ? "−" : "＋"} 👛 封筒中が${x.gap < 0 ? "足りない" : "多い"}：${esc(names[x.r.id] || x.r.id)}（${md(x.r.day)}の分・移したあとも「はず」より ${num(Math.abs(x.gap))}円 ${x.gap < 0 ? "少ない＝キャストの未精算。もらったら入る" : "多い＝キャストに返すお釣り"}）</span><span class="v" style="color:#c0392b">${x.gap < 0 ? "−" : "＋"}${yen(Math.abs(x.gap))}</span>`).join("")}
+      ${envGap.map(x => x.gap < 0 ? `<span style="color:#c0392b">− 👛 封筒中が足りない：${esc(names[x.r.id] || x.r.id)}（${md(x.r.day)}の分・移したあとも「はず」より ${num(-x.gap)}円 少ない＝キャストの未精算。もらったら入る）</span><span class="v" style="color:#c0392b">−${yen(-x.gap)}</span>`
+        : `<span style="color:#B26A00">👛 封筒中が多い：${esc(names[x.r.id] || x.r.id)}（${md(x.r.day)}の分・「はず」より ${num(x.gap)}円 多い＝キャストに返すお釣り。社長のお金ではないので、社長に渡す額には入れない）</span><span class="v" style="color:#B26A00">（${yen(x.gap)}）</span>`).join("")}
       ${unpaid.map(x => `<span style="color:#c0392b">＋ ⚠️ まだ払っていない日払い ${esc(staffNames[x.staff_id] || x.staff_id)}（回収金に残っている）</span><span class="v" style="color:#c0392b">＋${yen(x.day_paid)}</span>`).join("")}
       ${adv.filter(x => !x.settled && Number(x.amount)).map(x => `<span style="color:${x.settled ? "inherit" : "#c0392b"}">− 🪙 キキララへ立て替え${x.settled ? `（${md(x.settled_on)} に売上金へもどした）` : "（まだ精算していない）"}${esc(x.memo || "")}</span><span class="v" style="color:${x.settled ? "inherit" : "#c0392b"}">−${yen(x.amount)}</span>`).join("")}
       <div class="handrow"><span>＝ 🤝 随時の回収合計（今、社長に渡す額）</span><span style="color:#E0001B;font-size:18px">${yen(hand)}</span></div>
-      ${place ? "" : `<div class="handbag">${bagHtml(ho, hand, ed)}</div>`}
+      ${place ? "" : `<div class="handbag">${bagHtml(ho, hand, ed, envOverSum, envGap.filter(x => x.gap > 0).map(x => (names[x.r.id] || x.r.id) + " " + yen(x.gap)).join("・"))}</div>`}
     </div>
     ${cashBoxHtml(rows, staff, kikiRet, notColRows)}</div>
   <div class="card"><h2>💼 経費（E：回収金からキャッシュフローに補充）</h2>
@@ -1427,6 +1431,24 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .envc .envsub{font-size:11.5px;color:#8a7f99;margin:3px 0}
   @media (max-width:420px){ .envlist{grid-template-columns:1fr} }
 </style>`);
+/* 📦 まとめた封筒（いちばん新しい日）で「📤 A日の袋へ 移す」を ✓ したら、いっしょに精算した A日 にも同じ回収サインを自動で入れる
+   → A日は「はず」どおり入ったので 💯 完璧回収（2026/12/4 店長：つむぎ 11/22 の封筒 → 11/14）。A日にもう回収サインがあれば変えない */
+async function mergedDayAutoState(r, key, day){
+  try{
+    const m = (envOf(r).mv || []).find(x => x.key === key); if(!m || !m.d || m.d === day || m.sgn >= 0) return;
+    const ex = ((r.R && r.R.envX) || (D && D.envX) || []).find(c => c.cast_id === r.id && c.biz_date === m.d), s = ex && ex.settle_snapshot;
+    if(!s || s.paidOn !== day) return;   // この封筒にいっしょに入っていた日だけ
+    const cur = q(await sb.from("kb_collections").select("state").eq("biz_date", m.d).eq("cast_id", r.id).maybeSingle());
+    if(cur && cur.state) return;
+    const st = ["day", "later", "me"].includes(r.state) ? r.state : "later";
+    await saveCol(r.id, { state: st }, true, m.d);
+    try{ const cd = q(await sb.from("kb_cast_days").select("settle_log").eq("biz_date", m.d).eq("cast_id", r.id).maybeSingle());
+      const lg = (cd && Array.isArray(cd.settle_log) ? cd.settle_log : []).concat([{ at: new Date().toISOString(), by: KB.operatorName(), kind: "collect", text: `回収明細：${STATE[st]}（${md(day)}の封筒で ${md(m.d)}の袋へ移したので自動）` }]);
+      q(await sb.from("kb_cast_days").update({ settle_log: lg }).eq("biz_date", m.d).eq("cast_id", r.id)); }catch(e){}
+    toast(`📦 ${md(m.d)}の分も ${STATE[st]} にしました（💯 完璧回収）`);
+    if(D && D.day === m.d) loadDay(true);
+  }catch(e){ console.warn("mergedDayAutoState", e); }
+}
 async function setDoneItem(cid, key, on, day){   // day：📮 封筒タブで、ほかの日の封筒に ✓ するとき
   day = day || D.day;
   const r = (day === D.day ? rowsFor(D.day, D).find(x => x.id === cid) : null) || (ENVSET ? ENVSET.rows.find(x => x.id === cid && x.day === day) : null);
@@ -1436,6 +1458,7 @@ async function setDoneItem(cid, key, on, day){   // day：📮 封筒タブで�
   try{ paintDay(); }catch(e){}   // 押したらすぐ画面に（保存はうしろで順番に）
   const job = async () => {
     await saveCol(cid, { done_items: l }, true, day);
+    if(on && r) await mergedDayAutoState(r, key, day);
     // 📜 封筒チェックの ✓ は、精算の履歴（kb_cast_days.settle_log）にも残す（あとで見ても、お金をどう追ってどう処理したかわかるように）2026/11/15 店長
     if(r && /^env:/.test(key)){
       try{
@@ -1516,8 +1539,15 @@ function bagHandNote(hand, b){
   const was = Number(h.hand), ch = hand - was, d0 = b - was;
   return `<div class="baghand"><small>数えたとき（${esc(h.by || "")} ${h.at ? when(h.at) : ""}）の随時の回収合計は ${yen(was)}・袋の差は ${d0 === 0 ? "ぴったり" : (d0 > 0 ? "多い " : "足りない ") + yen(Math.abs(d0))}${ch ? `。<b>そのあと ${ch > 0 ? "＋" : "−"}${yen(Math.abs(ch))} 変わった</b>（後日の回収・精算のやりなおしなど）` : ""}</small></div>`;
 }
-function bagHtml(ho, hand, ed){
+function bagHtml(ho, hand, ed, over, overWho){
   const b = ho && ho.bag_amount != null ? Number(ho.bag_amount) : null, df = b == null ? null : b - hand;
+  // 👛 袋が多いのが、ちょうど「キャストに返すお釣り」の分 → ぴったりではない。返したら合う、と出す（12/4 店長）
+  if(df != null && over > 0 && df === over){
+    return `<div class="s bagbox ng">👛 袋の中身（実際に数えた額）
+      <div class="bagin">${ed ? `<input type="number" id="bagAmt" value="${b}" placeholder="数えた額" onchange="setBag(this.value)"><span>円</span>` : `<b>${yen(b)}</b>`}</div>
+      <div class="bagng"><b>⚠️ 袋が ${yen(df)} 多い（キャストに返すお釣り）</b><small>${esc(overWho || "")} に返すお釣りが袋に入っています。返して袋の額を直すと、ぴったりになります（社長に渡す額 ${yen(hand)}）</small></div>
+      ${ho.bag_by ? `<div class="bagwho"><small>（${esc(ho.bag_by)} ${ho.bag_at ? when(ho.bag_at) : ""}）</small></div>` : ""}</div>`;
+  }
   // ✅ ぴったり：緑の大きい枠と大きい ✓ ／ ❌ 合っていない：赤い枠で差と未回収を出す（2026/11/21 店長：一致したのがわかりやすいように）
   const nc = (typeof D !== "undefined" && D) ? rowsFor(D.day, D).filter(r => (r.state === "none" || !r.state) && r.amt) : [];
   const st = df == null ? `<div class="bagst">数えたら入れる</div>`
