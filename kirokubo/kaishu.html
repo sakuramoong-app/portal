@@ -1281,7 +1281,8 @@ function envOf(r){
   const fix = t => t.replace("→ この袋へ", "→ " + md(r.day) + "の袋へ").replace("🚃 この袋から", "🚃 " + md(r.day) + "の袋から");
   const all = movesOf(r);
   const mv = all.filter(m => !m.recv).map((m, i) => Object.assign({}, m, { key: "env:m" + i, text: fix(m.text) }));
-  const recv = all.filter(m => m.recv).map(m => Object.assign({}, m, { text: fix(m.text) }));
+  // 12/4 店長：ほかの日の封筒から入る／ほかの日へ移す（未精算をもらった・お釣りを返した日）も ✓ する。✓ するまで完璧回収にしない
+  const recv = all.filter(m => m.recv).map((m, i) => Object.assign({}, m, { key: "env:v" + i, text: fix(m.text) }));
   const info = [];
   if(s.refund && s.refund.src === "kiki") info.push(`🪙 キキララから <b>${num(s.refund.amount)}円</b> 立て替えた → 回収金からキキララへもどしたら、🪙 キキララの表で「返金完了」`);
   if(Number(s.diff || 0)) info.push(`📒 ${Number(s.diff) < 0 ? "未精算 " + num(-Number(s.diff)) : "お釣り " + num(Number(s.diff))}円 は、つぎの精算でキャストと（未精算の表に入っています）`);
@@ -1291,17 +1292,18 @@ function envOf(r){
   const todo = mv.map(m => m.text).concat(info);   // 文字だけ（記録・むかしのテスト用）
   // 📦 合算で ほかの日の封筒に入っていた日：精算メモ・領収書は、入っていた封筒（精算した日）で見たので、ここでは ✓ しなくていい（2026/11/21 店長）
   const ck = envMerged(r) ? [] : checks;
-  return { memoL, due, dep, mv, recv, info, todo, checks: ck, keys: ck.map(c => c[0]).concat(mv.map(m => m.key)) };
+  return { memoL, due, dep, mv, recv, info, todo, checks: ck, keys: ck.map(c => c[0]).concat(mv.map(m => m.key), recv.map(m => m.key)) };
 }
 // 封筒のいま：封筒中（数えて入れた額）＋ ✓ した別の処理 ＋ ほかの封筒からの分 → はず ＋ まだのお釣り・未精算 と同じなら 💯
 function envState(r, E){
   E = E || envOf(r);
   const dn = doneItems(r), refund = !!(r.s && r.s.refund);
   const counted = refund ? E.dep : (r.cl.collected != null ? Number(r.cl.collected) : envMerged(r) && ["day", "later", "me"].includes(r.state) ? rawDep(r) : null);   // 📦 合算した日は、回収 ✓ で封筒中が自動（精算した日の封筒で数えて分けたので）2026/11/21
-  const done = E.mv.filter(m => dn.includes(m.key)), plus = done.reduce((a, m) => a + m.sgn * m.amt, 0), recv = E.recv.reduce((a, m) => a + m.sgn * m.amt, 0);
-  const now = counted == null ? null : counted + plus + recv, target = r.amt + pendingOf(r);
+  const done = E.mv.filter(m => dn.includes(m.key)), plus = done.reduce((a, m) => a + m.sgn * m.amt, 0), recv = E.recv.filter(m => dn.includes(m.key)).reduce((a, m) => a + m.sgn * m.amt, 0);
+  // 12/4 店長：まだ返していないお釣り・もらっていない未精算があるうちは完璧回収にしない（本来あるべき額＝はず。返して ✓ したら合う）
+  const now = counted == null ? null : counted + plus + recv, target = r.amt, pend = pendingOf(r);
   const left = E.keys.filter(k => !dn.includes(k)).length + (counted == null ? 1 : 0);
-  return { dn, counted, plus, recv, now, target, rest: now == null ? null : now - target, left, perfect: left === 0 && now === target };
+  return { dn, counted, plus, recv, now, target, pend, rest: now == null ? null : now - target, left, perfect: left === 0 && now === target && !pend };
 }
 document.head.insertAdjacentHTML("beforeend", `<style>.envmerged{background:#F1ECFF;border:1.5px solid #CBBDF5;color:#4B3A8A;border-radius:10px;padding:7px 10px;margin:6px 0;font-size:13px;line-height:1.7}.envmerged .btn{margin-left:6px}</style>`);
 // 📦 ほかの日の封筒に合算で入っている日（この日の売上として、この日の中に出す。チェックは入っている封筒のカードで）2026/11/15
@@ -1383,11 +1385,12 @@ function envHtml(rows, ed, pre, title){
       ${envMerged(r) ? `<div class="envmerged">📦 この日の分は、<b>${md(r.s.paidOn)}</b> にいっしょに精算して、${md(r.s.paidOn)} の封筒に入っていました。${md(r.s.paidOn)} の封筒から <b>この日の分（${num(rawDep(r))}円）</b> を分けて、下に入れてください。<button type="button" class="btn btn-ghost btn-sm" onclick="openDay('${r.s.paidOn}')">📮 ${md(r.s.paidOn)}の封筒へ</button></div>` : ""}
       <div class="envh">② 精算メモ・領収書を見くらべる（合っていたら ✓）</div>${envMerged(r) ? `<div class="envsub">${md(r.s.paidOn)} の封筒で見たので、ここでは ✓ しなくてOK</div>` : E.checks.map(([k, h]) => cb(k, h)).join("")}
       <div class="envh">③ 交通費・未精算など、別の処理（金額が合っていたら ✓ して処理）</div>
-      ${E.mv.length ? E.mv.map(m => cb(m.key, m.text, m.sgn * m.amt)).join("") : `<div class="envsub">別の処理はありません</div>`}
-      ${E.recv.map(m => `<div class="envrecv">↪ ${m.text}<b class="envamt ${m.sgn < 0 ? "m" : ""}">${m.sgn > 0 ? "＋" : "−"}${num(m.amt)}</b><small>（ほかの日の封筒で処理）</small></div>`).join("")}
+      ${E.mv.length || E.recv.length ? E.mv.map(m => cb(m.key, m.text, m.sgn * m.amt)).join("") : `<div class="envsub">別の処理はありません</div>`}
+      ${E.recv.map(m => cb(m.key, `↪ ${m.text}<small>（${md(m.d)}の袋とのあいだで動かす。動かしたら ✓）</small>`, m.sgn * m.amt)).join("")}
+      ${st.pend ? `<div class="envpend">⏳ まだ${st.pend > 0 ? `キャストに返していないお釣り <b>${num(st.pend)}円</b>` : `キャストからもらっていない未精算 <b>${num(-st.pend)}円</b>`}があります。つぎの精算で${st.pend > 0 ? "返したら" : "もらったら"}、ここに「その日の袋と動かす」が出るので、動かして ✓ すると 💯 完璧回収になります</div>` : ""}
       ${E.info.map(t => `<div class="envsub">${t}</div>`).join("")}
       <div class="envfinal ${st.perfect ? "ok" : st.rest === 0 ? "eq" : ""}">
-        <div class="envrow"><span>🎯 本来あるべき額<small>（店落ち − カード − 振込${st.target !== r.amt ? `＋まだ${st.target > r.amt ? "返していないお釣り" : "もらっていない未精算"} ${num(Math.abs(st.target - r.amt))}` : ""}）</small></span><b>${num(st.target)}円</b></div>
+        <div class="envrow"><span>🎯 本来あるべき額<small>（店落ち − カード − 振込）</small></span><b>${num(st.target)}円</b></div>
         <div class="envrow"><span>🧮 ${st.now == null ? "封筒中を入れると計算します" : `封筒中 ${num(cnt)}${st.plus ? ` ${st.plus > 0 ? "＋" : "−"} ✓した処理 ${num(Math.abs(st.plus))}` : ""}${st.recv ? ` ${st.recv > 0 ? "＋" : "−"} ほかの封筒の分 ${num(Math.abs(st.recv))}` : ""}`}</span><b>${st.now == null ? "—" : num(st.now) + "円"}</b></div>
         <div class="envres">${st.now == null ? "" : st.perfect ? "✅ 💯 完璧回収" : st.rest === 0 ? `✅ 金額は合っています（のこりの ✓ ${st.left}）` : `${st.rest < 0 ? "あと " + num(-st.rest) + "円" : num(st.rest) + "円 多い"}（② ③ を ✓ して合わせる）`}</div></div>
       <details class="envng"><summary>⚠️ チェックリストの内容や金額が合っていないとき</summary>
@@ -1410,6 +1413,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .envc.merged{border-color:#C9B6EA;background:#F8F4FF}
   .envc .envcount{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-weight:900;font-size:15px;padding:6px 8px;background:#FFFBEA;border:2px solid #F2B705;border-radius:10px} .envc .envcount input.cnt{width:120px} .envc .envcmp{width:100%;font-size:12px;font-weight:700;color:#5C4B4F}
   .envc .envi{display:flex;gap:6px;align-items:flex-start} .envc .envi span{flex:1;min-width:0} .envc .envamt{white-space:nowrap;color:#1E7A3C} .envc .envamt.m{color:#c0392b}
+  .envc .envpend{background:#FFF6E0;border:1.5px solid #F0C36A;color:#7A4E00;border-radius:10px;padding:7px 10px;margin:6px 0;font-size:12.5px;line-height:1.6}
   .envc .envrecv{display:flex;gap:6px;font-size:12.5px;color:#5b3fa6;padding:2px 0 2px 22px} .envc .envrecv small{color:#8a7f99}
   .envc .envcalc{margin:8px 0 4px;padding:6px 8px;border-radius:10px;background:#F3EEFF;font-size:13px;font-weight:700} .envc .envcalc.ok{background:#E5F6EC} .envc .envres{font-weight:900;margin-top:2px} .envc .envcalc.ok .envres{color:#1E7A3C}
   .envc .envng{margin:4px 0;font-size:12px} .envc .envng summary{cursor:pointer;color:#c0392b;font-weight:800} .envc .envng ol{margin:4px 0;padding-left:1.4em}
@@ -1463,7 +1467,7 @@ async function setDoneItem(cid, key, on, day){   // day：📮 封筒タブで�
     if(r && /^env:/.test(key)){
       try{
         const E = envOf(r), plain = h => String(h || "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
-        const item = (E.mv.find(m => m.key === key) || {}).text || (E.checks.find(c => c[0] === key) || [])[1];
+        const item = (E.mv.concat(E.recv).find(m => m.key === key) || {}).text || (E.checks.find(c => c[0] === key) || [])[1];
         const cd = r.cd || {}, lg = (Array.isArray(cd.settle_log) ? cd.settle_log : []).concat([{ at: new Date().toISOString(), by: KB.operatorName(), kind: "memo",
           text: `📮 封筒チェック ${on ? "✓" : "✓ をはずした"}：${plain(item)}` }]);
         q(await sb.from("kb_cast_days").update({ settle_log: lg }).eq("biz_date", day).eq("cast_id", cid)); cd.settle_log = lg;
