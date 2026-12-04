@@ -1065,7 +1065,7 @@ const pm = n => (n > 0 ? "＋" : n < 0 ? "−" : "±") + num(Math.abs(n));
    ・移すと、どの日の袋も「はず」になる（袋の中身 ①②③ は、はずの額で計算しているので変わらない）。表示だけで記録は変えない */
 const COUNT_UNS = "📮 回収明細：";
 const isCountUns = u => String((u && u.note) || "").startsWith(COUNT_UNS);
-const isMoveUns = u => u.source === "auto" || isCountUns(u);
+const isMoveUns = u => u.source === "auto" || isCountUns(u) || String((u && u.note) || "").startsWith("✏️ 精算の修正");   // ✏️ 精算済を修正した差額も（12/5）
 function movesOf(r){
   const a = [], s = r.s || {};
   if(r.s && !envPart(r) && !s.only){
