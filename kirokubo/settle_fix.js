@@ -151,3 +151,17 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .fixa{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
   .fixdone{margin-top:8px;font-size:12.5px;font-weight:800;color:#8a5a00;background:#FFF4D0;border-radius:10px;padding:5px 10px}
 </style>`);
+/* 12/5 店長「差額〜円だけにしよう・説明を毎回」：修正した日の明細は、投函・精算メモのお手本を差額だけに。説明を毎回出す */
+function fixOut(id){
+  const s = fixSnap(id); if(!s || !Array.isArray(s.fix) || !s.fix.length) return null;
+  const delta = s.fix.reduce((a, f) => a + Number(f.delta || 0), 0), paid = Number(fixBefore(s).drop || 0);
+  const why = delta > 0 ? `前に投函した ${yen(paid)} はそのままでOK。差額 ${yen(delta)} だけを、つぎの精算でいっしょに入れてください`
+    : delta < 0 ? `前に投函した ${yen(paid)} はそのままでOK。多かった ${yen(-delta)} は、つぎの精算でお返しします`
+    : `前に投函した ${yen(paid)} のままでOK。差額はないので、投函はいりません`;
+  return { delta, paid, why };
+}
+{ const __spFx = settleParts; settleParts = Object.assign(function(id){
+  const P = __spFx.apply(this, arguments);
+  try{ const FX = fixOut(id); if(FX && P) P.memo = FX.delta > 0 ? [[day, FX.delta]] : []; }catch(e){}
+  return P;
+}, { orig: __spFx }); }

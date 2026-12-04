@@ -619,7 +619,8 @@ copyDetail = function(id){
   P.pm.forEach(([l, v]) => lines.push(`${l}　${pmYen(v)}`));
   lines.push("――――――――――", `▶ 本日の報酬／本日の手取り額　${yen(P.pay)}／${yen(c.takeHome)}`);
   { const dc = dropCalc(c); lines.push("", "【投函額の計算】"); dc.rows.forEach(x => lines.push(`${x[0]}　${x[1]}`)); lines.push(`＝ ${dc.res[0]}　${dc.res[1]}`); if(dc.why) lines.push(dc.why); }
-  lines.push(c.drop >= 0 ? `💰 本日の投函額　${yen(c.drop)}` : `💴 お店からキャストに渡す　${yen(-c.drop)}`);
+  { const FX = typeof fixOut === "function" ? fixOut(id) : null; if(FX) lines.push(FX.why, FX.delta > 0 ? `💰 差額だけ　${yen(FX.delta)}（つぎの精算でいっしょに投函）` : FX.delta < 0 ? `💴 差額をお返しします　${yen(-FX.delta)}（つぎの精算で）` : "💰 差額なし（投函はいりません）"); else
+  lines.push(c.drop >= 0 ? `💰 本日の投函額　${yen(c.drop)}` : `💴 お店からキャストに渡す　${yen(-c.drop)}`); }
   if(P.uns.length){
     lines.push("――――――――――", "【本日＋未精算（合算）】");
     P.sum.forEach(x => lines.push(`${x.abc}　${unsMd(x.date)}　${x.kind}　${x.amount < 0 ? "−" : ""}${yen(Math.abs(x.amount))}`));
@@ -651,7 +652,9 @@ settleCanvas = function(id){
   P.pm.forEach(([l, v]) => ops.push(["row", l, pmYen(v)]));
   ops.push(["line"], ["pbox", "本日の報酬 ／ 本日の手取り額", yen(P.pay) + " ／ " + yen(c.takeHome)]);
   { const dc = dropCalc(c); ops.push(["head3", "🧮 投函額の計算"]); dc.rows.forEach(x => ops.push(["jrow", x[0], x[1], x[1][0] === "−" ? "minus" : ""])); ops.push(["jsum", "＝ " + dc.res[0], dc.res[1], c.drop < 0 ? "give" : ""]); if(dc.why) ops.push(["why", dc.why]); }
-  ops.push(["box", c.drop, "💰 本日の投函額（封筒に入れて投函）", "💴 お店からキャストに渡す"]);
+  { const FX = typeof fixOut === "function" ? fixOut(id) : null;   // ✏️ 精算済を修正したとき：投函は差額だけ（12/5 店長）
+    if(FX){ ops.push(["why", FX.why]); ops.push(["box", FX.delta, FX.delta ? "💰 差額だけ（つぎの精算でいっしょに投函）" : "💰 差額なし（投函はいりません）", "💴 差額をお返しします（つぎの精算で）"]); }
+    else ops.push(["box", c.drop, "💰 本日の投函額（封筒に入れて投函）", "💴 お店からキャストに渡す"]); }
   if(P.uns.length){
     ops.push(["line"], ["head", "📒 本日＋未精算（合算）"]);
     P.sum.forEach(x => ops.push(["abc", x.abc, unsMd(x.date), x.kind, (x.amount < 0 ? "−" : "") + yen(Math.abs(x.amount))]));
