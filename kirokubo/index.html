@@ -1361,10 +1361,10 @@ async function renderConfirm(id){
     const l = links.find(x=>!x.revoked && new Date(x.expires_at) > new Date());
     let h = "";
     if(l){
-      h += `<div style="font-size:13px;line-height:1.9">🔗 URLあり（${fmtDT(l.created_at)} ${esc(l.created_by)} が作成・${fmtDT(l.expires_at)}まで）<br>
+      h += `<div style="font-size:13px;line-height:1.9">🔗 URLあり（${fmtDT(l.created_at)} ${esc(l.created_by)} が作成・${new Date(l.expires_at).getFullYear() >= 2099 ? "期限なし" : fmtDT(l.expires_at) + "まで"}）<br>
         ${l.opened_at ? "👀 キャストが開いた：" + fmtDT(l.opened_at) : "👀 まだ開いていません"}　${l.submitted_at ? "📨 答え：" + fmtDT(l.submitted_at) : ""}</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
-          <button class="btn btn-primary btn-sm" onclick="copyConfirm('${l.token}')">📋 URLとLINEの文をコピー</button>
+          <button class="btn btn-primary btn-sm" onclick="copyConfirm('${l.token}').then(ok=>ok&&renderConfirm(editingId))">📋 URLとLINEの文をコピー</button>
           <a class="btn btn-ghost btn-sm" href="${CONFIRM_URL}${l.token}&test=1" target="_blank" rel="noopener" title="「全部適当に埋める」ボタンつきで開く（送ると答えとして残るので、テスト用のキャストで）">🧪 テストで開く</a>
           <button class="btn btn-ghost btn-sm" onclick="makeConfirm(true)">🔁 URLを作り直す（古いURLは使えなくなる）</button></div>`;
     }else{
@@ -1383,7 +1383,7 @@ async function makeConfirm(isNew){
   if(isNew && !confirm("URLを作り直しますか？\n前に送ったURLは使えなくなります（届いた答えは残ります）")) return;
   try{
     const t = q(await sb.rpc("prof_confirm_create", { p_cast_id: editingId, p_by: operatorName(), p_new: !!isNew }));
-    await renderConfirm(editingId); copyConfirm(t);
+    await renderConfirm(editingId); if(await copyConfirm(t)) renderConfirm(editingId);
   }catch(e){ toast("作れませんでした：" + (e.message || e)); }
 }
 /* ---------- 📨 確認フォームをまとめて送る（一覧のまま、1人ずつ「📋 コピー」→ LINE に貼る） ---------- */
@@ -1418,7 +1418,7 @@ async function copyFor(id, btn){
   try{
     let t = cfLinks[id] && cfLinks[id].token;
     if(!t){ t = q(await sb.rpc("prof_confirm_create", { p_cast_id: id, p_by: operatorName(), p_new: false })); cfLinks[id] = { token: t, cast_id: id }; }
-    copyConfirm(t, id);
+    if(!(await copyConfirm(t, id))){ btn.disabled = false; return; }
     const m = sentMap(); m[id] = Date.now(); try{ localStorage.setItem(SENT_KEY, JSON.stringify(m)); }catch(e){}
     render();
   }catch(e){ toast("作れませんでした：" + (e.message || e)); btn.disabled = false; }
@@ -1428,13 +1428,61 @@ function confirmDueText(iso){
   const d = new Date(new Date(iso).getTime() + 9 * 3600e3);
   return `${d.getUTCMonth() + 1}月${d.getUTCDate()}日（${"日月火水木金土"[d.getUTCDay()]}）23:59まで`;
 }
-async function copyConfirm(t, castId){
-  const c = casts.find(x=>x.id === (castId || editingId)) || {};
-  let due = "";
-  try{ const e = q(await sb.rpc("prof_confirm_extend", { p_token: t, p_days: 14 })); if(e) due = confirmDueText(e); }catch(e){ due = ""; }
-  const text =`${nameOf(c)}さん\nお疲れさまです🌸\nキャストさんごとの条件やOK・NGをもっと正確に管理するために、プロフの確認フォームを作りました。\nお手数ですが、下のURLから入力をお願いします🙏（10〜15分くらいです）\n${due ? `📅 入力の期限：${due}\n` : ""}\n${CONFIRM_URL}${t}\n\n※このURLは${nameOf(c)}さん専用です。ほかの人には送らないでください。`;
-  const done = ()=>toast(nameOf(c) + "さんのURLとLINEの文をコピーしました。LINEに貼りつけて送ってください");
-  try{ navigator.clipboard.writeText(text).then(done, ()=>prompt("コピーしてLINEに貼ってください", text)); }catch(e){ prompt("コピーしてLINEに貼ってください", text); }
+// 12/4 店長：📋 コピーの前に「URLの前の文・後ろの文・期限（日付／期限なし）」を自由に決められる。前回の文と期限はこの端末に残す（{名前} はキャスト名に変わる）
+const CF_TPL_KEY = "cfMsgTpl";
+const CF_TPL_DEF = { pre: "{名前}さん\nお疲れさまです🌸\nキャストさんごとの条件やOK・NGをもっと正確に管理するために、プロフの確認フォームを作りました。\nお手数ですが、下のURLから入力をお願いします🙏（10〜15分くらいです）",
+  post: "※このURLは{名前}さん専用です。ほかの人には送らないでください。", days: 14 };
+function cfTpl(){ try{ return Object.assign({}, CF_TPL_DEF, JSON.parse(localStorage.getItem(CF_TPL_KEY) || "{}")); }catch(e){ return Object.assign({}, CF_TPL_DEF); } }
+const cfJstToday = () => { const d = new Date(Date.now() + 9 * 3600e3); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())); };
+const cfYmd = d => d.toISOString().slice(0, 10);
+function cfDays(){ const v = $("cfDue") && $("cfDue").value; if(!$("cfNoDue") || $("cfNoDue").checked || !v) return 0; return Math.round((new Date(v + "T00:00:00Z") - cfJstToday()) / 864e5); }
+function cfDueLabel(){ const n = cfDays(); if(!n) return ""; return confirmDueText(new Date(cfJstToday().getTime() + n * 864e5 - 9 * 3600e3).toISOString()); }
+function cfMsg(name, url){
+  const nm = s => String(s || "").replace(/\{名前\}/g, name).trim(), due = cfDueLabel();
+  return [nm($("cfPre").value), due ? `📅 入力の期限：${due}` : "", "", url, "", nm($("cfPost").value)].filter((x, i, a) => x || (i > 0 && a[i - 1])).join("\n").trim();
+}
+function copyConfirm(t, castId){
+  const c = casts.find(x=>x.id === (castId || editingId)) || {}, name = nameOf(c), url = CONFIRM_URL + t, tp = cfTpl();
+  return new Promise(resolve => {
+    let bg = document.getElementById("cfMsgBg"); if(bg) bg.remove();
+    bg = document.createElement("div"); bg.id = "cfMsgBg";
+    bg.style.cssText = "position:fixed;inset:0;z-index:320;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;padding:14px";
+    const due0 = cfYmd(new Date(cfJstToday().getTime() + (tp.days > 0 ? tp.days : 14) * 864e5));
+    bg.innerHTML = `<div style="background:#fff;border-radius:14px;padding:16px;width:min(560px,100%);max-height:92vh;overflow:auto;font-size:14px">
+      <b style="font-size:16px">📋 ${esc(name)}さんに送る文</b>
+      <div class="hint" style="margin:4px 0 8px">{名前} は「${esc(name)}」に変わります。ここで直した文と期限は、次のコピーでも使います。</div>
+      <label style="font-weight:700">URLの前の文</label><textarea id="cfPre" rows="5" style="width:100%;box-sizing:border-box">${esc(tp.pre)}</textarea>
+      <div style="margin:8px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b>📅 期限</b>
+        <label><input type="radio" name="cfdm" id="cfHasDue" ${tp.days > 0 ? "checked" : ""}> <input type="date" id="cfDue" value="${due0}" min="${cfYmd(new Date(cfJstToday().getTime() + 864e5))}"> の23:59まで</label>
+        <label><input type="radio" name="cfdm" id="cfNoDue" ${tp.days > 0 ? "" : "checked"}> 期限なし</label></div>
+      <label style="font-weight:700">URLの後ろの文</label><textarea id="cfPost" rows="3" style="width:100%;box-sizing:border-box">${esc(tp.post)}</textarea>
+      <div style="font-weight:700;margin-top:8px">👀 こう送られます</div>
+      <div id="cfPrev" style="white-space:pre-wrap;background:#FFF5F8;border-radius:10px;padding:8px 10px;font-size:13px;max-height:220px;overflow:auto"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px;flex-wrap:wrap">
+        <button class="btn btn-ghost btn-sm" id="cfReset">文を最初の形にもどす</button><span style="flex:1"></span>
+        <button class="btn btn-ghost btn-sm" id="cfCancel">やめる</button><button class="btn btn-primary btn-sm" id="cfGo">📋 コピーする</button></div></div>`;
+    document.body.appendChild(bg);
+    const prev = () => { if($("cfDue").value && document.activeElement === $("cfDue")) $("cfHasDue").checked = true; $("cfPrev").textContent = cfMsg(name, url); };
+    ["cfPre", "cfPost", "cfDue"].forEach(id => $(id).addEventListener("input", prev));
+    $("cfDue").addEventListener("change", () => { $("cfHasDue").checked = true; prev(); });
+    ["cfHasDue", "cfNoDue"].forEach(id => $(id).addEventListener("change", prev));
+    $("cfReset").onclick = () => { $("cfPre").value = CF_TPL_DEF.pre; $("cfPost").value = CF_TPL_DEF.post; prev(); };
+    const close = ok => { bg.remove(); resolve(ok); };
+    $("cfCancel").onclick = () => close(false);
+    $("cfGo").onclick = async () => {
+      const days = cfDays();
+      if($("cfHasDue").checked && days <= 0){ toast("期限の日付は明日より後にしてください（期限なしなら「期限なし」）"); return; }
+      const text = cfMsg(name, url);
+      $("cfGo").disabled = true;
+      try{ q(await sb.rpc("prof_confirm_extend", { p_token: t, p_days: days })); }
+      catch(e){ $("cfGo").disabled = false; toast("期限を保存できませんでした：" + (e.message || e)); return; }
+      try{ localStorage.setItem(CF_TPL_KEY, JSON.stringify({ pre: $("cfPre").value, post: $("cfPost").value, days })); }catch(e){}
+      const done = () => toast(name + "さんのURLとLINEの文をコピーしました。LINEに貼りつけて送ってください");
+      try{ await navigator.clipboard.writeText(text); done(); }catch(e){ prompt("コピーしてLINEに貼ってください", text); }
+      close(true);
+    };
+    prev();
+  });
 }
 // ---------- 📨 確認フォームの答えを片づける（何を聞いて、何と答えたか ＋ 項目ごとの「対応した」） ----------
 const ANS_PROFILE_LABELS = { age:"年齢", size:"サイズ", psize:"Pサイズ", state:"状態（竿/玉）", hair:"髪の毛", personality:"性格", hobby:"趣味", erogenous:"性感帯", charm:"チャームポイント" };
