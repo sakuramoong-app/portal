@@ -1432,7 +1432,17 @@ function confirmDueText(iso){
 const CF_TPL_KEY = "cfMsgTpl";
 const CF_TPL_DEF = { pre: "{名前}さん\nお疲れさまです🌸\nキャストさんごとの条件やOK・NGをもっと正確に管理するために、プロフの確認フォームを作りました。\nお手数ですが、下のURLから入力をお願いします🙏（10〜15分くらいです）",
   post: "※このURLは{名前}さん専用です。ほかの人には送らないでください。", days: 14 };
-function cfTpl(){ try{ return Object.assign({}, CF_TPL_DEF, JSON.parse(localStorage.getItem(CF_TPL_KEY) || "{}")); }catch(e){ return Object.assign({}, CF_TPL_DEF); } }
+// 12/5 店長：直した文は「全体（どの子にも・内勤みんな）」か「この子だけ」をえらんで保存（kb_settings 'cf_msg_tpl'：{ all, cast:{ id: {pre,post,days} } }）
+const CF_SET_KEY = "cf_msg_tpl";
+async function cfLoadSet(){
+  try{ const r = await sb.from("kb_settings").select("value").eq("key", CF_SET_KEY).maybeSingle(); const v = r && r.data && r.data.value; return v && typeof v === "object" ? { all: v.all || null, cast: v.cast || {} } : { all: null, cast: {} }; }
+  catch(e){ return { all: null, cast: {} }; }
+}
+function cfTpl(set, castId){
+  let old = {}; try{ old = JSON.parse(localStorage.getItem(CF_TPL_KEY) || "{}"); }catch(e){}
+  const own = set && castId && set.cast && set.cast[castId];
+  return Object.assign({}, CF_TPL_DEF, set && set.all ? set.all : old, own || {}, { own: !!own });
+}
 const cfJstToday = () => { const d = new Date(Date.now() + 9 * 3600e3); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())); };
 const cfYmd = d => d.toISOString().slice(0, 10);
 function cfDays(){ const v = $("cfDue") && $("cfDue").value; if(!$("cfNoDue") || $("cfNoDue").checked || !v) return 0; return Math.round((new Date(v + "T00:00:00Z") - cfJstToday()) / 864e5); }
@@ -1441,8 +1451,8 @@ function cfMsg(name, url){
   const nm = s => String(s || "").replace(/\{名前\}/g, name).trim(), due = cfDueLabel();
   return [nm($("cfPre").value), due ? `📅 入力の期限：${due}` : "", "", url, "", nm($("cfPost").value)].filter((x, i, a) => x || (i > 0 && a[i - 1])).join("\n").trim();
 }
-function copyConfirm(t, castId){
-  const c = casts.find(x=>x.id === (castId || editingId)) || {}, name = nameOf(c), url = CONFIRM_URL + t, tp = cfTpl();
+async function copyConfirm(t, castId){
+  const c = casts.find(x=>x.id === (castId || editingId)) || {}, name = nameOf(c), url = CONFIRM_URL + t, set = await cfLoadSet(), tp = cfTpl(set, c.id);
   return new Promise(resolve => {
     let bg = document.getElementById("cfMsgBg"); if(bg) bg.remove();
     bg = document.createElement("div"); bg.id = "cfMsgBg";
@@ -1450,12 +1460,16 @@ function copyConfirm(t, castId){
     const due0 = cfYmd(new Date(cfJstToday().getTime() + (tp.days > 0 ? tp.days : 14) * 864e5));
     bg.innerHTML = `<div style="background:#fff;border-radius:14px;padding:16px;width:min(560px,100%);max-height:92vh;overflow:auto;font-size:14px">
       <b style="font-size:16px">📋 ${esc(name)}さんに送る文</b>
-      <div class="hint" style="margin:4px 0 8px">{名前} は「${esc(name)}」に変わります。ここで直した文と期限は、次のコピーでも使います。</div>
+      <div class="hint" style="margin:4px 0 8px">{名前} は「${esc(name)}」に変わります。${tp.own ? `<b style="color:#C2185B">いまは ${esc(name)}さんだけの文です。</b>` : "いまは全体の文です（どの子にも同じ）。"}</div>
       <label style="font-weight:700">URLの前の文</label><textarea id="cfPre" rows="5" style="width:100%;box-sizing:border-box">${esc(tp.pre)}</textarea>
       <div style="margin:8px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b>📅 期限</b>
         <label><input type="radio" name="cfdm" id="cfHasDue" ${tp.days > 0 ? "checked" : ""}> <input type="date" id="cfDue" value="${due0}" min="${cfYmd(new Date(cfJstToday().getTime() + 864e5))}"> の23:59まで</label>
         <label><input type="radio" name="cfdm" id="cfNoDue" ${tp.days > 0 ? "" : "checked"}> 期限なし</label></div>
       <label style="font-weight:700">URLの後ろの文</label><textarea id="cfPost" rows="3" style="width:100%;box-sizing:border-box">${esc(tp.post)}</textarea>
+      <div style="margin:10px 0 4px;padding:8px 10px;background:#F4F1FF;border-radius:10px;display:flex;gap:12px;flex-wrap:wrap;align-items:center"><b>💾 直した文の保存</b>
+        <label><input type="radio" name="cfsv" id="cfSaveAll" ${tp.own ? "" : "checked"}> 全体（どの子にも・内勤みんな）</label>
+        <label><input type="radio" name="cfsv" id="cfSaveOne" ${tp.own ? "checked" : ""}> ${esc(name)}さんだけ</label>
+        ${tp.own ? `<button type="button" class="btn btn-ghost btn-sm" id="cfDropOne">${esc(name)}さんだけの文を消して、全体の文にもどす</button>` : ""}</div>
       <div style="font-weight:700;margin-top:8px">👀 こう送られます</div>
       <div id="cfPrev" style="white-space:pre-wrap;background:#FFF5F8;border-radius:10px;padding:8px 10px;font-size:13px;max-height:220px;overflow:auto"></div>
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px;flex-wrap:wrap">
@@ -1467,6 +1481,13 @@ function copyConfirm(t, castId){
     $("cfDue").addEventListener("change", () => { $("cfHasDue").checked = true; prev(); });
     ["cfHasDue", "cfNoDue"].forEach(id => $(id).addEventListener("change", prev));
     $("cfReset").onclick = () => { $("cfPre").value = CF_TPL_DEF.pre; $("cfPost").value = CF_TPL_DEF.post; prev(); };
+    if($("cfDropOne")) $("cfDropOne").onclick = async () => {
+      if(!confirm(name + "さんだけの文を消して、全体の文にもどしますか？")) return;
+      try{ const cur = await cfLoadSet(), next = { all: cur.all, cast: Object.assign({}, cur.cast) }; delete next.cast[c.id];
+        q(await sb.from("kb_settings").upsert({ key: CF_SET_KEY, value: next, note: "📋 確認フォームのURLを送る文（all＝全体・cast＝その子だけ）" }));
+        const tp2 = cfTpl(next, c.id); $("cfPre").value = tp2.pre; $("cfPost").value = tp2.post; $("cfSaveAll").checked = true; $("cfDropOne").remove(); prev(); toast("全体の文にもどしました"); }
+      catch(e){ toast("もどせませんでした：" + (e.message || e)); }
+    };
     const close = ok => { bg.remove(); resolve(ok); };
     $("cfCancel").onclick = () => close(false);
     $("cfGo").onclick = async () => {
@@ -1476,7 +1497,12 @@ function copyConfirm(t, castId){
       $("cfGo").disabled = true;
       try{ q(await sb.rpc("prof_confirm_extend", { p_token: t, p_days: days })); }
       catch(e){ $("cfGo").disabled = false; toast("期限を保存できませんでした：" + (e.message || e)); return; }
-      try{ localStorage.setItem(CF_TPL_KEY, JSON.stringify({ pre: $("cfPre").value, post: $("cfPost").value, days })); }catch(e){}
+      try{
+        const one = $("cfSaveOne").checked, v = { pre: $("cfPre").value, post: $("cfPost").value, days }, cur = await cfLoadSet();
+        const next = { all: cur.all, cast: Object.assign({}, cur.cast) };
+        if(one && c.id) next.cast[c.id] = v; else { next.all = v; if(c.id) delete next.cast[c.id]; }
+        q(await sb.from("kb_settings").upsert({ key: CF_SET_KEY, value: next, note: "📋 確認フォームのURLを送る文（all＝全体・cast＝その子だけ）" }));
+      }catch(e){ toast("文の保存ができませんでした（コピーはします）：" + (e.message || e)); }
       const done = () => toast(name + "さんのURLとLINEの文をコピーしました。LINEに貼りつけて送ってください");
       try{ await navigator.clipboard.writeText(text); done(); }catch(e){ prompt("コピーしてLINEに貼ってください", text); }
       close(true);
