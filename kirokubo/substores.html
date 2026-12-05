@@ -45,6 +45,13 @@
   .vk.new{background:#E3F6EE;color:#1f7a55;} .vk.repeat{background:#E8EEFC;color:#2b5bb6;} .vk.honshi{background:#FDE7EF;color:#B2456B;}
   .medal{font-size:15px;}
   .hint{font-size:12px;color:var(--sub);margin-top:6px;line-height:1.7;}
+  .gchart{background:#FFFBFC;border:1.5px solid var(--line);border-radius:14px;padding:8px 10px}
+  .gch{font-weight:800;font-size:14px;margin:2px 4px 4px}
+  .glg{font-size:12px;color:var(--sub);margin:2px 4px;font-weight:700}
+  .gin{width:110px;text-align:right;font-family:inherit;font-size:13px;padding:3px 6px;border:1.5px solid var(--line);border-radius:8px}
+  .gin.big{width:118px;font-size:16px;font-weight:800;margin-right:2px}
+  .cards .v:has(.gin){white-space:nowrap}
+  #goalTipBox{position:fixed;z-index:999;display:none;background:#3A2F35;color:#fff;font-size:12.5px;font-weight:700;padding:6px 9px;border-radius:8px;pointer-events:none;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -122,6 +129,7 @@ async function start(){
       fetchAll("kb_cast_rules", "*", "id", x => x.eq("active", true)).catch(() => []),
     ]);
     M = KBA.build({ res, cds, shifts: [], casts, rules, pay: {}, today, from: LIVE_FROM });
+    await goalLoad();
   }catch(e){ $("gate").textContent = "読みこめませんでした：" + (e.message || e); return; }
   $("gate").style.display = "none"; $("main").style.display = "";
   $("fromD").value = KB.bizDateOf(); $("toD").value = KB.bizDateOf();
@@ -138,6 +146,82 @@ function step(k){
   else $("fromD").value = (Number(rg.from.slice(0, 4)) + k) + "-01-01";
   render();
 }
+/* ---------- 🎯 極門の年間目標（2026/12/5 店長・すやのエクセルと同じ形）----------
+   ・月別の売上と月間目標（年間目標÷12）／累計売上と年間目標（1,000万円）の2つのグラフ＋表
+   ・記録簿で受付を始めた月（2026/10〜）は記録簿の売上（交通費こみ）。その前の月は、エクセルの数字を手で入れる（ここで直せる）
+   ・目標と手で入れた数字は kb_settings 'gokumon_goal'（内勤みんな共通） */
+const GOAL_DEF = { years: { "2026": { goal: 10000000, manual: { "03": 418000, "04": 654950, "05": 522000, "06": 982950, "07": 702900, "08": 857450, "09": 742000, "10": 500950, "11": 631000 } } } };
+let GOAL = null;
+async function goalLoad(){
+  try{ const r = await sb.from("kb_settings").select("value").eq("key", "gokumon_goal").maybeSingle(); GOAL = (r && r.data && r.data.value) || null; }catch(e){ GOAL = null; }
+  if(!GOAL || !GOAL.years) GOAL = JSON.parse(JSON.stringify(GOAL_DEF));
+}
+const goalY = y => (GOAL.years[y] = GOAL.years[y] || { goal: 10000000, manual: {} });
+async function goalSave(){
+  try{ q(await sb.from("kb_settings").upsert({ key: "gokumon_goal", value: GOAL, note: "🎯 極門の年間目標と、記録簿の前の月の売上（エクセル）" })); }
+  catch(e){ alert("保存できませんでした：" + (e.message || e)); }
+}
+async function goalSetGoal(y, v){ goalY(y).goal = Math.max(0, Math.round(Number(String(v).replace(/[^\d]/g, "")) || 0)); await goalSave(); render(); }
+async function goalSetMonth(y, mm, v){ const s = String(v).replace(/[^\d]/g, ""); const g = goalY(y); if(s === "") delete g.manual[mm]; else g.manual[mm] = Number(s); await goalSave(); render(); }
+function goalRows(y){
+  const g = goalY(y), today = KB.bizDateOf(), mt = g.goal / 12, rows = []; let cum = 0;
+  for(let m = 1; m <= 12; m++){
+    const mm = String(m).padStart(2, "0"), from = `${y}-${mm}-01`, to = new Date(Date.UTC(Number(y), m, 0)).toISOString().slice(0, 10);
+    const app = from >= LIVE_FROM.slice(0, 8) + "01" && from <= today, man = g.manual[mm];
+    let v = null;
+    if(app) v = KBA.summary(M, { from: from < LIVE_FROM ? LIVE_FROM : from, to }, ["gokumon"]).sales;
+    else if(man != null) v = Number(man);
+    if(v != null) cum += v;
+    rows.push({ m, mm, v, app, man: man != null ? Number(man) : null, mt, cum: v != null || from <= today ? cum : null, ct: mt * m });
+  }
+  return { g, rows };
+}
+// 線のグラフ（SVG・1本の目盛り）。series: [{ name, vals, color, dash }]
+function goalChart(title, series, fmt){
+  const W = 640, H = 260, L = 64, R = 14, T = 14, B = 30, n = 12;
+  const max = Math.max(1, ...series.flatMap(s => s.vals.filter(v => v != null))) * 1.1;
+  const nice = (() => { const p = Math.pow(10, Math.floor(Math.log10(max))), c = [1, 2, 2.5, 5, 10].map(k => k * p).find(k => max / k <= 5) || p * 10; return c; })();
+  const top = Math.ceil(max / nice) * nice, x = i => L + (W - L - R) * (i + .5) / n, y = v => T + (H - T - B) * (1 - v / top);
+  const grid = []; for(let v = 0; v <= top; v += nice) grid.push(`<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#EEE6EA"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="#9C8B8F">${v >= 10000 ? (v / 10000).toLocaleString("ja-JP") + "万" : v}</text>`);
+  const xs = Array.from({ length: n }, (_, i) => `<text x="${x(i)}" y="${H - 10}" text-anchor="middle" font-size="11" fill="#9C8B8F">${i + 1}月</text>`).join("");
+  const lines = series.map(s => {
+    const pts = s.vals.map((v, i) => v == null ? null : [x(i), y(v)]);
+    const segs = []; let cur = []; pts.forEach(p => { if(p) cur.push(p); else if(cur.length){ segs.push(cur); cur = []; } }); if(cur.length) segs.push(cur);
+    return segs.map(sg => `<polyline points="${sg.map(p => p.join(",")).join(" ")}" fill="none" stroke="${s.color}" stroke-width="2" ${s.dash ? `stroke-dasharray="6 5"` : ""} stroke-linejoin="round"/>`).join("")
+      + (s.dash ? "" : pts.map(p => p ? `<circle cx="${p[0]}" cy="${p[1]}" r="4" fill="${s.color}" stroke="#fff" stroke-width="2"/>` : "").join(""));
+  }).join("");
+  const tips = Array.from({ length: n }, (_, i) => `<rect x="${x(i) - (W - L - R) / n / 2}" y="${T}" width="${(W - L - R) / n}" height="${H - T - B}" fill="transparent"
+      data-tip="${esc((i + 1) + "月　" + series.map(s => s.name + " " + (s.vals[i] == null ? "−" : fmt(s.vals[i]))).join("　"))}" onmousemove="goalTip(event,this)" onmouseleave="goalTip(null)"/>`).join("");
+  const legend = series.map(s => `<span style="display:inline-flex;align-items:center;gap:5px;margin-right:14px"><svg width="26" height="10"><line x1="0" x2="26" y1="5" y2="5" stroke="${s.color}" stroke-width="2" ${s.dash ? `stroke-dasharray="6 5"` : ""}/>${s.dash ? "" : `<circle cx="13" cy="5" r="3.5" fill="${s.color}"/>`}</svg>${esc(s.name)}</span>`).join("");
+  return `<div class="gchart"><div class="gch">${esc(title)}</div><svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">${grid.join("")}${xs}${lines}${tips}</svg><div class="glg">${legend}</div></div>`;
+}
+function goalTip(ev, el){
+  let t = document.getElementById("goalTipBox");
+  if(!ev){ if(t) t.style.display = "none"; return; }
+  if(!t){ t = document.createElement("div"); t.id = "goalTipBox"; document.body.appendChild(t); }
+  t.textContent = el.dataset.tip; t.style.display = "block"; t.style.left = (ev.clientX + 12) + "px"; t.style.top = (ev.clientY + 12) + "px";
+}
+function goalHtml(y){
+  const { g, rows } = goalRows(y), last = rows.filter(r => r.cum != null).slice(-1)[0], cum = last ? last.cum : 0;
+  const rate = g.goal ? cum / g.goal : null;
+  const tbl = rows.map(r => `<tr><td class="l">${r.m}月</td>
+      <td>${r.app ? `${r.v != null ? yen(r.v) : "−"}<br><small style="color:#9C8B8F">記録簿${r.man != null && r.man !== Math.round(r.v || 0) ? "（エクセル " + yen(r.man) + "）" : ""}</small>`
+        : `<input class="gin" value="${r.man != null ? r.man : ""}" placeholder="エクセルの数字" inputmode="numeric" onchange="goalSetMonth('${y}','${r.mm}',this.value)">`}</td>
+      <td>${yen(r.mt)}</td><td>${r.v != null && r.mt ? pc(r.v / r.mt) : "−"}</td><td>${r.cum != null ? yen(r.cum) : "−"}</td><td>${yen(r.ct)}</td><td>${r.cum != null && g.goal ? pc(r.cum / g.goal) : "−"}</td></tr>`).join("");
+  return `<div class="box"><h3>🎯 ${y}年の目標<small>月間目標＝年間目標÷12・10月からは記録簿の売上（交通費こみ）／その前はエクセルの数字</small></h3>
+    <div class="cards" style="margin-bottom:8px">
+      <div class="c"><div class="k">年間売上目標</div><div class="v"><input class="gin big" value="${g.goal}" inputmode="numeric" onchange="goalSetGoal('${y}',this.value)">円</div></div>
+      <div class="c"><div class="k">月平均目標</div><div class="v">${yen(g.goal / 12)}</div></div>
+      <div class="c"><div class="k">累計売上</div><div class="v">${yen(cum)}</div></div>
+      <div class="c"><div class="k">いまの年間達成率</div><div class="v">${pc(rate)}</div><div class="s">あと ${yen(Math.max(0, g.goal - cum))}</div></div>
+    </div>
+    <div class="grid2x">
+      ${goalChart(y + "年 月別売上と月間目標", [{ name: "売上", vals: rows.map(r => r.v), color: "#D6457A" }, { name: "月間目標", vals: rows.map(r => r.mt), color: "#8A7F84", dash: true }], yen)}
+      ${goalChart(y + "年 累計売上と" + (g.goal / 10000).toLocaleString("ja-JP") + "万円目標", [{ name: "累計売上", vals: rows.map(r => r.cum), color: "#D6457A" }, { name: "累計目標", vals: rows.map(r => r.ct), color: "#8A7F84", dash: true }], yen)}
+    </div>
+    <details style="margin-top:6px"><summary style="cursor:pointer;font-weight:800">📋 月ごとの表（エクセルの数字を入れる・直す）</summary><div class="tw">
+      <table class="t"><tr><th class="l">月</th><th>売上</th><th>月間目標</th><th>月の達成率</th><th>累計売上</th><th>累計目標</th><th>年間達成率</th></tr>${tbl}</table></div></details></div>`;
+}
 function render(){
   if(!M || !ALLOWED.includes(grp)) return;
   const rg = curRange(), stores = GROUPS[grp].stores;
@@ -152,7 +236,7 @@ function render(){
   const list = M.R.filter(r => r.d >= rg.from && r.d <= rg.to && stores.includes(r.store)).sort((a, b) => (b.d + b.start_at).localeCompare(a.d + a.start_at));
   const medal = i => i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : i + 1;
   const two = stores.length > 1;
-  $("view").innerHTML = `
+  $("view").innerHTML = (grp === "gokumon" && GOAL ? goalHtml(rg.from.slice(0, 4)) : "") + `
     <div class="cards">
       ${card("💴 売上（交通費こみ）", yen(S.sales), S.sales, P.sales)}
       ${card("🔢 本数", S.cnt + "本", S.cnt, P.cnt, "1本あたり " + (S.perCnt ? yen(S.perCnt) : "−"))}
