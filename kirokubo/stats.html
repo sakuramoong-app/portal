@@ -103,12 +103,14 @@
       <button type="button" data-t="area" onclick="tab('area')">📍 エリア</button>
       <button type="button" data-t="media" onclick="tab('media')">📣 媒体</button>
       <button type="button" data-t="a_alert" onclick="tab('a_alert')">⚠ 要確認</button>
+      <button type="button" data-t="diary" onclick="tab('diary')">📷 写メ日記</button>
     </div>
     <div id="v_sales"></div>
     <div id="v_cast" style="display:none"></div>
     <div id="v_area" style="display:none"></div>
     <div id="v_media" style="display:none"></div>
     <div id="v_daily" style="display:none"></div>
+    <div id="v_diary" style="display:none"></div>
     <div id="v_anal" style="display:none"><iframe id="analFrame" title="分析" style="width:100%;border:none;min-height:600px;display:block"></iframe></div>
   </div>
 </div>
@@ -377,7 +379,7 @@ function tab(t){
   curTab = t;
   document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on", b.dataset.t === t));
   const anal = t.startsWith("a_");
-  ["sales", "cast", "area", "media", "daily"].forEach(k=>{ $("v_" + k).style.display = k === t ? "" : "none"; });
+  ["sales", "cast", "area", "media", "daily", "diary"].forEach(k=>{ $("v_" + k).style.display = k === t ? "" : "none"; });
   $("v_anal").style.display = anal ? "" : "none";
   if(anal){ const src = "analysis.html?embed=1&t=" + t.slice(2); if($("analFrame").dataset.src !== src){ $("analFrame").dataset.src = src; $("analFrame").src = src; } return; }   // 🔬 分析のタブは、分析のページをこの中に出す（2026/11/20 合体）
   render();
@@ -549,6 +551,7 @@ function render(){
   if(curTab === "area") renderArea();
   if(curTab === "media") renderMedia();
   if(curTab === "daily") renderDaily();
+  if(curTab === "diary") renderDiary();   // 📷 写メ日記（stats_diary.js 2026/12/5）
 }
 /* ---------- 📅 日ごと：月を選ぶと、1日〜月末の 売上総額・店落ち を1日ずつ（2026/11/20 店長） ----------
    新しい記録簿の月：本数・売上総額・カード・キャスト報酬・店落ち（暫定＋雑費）・内勤の日払い・店落ち（日払いを引いた額）
@@ -961,6 +964,7 @@ async function delFee(id){
 
 init();
 </script>
+<script src="stats_diary.js?v=1"></script><!-- 📷 写メ日記（2026/12/5） -->
 <!-- ポータルに戻るボタン（全アプリ共通） --><a href="https://sakuramoong-app.github.io/portal/" title="ポータルに戻る" style="position:fixed;left:12px;bottom:12px;z-index:950;background:#fff;color:#e5638c;border:1.5px solid #ffc2d1;border-radius:99px;padding:8px 14px;font-size:13px;font-weight:800;text-decoration:none;box-shadow:0 4px 14px rgba(229,99,140,.2);font-family:inherit;">🏠 ポータル</a>
 </body>
 </html>
