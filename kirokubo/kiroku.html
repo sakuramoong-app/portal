@@ -784,7 +784,7 @@
           <input type="radio" name="f_rafw" value="yes" onchange="onAfWish()"><input type="radio" name="f_rafw" value="no" onchange="onAfWish()"><input type="radio" name="f_rafw" value="ask" onchange="onAfWish()">
         </span>
       </div>
-      <div class="row1"><div class="f"><label>希望プレイ（無料の範囲）</label><input id="f_play" maxlength="200" placeholder="例：潮吹き・言葉責め など" oninput="recalc()"></div></div>
+      <div class="row1"><div class="f"><label>希望プレイ（無料の範囲）</label><textarea id="f_play" rows="1" maxlength="800" placeholder="例：潮吹き・言葉責め など" oninput="recalc();this.style.height='auto';this.style.height=this.scrollHeight+'px'" style="width:100%;resize:vertical;font-family:inherit"></textarea></div></div>
       <details id="optDetails" style="margin-bottom:10px">
         <summary style="cursor:pointer;font-weight:800;font-size:16.5px;padding:4px 0">OP・延長・デート<span id="optCount"></span></summary>
         <!-- 👥 3P・4P：キャスト複数（保存すると、キャストごとの予約を自動で作る）／お客2名。ふだんはたたんでおく -->
@@ -888,7 +888,7 @@
 </div>
 
 <script src="kiroku_1_uketsuke.js?v=39"></script>
-<script src="kiroku_2_gamen.js?v=8"></script>
+<script src="kiroku_2_gamen.js?v=9"></script>
 <script src="kiroku_3_seisan.js?v=5"></script>
 <script src="cast_share.js?v=7"></script><!-- 📲 テストのキャストは精算をアプリに送る -->
 <script src="kiroku_4_ichiran.js?v=13"></script>
@@ -896,11 +896,11 @@
 <script src="kb_taglv.js?v=2"></script><!-- 🏷 タグの大事さ（並び・色）2026/11/26 -->
 <script src="kb_castname.js?v=2"></script><!-- 🔎 名前からキャストをさがす（過去の名前・書き方のちがい）2026/11/26 -->
 <script src="kb_custrules.js?v=2"></script><!-- 📌 次回案内・確認してほしいこと（SQL 971） -->
-<script src="kiroku_6_1020.js?v=30"></script>
+<script src="kiroku_6_1020.js?v=31"></script>
 <script src="kiroku_7_1025.js?v=53"></script>
 <script src="kb_backtable.js?v=3"></script><!-- 💴 バック表（台帳と同じ。受付の ✏️ コース・料金 から） -->
 <script src="kiroku_8_layout.js?v=10"></script>
-<script src="kiroku_9_mail.js?v=14"></script>
+<script src="kiroku_9_mail.js?v=15"></script>
 <script src="kiroku_10_heaven.js?v=8"></script>
 <script src="kiroku_11_match.js?v=2"></script>
 <script src="kiroku_12_notice.js?v=7"></script>

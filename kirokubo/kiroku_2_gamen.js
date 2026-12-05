@@ -69,7 +69,7 @@ recalc = function(){
   $("footTotal").textContent = yen(last.total);
   // 希望プレイを予約連絡に入れる
   const pw = $("f_play").value.trim();
-  if(pw) $("msg").value = $("msg").value.replace(/(【バック無OP】[^\n]*)/, "$1\n【希望プレイ】" + pw);
+  if(pw) $("msg").value = $("msg").value.replace(/(【バック無OP】[^\n]*)/, (m0, a) => a + "\n【希望プレイ】" + (pw.includes("\n") ? "\n" + pw : pw));   // 12/5：メールの質問の答えは1行ずつ
   // 🤝 AF・逆AF をキャストと相談（2026/11/28 店長：仕事予約詳細にも書く）
   if(typeof radioVal === "function" && radioVal("f_afw") === "ask" && !/【AF・逆AF】/.test($("msg").value)) $("msg").value = $("msg").value.replace(/(【バック無OP】[^\n]*)/, "$1\n【AF・逆AF】キャストと相談");
   netReply();
@@ -90,7 +90,7 @@ recalc = function(){
   } else if(party.kind === "guest") $("msg").value = $("msg").value.replace(/(【コース】[^\n]*)/, "$1\n【3P】お客様2名");
   // 🧳 キューティー：女レ道具セットを持ち物として
   const kit = $("f_store").value === "cutie" ? dressKit(getDress()) : "";
-  if(kit) $("msg").value = $("msg").value.replace(/(【バック無OP】[^\n]*(\n【希望プレイ】[^\n]*)?)/, "$1\n【持ち物：女レ道具セット】" + kit);
+  if(kit) $("msg").value = $("msg").value.replace(/(【バック無OP】[^\n]*(\n【希望プレイ】[^\n]*(?:\n(?!【)[^\n]+)*)?)/, "$1\n【持ち物：女レ道具セット】" + kit);
   drawTimeline();
 };
 

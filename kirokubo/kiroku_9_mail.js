@@ -76,9 +76,14 @@ function mailApply(o, quiet){
   if(o.hh != null && $("f_start")){ $("f_start").value = String(o.hh).padStart(2, "0") + ":" + String(o.mm || 0).padStart(2, "0"); fire($("f_start")); done.push("開始時刻"); }
   // 場所：エリアの名前ならエリア、それ以外（ホテル名など）はホテル・住所の欄
   if(o.place && $("f_areaSel")){
-    const p = MAIL_AREA[o.place.toLowerCase().replace(/\s/g, "")] || o.place;
-    const opt = [...$("f_areaSel").options].find(x => x.value && (x.value === p || x.textContent.trim() === p));
-    if(opt){ $("f_areaSel").value = opt.value; try{ onAreaSel(); }catch(e){} done.push("エリア"); }
+    const p = MAIL_AREA[o.place.toLowerCase().replace(/\s/g, "")] || String(o.place).replace(/鴬/g, "鶯");
+    const aopts = [...$("f_areaSel").options].filter(x => x.value);
+    // 12/5：「台東区・鶯谷」のように区とエリアが書いてあるときも、エリア（鶯谷）をえらぶ。のこりがホテル名などなら、ホテル・場所の欄にも
+    const opt = aopts.find(x => x.value === p || x.textContent.trim() === p)
+      || aopts.filter(x => x.value.length >= 2 && p.includes(x.value)).sort((a, b) => b.value.length - a.value.length)[0];
+    const rest = opt ? p.replace(opt.value, "").replace(/[^\p{L}\p{N}]/gu, "").replace(/^[^\s]*?[都区市]$/u, "").replace(/^(駅)?周辺$|^駅$/, "") : "";
+    if(opt){ $("f_areaSel").value = opt.value; try{ onAreaSel(); }catch(e){} done.push("エリア");
+      if(rest && $("f_address") && !$("f_address").value.trim()){ $("f_address").value = p; fire($("f_address")); done.push("ホテル・場所"); } }
     else if($("f_address") && !$("f_address").value.trim()){ $("f_address").value = p; fire($("f_address")); done.push("ホテル・場所"); }
   }
   // 媒体：メールで来た予約なので「公式メール予約」＋ 見たサイト（2026/11/18）
@@ -118,7 +123,10 @@ function mailApply(o, quiet){
         $("f_cast").value = c.id; if($("f_cast").value === c.id){ onCast(); done.push("キャスト"); } else left.push(rawCast); }
       else left.push(rawCast);
     }
-    if(o.course && $("f_course")){ const v = [...$("f_course").options].find(x => x.value === o.course); if(v){ $("f_course").value = o.course; fire($("f_course")); done.push("コース"); } else left.push(o.rawCourse || "コース時間: " + o.course + "分"); }
+    // 12/5：極門は「入門80分」→ コース「入門80」（名前つきのコースを先にさがす）
+    const cv = o.course && $("f_course") ? ([o.courseName, o.course].filter(Boolean).find(k => [...$("f_course").options].some(x => x.value === k)) || "") : "";
+    if(cv){ $("f_course").value = cv; fire($("f_course")); done.push("コース"); }
+    else if(o.course && $("f_course")) left.push(o.rawCourse || "コース時間: " + o.course + "分");
     else if(o.rawCourse) left.push(o.rawCourse);
     const yes = o.opts.filter(x => x.yes), af = yes.some(x => mailOptCode(x.label, g) === "af"), raf = yes.some(x => mailOptCode(x.label, g) === "gyakuaf");
     if(o.opts.some(x => /AF（/.test(x.label))){ setRadio("f_afw", af ? "yes" : "no"); setRadio("f_rafw", raf ? "yes" : "no"); try{ onAfWish(); }catch(e){} done.push("AF・逆AF"); }
@@ -147,6 +155,9 @@ function mailApply(o, quiet){
       });
       if(hit.length) done.push("文からオプション（" + hit.join("・") + "）"); }
   }
+  // 12/5 店長：極門の質問（AF希望ですか〜呼ばれたいですか）の答えは、希望プレイに1行ずつ（キャストに送る詳細にも1行ずつ出る）
+  if(o.playQA && o.playQA.length && $("f_play")){ const el = $("f_play"), cur = el.value.trim(), add = o.playQA.filter(l => !cur.includes(l));
+    if(add.length){ el.value = (cur ? cur + "\n" : "") + add.join("\n"); playFit(); try{ recalc(); }catch(e){} } done.push("希望プレイ（質問の答え " + o.playQA.length + "こ）"); }
   // その他 → 備考に
   if(o.other && typeof formPending !== "undefined" && !editing && !formPending.some(x => String(x.text).includes(o.other.slice(0, 20)))){
     formPending.push({ at: new Date().toISOString(), by: KB.operatorName() || "（担当者なし）", text: "✉ メールの「その他」：" + o.other.replace(/\n{2,}/g, "\n") });
@@ -397,7 +408,10 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   try{ return __openNetTplNR.apply(this, arguments); } finally{ netTpl = keep; }
 }; }
 // 🤝 希望プレイに「キャストと相談」を足す（2026/11/18 店長）。もう入っていれば足さない
-function playAdd(w){ const el = $("f_play"); if(!el) return; const v = el.value.trim(); if(v.includes(w)) return; el.value = v ? v + "・" + w : w; try{ recalc(); }catch(e){} }
+function playAdd(w){ const el = $("f_play"); if(!el) return; const v = el.value.trim(); if(v.includes(w)) return; el.value = v ? v + (v.includes("\n") ? "\n" : "・") + w : w; playFit(); try{ recalc(); }catch(e){} }
+// 希望プレイの欄の高さを中身に合わせる（12/5：質問の答えを1行ずつ入れるので）
+function playFit(){ const el = $("f_play"); if(!el || el.tagName !== "TEXTAREA") return; el.style.height = "auto"; if(el.scrollHeight) el.style.height = el.scrollHeight + "px"; else el.rows = Math.max(1, el.value.split("\n").length); }
+{ const __ofPlay = openForm; openForm = function(){ const r = __ofPlay.apply(this, arguments); try{ playFit(); }catch(e){} return r; }; }
 /* 📞 返信①の確認電話のお願い（2026/11/18 店長）
    ・中2日あいている予約（受付日の3日後以降。例：11/18 受付 → 11/21 の予約）… 前日の12時～21時に確認電話
    ・12時台の予約 … 当日 11:45 に確認電話／13時以降の予約 … 1時間前（時刻つき）
@@ -511,9 +525,10 @@ function mailWhen(s){
 // オプションの行（「AF希望, 逆AF希望, キャストに軽く…」）→ { label, yes }。AF・逆AF は、書いていなければ「希望なし」
 function mailOptList(s){
   const parts = String(s || "").split(/\s*[,、，]\s*(?![^（(]*[）)])/).map(x => x.trim()).filter(x => x && !/^(なし|無し|特になし)$/.test(x));
-  const out = [], raf = parts.some(x => /逆\s*AF/i.test(x)), af = parts.some(x => /(^|[^逆])AF/i.test(x.replace(/逆\s*AF/ig, "")));
+  const bare = x => x.replace(/[（(][^）)]*[）)]/g, "");   // 12/5：かっこの中の説明（「お尻を開発してほしい(逆AF初心者…)」）は見ない
+  const out = [], raf = parts.some(x => /逆\s*AF/i.test(bare(x))), af = parts.some(x => /(^|[^逆])AF/i.test(bare(x).replace(/逆\s*AF/ig, "")));
   out.push({ label: "AF（希望）", yes: af }, { label: "逆AF（希望）", yes: raf });
-  parts.filter(x => !/AF/i.test(x)).forEach(x => out.push({ label: x.replace(/[（(].*$/, "").trim() + "（ネット予約）", yes: true }));
+  parts.filter(x => !/AF/i.test(bare(x))).forEach(x => out.push({ label: x.replace(/[（(].*$/, "").trim() + "（ネット予約）", yes: true }));
   return out;
 }
 { const __mpOld = mailParse; mailParse = function(t){
@@ -531,7 +546,7 @@ function mailOptList(s){
     o.phone = mailDigits(mailBlock(t, "お客様電話番号").split("\n")[0]);
     o.email = (mailBlock(t, "お客様メールアドレス").match(/\S+@\S+/) || [""])[0];
     const hotel = mailBlock(t, "ホテル名").split("\n")[0], fee = mailBlock(t, "交通費").split("\n")[0];
-    o.place = hotel || (fee.match(/^(.+?)(駅周辺|周辺)/) || [])[1] || "";
+    o.place = hotel || mailZen(fee).replace(/[￥¥]\s*[\d,]+.*$/, "").replace(/(駅)?周辺.*$/, "").trim();   // 12/5：「池袋 ￥0」もエリアに
     const req = mailBlock(t, "ご連絡希望時間・ご要望").replace(/連絡希望時間：指定なし\s*/g, "").trim();
     o.other = [o.courseText && "コース：" + o.courseText, fee && "交通費：" + fee, req].filter(Boolean).join("\n");
     o.site = "ヘブン"; return o;
@@ -600,6 +615,7 @@ function mailOfficialMore(t, o){
   const opts = [], notes = [];
   let af = null, raf = null;
   const yesv = v => /^[〇○◯]/.test(v) || /^はい/.test(v);
+  const gq = /AF希望ですか？?（入門/.test(t) || /叩かれたいですか/.test(t);   // 極門の質問の形
   // 1行にならぶ（逆AF倶楽部）
   const inline = N(sec[1]).trim();
   if(inline){
@@ -613,6 +629,12 @@ function mailOfficialMore(t, o){
     const m = l.match(/^(.*?):[ \t]?(.*)$/); if(!m) return;
     const label = m[1].trim(), v = N(m[2]).trim(), nl = N(label);
     if(!label || !v) return;
+    // 12/5 極門：質問（〜ですか・お教え下さい）の答えは希望プレイに1行ずつ。オプションにはしない（「射精管理されたいですか」は キャスト射精 ではない）。レビューは入れない
+    const qa = gq && /ですか|下さい|ください/.test(nl) && !/レビュー/.test(nl);
+    if(qa){ (o.playQA = o.playQA || []).push(label.replace(/[（(][^）)]*[）)]/g, "").replace(/[？?]\s*$/, "").trim() + "：" + m[2].trim());
+      if(/逆AF/.test(nl)) raf = /逆AF/.test(v) || yesv(v); else if(/AF/.test(nl)) af = /AF/.test(v) || yesv(v);
+      return; }
+    if(gq && /レビュー/.test(nl)) return;
     if(/AF\s*[\/／・]\s*逆AF/.test(nl)){ af = /どちらも|両方/.test(v) || /(^|[^逆])AF/.test(v); raf = /どちらも|両方|逆AF/.test(v); return; }
     if(/逆AF/.test(nl)){ raf = yesv(v) || (/逆AF/.test(v) && !/無し|なし/.test(v)); if(!/^[〇○◯×✕]$/.test(v) && !/^(無し|なし)$/.test(v)) notes.push(label.replace(/[（(].*$/, "") + "：" + v); opts.push({ label: "逆AF（希望）", yes: raf }); return; }
     if(/(^|[^逆])AF/.test(nl)){ af = yesv(v) || (/AF/.test(v) && !/無し|なし/.test(v)); if(!/^[〇○◯×✕]$/.test(v) && !/^(無し|なし)$/.test(v)) notes.push(label.replace(/[（(？?].*$/, "") + "：" + v); opts.push({ label: "AF（希望）", yes: af }); return; }
@@ -630,6 +652,7 @@ function mailOfficialMore(t, o){
   o.opts = head.concat(rest);
   // コース：キューティーは「時間: 120分」、極門は「入門120分」など、名前つきは備考にも
   const ct = (t.match(/\nコース(?:時間)?[：:][ \t]*([^\n]*)/) || [])[1] || "";
+  if(ct){ const cn = N(ct).replace(/会員|コース|分|[《》<>「」【】()（）\s]/g, ""); if(/^\D+\d+$/.test(cn)) o.courseName = cn; }   // 12/5：「入門80分」→「入門80」・「会員《極》100分」→「極100」
   const tm = (t.match(/\n時間[：:][ \t]*(\d+)\s*分/) || [])[1];
   if(tm) o.course = tm;
   if(!o.course){ const mm = N(ct).match(/(\d+)\s*分/); if(mm) o.course = mm[1]; }
