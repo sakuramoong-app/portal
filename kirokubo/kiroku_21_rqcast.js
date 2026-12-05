@@ -20,9 +20,12 @@ function rqCastMove(){
   const box = rqCastBox(), src = $("castChecks"); if(!box || !src) return;
   box.innerHTML = "";
   const must = [...src.children].filter(rqCastMust);
-  if(!must.length){ box.classList.remove("on"); return; }
-  box.innerHTML = `<div class="rq-tape"></div><div class="rqc-h">🚧 ${esc(typeof castName === "function" ? castName(src.dataset.cast) || "" : "")} の受付ルール（チェックしないと登録できない）</div><div class="rqc-b"></div><div class="rq-tape"></div>`;
-  const b = box.querySelector(".rqc-b"); must.forEach(n => b.appendChild(n));
+  const info = [...src.children].filter(n => n.nodeType === 1 && n.classList.contains("infonote"));   // 📌 今日のこと も上に（12/5 店長）
+  if(!must.length && !info.length){ box.classList.remove("on"); return; }
+  const nm = esc(typeof castName === "function" ? castName(src.dataset.cast) || "" : "");
+  box.innerHTML = `<div class="rq-tape"></div><div class="rqc-i"></div>${must.length ? `<div class="rqc-h">🚧 ${nm} の受付ルール（チェックしないと登録できない）</div><div class="rqc-b"></div>` : ""}<div class="rq-tape"></div>`;
+  const i = box.querySelector(".rqc-i"); info.forEach(n => i.appendChild(n));
+  const b = box.querySelector(".rqc-b"); if(b) must.forEach(n => b.appendChild(n));
   box.classList.add("on");
 }
 { const __rcc21 = renderCastChecks; renderCastChecks = function(c){
@@ -52,4 +55,5 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .rqcast .rqc-h{text-align:center;font-weight:900;font-size:14.5px;color:#1b1b1b;margin:6px 10px 2px}
   .rqcast .rqc-b{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:0 10px;padding:0 10px 4px}
   .rqcast .rqc-b>*{margin:4px 0 !important}
+  .rqcast .rqc-i:empty{display:none} .rqcast .rqc-i{padding:6px 10px 0} .rqcast .rqc-i .infonote{margin:0 !important;font-size:15px;font-weight:900}
 </style>`);
