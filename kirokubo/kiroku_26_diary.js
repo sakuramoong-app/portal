@@ -27,15 +27,21 @@ async function dybLoad(force){
 // ヘブンの名前ごとの本数 → 台帳のキャスト
 function dybCount(){
   const byName = {};
-  DYB.rows.forEach(r => { const k = dybKey(r.name), o = byName[k] || (byName[k] = { name: r.name, open: 0, limit: 0, movie: 0 }); if(o[r.kind] != null) o[r.kind]++; });
+  DYB.rows.forEach(r => { const k = dybKey(r.name), o = byName[k] || (byName[k] = { name: r.name, gid: r.girl_id || "", open: 0, limit: 0, movie: 0 }); if(o[r.kind] != null) o[r.kind]++; });
   const idx = {};
   (M.casts || []).forEach(c => [c.official_name, c.temp_name, c.stores && c.stores.sakuramoon && c.stores.sakuramoon.name].forEach(n => { const k = dybKey(n); if(k && !idx[k]) idx[k] = c.id; }));
   const byCast = {}, other = [];
-  Object.entries(byName).forEach(([k, o]) => { const id = idx[k]; if(id){ const t = byCast[id] || (byCast[id] = { open: 0, limit: 0, movie: 0, name: o.name }); t.open += o.open; t.limit += o.limit; t.movie += o.movie; } else other.push(Object.assign({ id: "" }, o)); });
+  Object.entries(byName).forEach(([k, o]) => { const id = idx[k]; if(id){ const t = byCast[id] || (byCast[id] = { open: 0, limit: 0, movie: 0, name: o.name, gid: o.gid }); t.open += o.open; t.limit += o.limit; t.movie += o.movie; } else other.push(Object.assign({ id: "" }, o)); });
   return { byCast, other };
 }
 const dybSum = o => o.open + o.limit + o.movie;
-const dybTip = o => `写メ日記（ヘブン サクラムーン）：全体公開 ${o.open}・マイガール限定 ${o.limit}・動画 ${o.movie}`;
+const dybTip = o => `写メ日記（ヘブン サクラムーン）：全体公開 ${o.open}・マイガール限定 ${o.limit}・動画 ${o.movie}` + (o.gid ? "\n押すと、ヘブンのこの子の写メ日記が開きます" : "");
+// 押すとヘブンのその子の写メ日記（別のタブ）。札を押したときの動き（キャストの枠・ドラッグ）にはしない（button なのでドラッグも始まらない）
+const dybUrl = gid => `https://www.cityheaven.net/tokyo/A1305/A130506/sakura_moon/girlid-${encodeURIComponent(gid)}/diary/`;
+function dybOpen(ev, gid){ if(ev){ ev.stopPropagation(); ev.preventDefault(); } if(gid) window.open(dybUrl(gid), "_blank", "noopener"); }
+const dybTag = (cls, o, text) => o && o.gid
+  ? `<button type="button" class="${cls} link" title="${esc(dybTip(o))}" onclick="dybOpen(event,'${esc(o.gid)}')">${text}</button>`
+  : `<span class="${cls}" title="${esc(o ? dybTip(o) : "写メ日記（ヘブン サクラムーン）：まだ0本")}">${text}</span>`;
 function dybPaint(){
   const el = $("boardGrid"); if(!el || !el.querySelector("table.board")) return;
   el.querySelectorAll(".dyb, .dyb-out").forEach(n => n.remove());
@@ -47,12 +53,12 @@ function dybPaint(){
     const c = (M.casts || []).find(z => z.id === id), o = byCast[id];
     if(!o && !(c && c.stores && c.stores.sakuramoon)) return;   // サクラにいない子は出さない
     const n = o ? dybSum(o) : 0;
-    (b.querySelector(".cc-nm") || b).insertAdjacentHTML(b.querySelector(".cc-nm") ? "afterend" : "beforeend", `<span class="dyb ${n ? "" : "zero"}" title="${esc(o ? dybTip(o) : "写メ日記（ヘブン サクラムーン）：まだ0本")}">📷${n}</span>`);
+    (b.querySelector(".cc-nm") || b).insertAdjacentHTML(b.querySelector(".cc-nm") ? "afterend" : "beforeend", dybTag("dyb" + (n ? "" : " zero"), o, "📷" + n));
   });
   const out = Object.entries(byCast).filter(([id]) => !onBoard.has(id)).map(([id, o]) => { const c = (M.casts || []).find(z => z.id === id); return Object.assign({}, o, { label: c && typeof castLabel === "function" ? castLabel({ c, name: o.name }) : o.name }); })
     .concat(other.map(o => Object.assign({}, o, { label: o.name })))
     .sort((a, b) => dybSum(b) - dybSum(a));
-  if(out.length) el.insertAdjacentHTML("beforeend", `<div class="dyb-out"><b>📷 出勤していない子の写メ日記</b>${out.map(o => `<span class="dyb-o" title="${esc(dybTip(o))}">${esc(o.label || o.name)} 📷${dybSum(o)}</span>`).join("")}</div>`);
+  if(out.length) el.insertAdjacentHTML("beforeend", `<div class="dyb-out"><b>📷 出勤していない子の写メ日記</b>${out.map(o => dybTag("dyb-o", o, `${esc(o.label || o.name)} 📷${dybSum(o)}`)).join("")}</div>`);
 }
 { const __rbDy = renderBoard; renderBoard = function(){
   const r = __rbDy.apply(this, arguments);
@@ -65,5 +71,6 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .chipc .dyb.zero{background:transparent;color:#bbb;font-weight:700}
   .dyb-out{margin:6px 2px 2px;font-size:11.5px;color:#8a7a80;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
   .dyb-out b{font-size:11.5px;color:#8a7a80}
-  .dyb-o{background:#F6F0F3;border-radius:99px;padding:1px 8px}
+  .dyb-o{background:#F6F0F3;border-radius:99px;padding:1px 8px;border:0;font:inherit;color:inherit}
+  .dyb.link,.dyb-o.link{cursor:pointer;border:0;font-family:inherit} .dyb.link:hover,.dyb-o.link:hover{text-decoration:underline;background:#FFC9DC}
 </style>`);
