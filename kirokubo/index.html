@@ -266,7 +266,8 @@
     <div id="sendHelp" class="hint" style="display:none;background:#FFF5F8;border-radius:10px;padding:8px 12px;margin:6px 0">
       📨 各キャストの「📋 コピー」を押すと、その子専用のURL（なければ作る）とLINEの文がコピーされます。そのままLINEに貼って送ってください。<br>
       コピーした子には「📋 コピー済」が付きます（このPCに覚えておくだけ）。👀＝キャストが開いた、📨＝答えが届いた。<br>
-      <label style="display:inline-flex;align-items:center;gap:6px;margin-top:6px;font-weight:800;color:#C2185B;cursor:pointer"><input type="checkbox" id="onlyUnsub" onchange="render()"> 📭 まだ出していない子だけ（在籍・入店前）</label></div>
+      <label style="display:inline-flex;align-items:center;gap:6px;margin-top:6px;font-weight:800;color:#C2185B;cursor:pointer"><input type="checkbox" id="onlyUnsub" onchange="render()"> 📭 まだ出していない子だけ（在籍・入店前）</label>
+      <button type="button" class="btn btn-primary btn-sm" style="margin:6px 0 0 8px" onclick="cfBulkOpen()">📲 シフトアプリで一括送信（キャストを選ぶ）</button></div>
     <div class="dkFind"><input class="search" id="q" placeholder="🔍 名前・読み・別名で検索" oninput="render()"></div>
     <div class="tabs" id="tabs"></div>
     <div class="kanaJump" id="kanaJump"></div>
@@ -1474,7 +1475,8 @@ async function copyConfirm(t, castId){
       <div id="cfPrev" style="white-space:pre-wrap;background:#FFF5F8;border-radius:10px;padding:8px 10px;font-size:13px;max-height:220px;overflow:auto"></div>
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px;flex-wrap:wrap">
         <button class="btn btn-ghost btn-sm" id="cfReset">文を最初の形にもどす</button><span style="flex:1"></span>
-        <button class="btn btn-ghost btn-sm" id="cfCancel">やめる</button><button class="btn btn-primary btn-sm" id="cfGo">📋 コピーする</button></div></div>`;
+        <button class="btn btn-ghost btn-sm" id="cfCancel">やめる</button>${c.shift_name ? `<button class="btn btn-primary btn-sm" id="cfApp" title="サクラシフトの「${esc(c.shift_name)}」さんに、❗必読の個別お知らせで届きます">📲 シフトアプリで送る</button>` : ""}<button class="btn btn-primary btn-sm" id="cfGo">📋 コピーする</button></div>
+      ${c.shift_name ? "" : `<div class="hint" style="text-align:right">📲 シフトアプリで送るには、サクラシフトとつながっている必要があります</div>`}</div>`;
     document.body.appendChild(bg);
     const prev = () => { if($("cfDue").value && document.activeElement === $("cfDue")) $("cfHasDue").checked = true; $("cfPrev").textContent = cfMsg(name, url); };
     ["cfPre", "cfPost", "cfDue"].forEach(id => $(id).addEventListener("input", prev));
@@ -1490,25 +1492,123 @@ async function copyConfirm(t, castId){
     };
     const close = ok => { bg.remove(); resolve(ok); };
     $("cfCancel").onclick = () => close(false);
-    $("cfGo").onclick = async () => {
+    // 📲 12/7 店長：シフトアプリの個別お知らせで送る（タイトル＋文＋URL・❗必読）。保存のきまりはコピーと同じ
+    const go = async (toApp) => {
       const days = cfDays();
       if($("cfHasDue").checked && days <= 0){ toast("期限の日付は明日より後にしてください（期限なしなら「期限なし」）"); return; }
       const text = cfMsg(name, url);
-      $("cfGo").disabled = true;
+      $("cfGo").disabled = true; if($("cfApp")) $("cfApp").disabled = true;
+      const undo = () => { $("cfGo").disabled = false; if($("cfApp")) $("cfApp").disabled = false; };
       try{ q(await sb.rpc("prof_confirm_extend", { p_token: t, p_days: days })); }
-      catch(e){ $("cfGo").disabled = false; toast("期限を保存できませんでした：" + (e.message || e)); return; }
+      catch(e){ undo(); toast("期限を保存できませんでした：" + (e.message || e)); return; }
+      if(toApp){
+        try{
+          q(await sb.from("shift_notifications").insert({ id: "n" + Date.now() + Math.floor(Math.random() * 1000), role: "cast", cast_name: String(c.shift_name).slice(0, 60), type: "notice",
+            message: ("📝 プロフィールの確認をお願いします\n" + text + "\n[必読]").slice(0, 4000) }));
+        }catch(e){ undo(); toast("シフトアプリに送れませんでした：" + (e.message || e)); return; }
+      }
       try{
         const one = $("cfSaveOne").checked, v = { pre: $("cfPre").value, post: $("cfPost").value, days }, cur = await cfLoadSet();
         const next = { all: cur.all, cast: Object.assign({}, cur.cast) };
         if(one && c.id) next.cast[c.id] = v; else { next.all = v; if(c.id) delete next.cast[c.id]; }
         q(await sb.from("kb_settings").upsert({ key: CF_SET_KEY, value: next, note: "📋 確認フォームのURLを送る文（all＝全体・cast＝その子だけ）" }));
       }catch(e){ toast("文の保存ができませんでした（コピーはします）：" + (e.message || e)); }
+      if(toApp){ toast("📲 " + name + "さんのシフトアプリに送りました（❗必読の個別お知らせ）"); close(true); return; }
       const done = () => toast(name + "さんのURLとLINEの文をコピーしました。LINEに貼りつけて送ってください");
       try{ await navigator.clipboard.writeText(text); done(); }catch(e){ prompt("コピーしてLINEに貼ってください", text); }
       close(true);
     };
+    $("cfGo").onclick = () => go(false);
+    if($("cfApp")) $("cfApp").onclick = () => { if(confirm(name + "さんのシフトアプリに、このURLの文を❗必読のお知らせで送りますか？")) go(true); };
     prev();
   });
+}
+/* ---------- 📲 確認フォームをシフトアプリで一括送信（2026/12/7 店長） ----------
+   キャストを選ぶ（チェック・全部えらぶ）→ 文と期限を決める → 選んだ子のシフトアプリに、その子専用のURL入りの ❗必読 個別お知らせ
+   ・サクラシフトとつながっている（shift_name がある）在籍・入店前の子だけ
+   ・URL がなければ作る。期限は1人ずつ prof_confirm_extend。文は「全体」の文として保存（コピーと同じ）
+   ・📲 送信済 は shift_notifications の「📝 プロフィールの確認をお願いします」で見る */
+const CF_APP_TITLE = "📝 プロフィールの確認をお願いします";
+let cfBulkSent = {};
+async function cfBulkOpen(){
+  if(!operatorName()){ toast("ポータルで自分の名前を選んでから開いてください"); return; }
+  await loadConfirmAll();
+  try{ const r = q(await sb.from("shift_notifications").select("cast_name,created_at").eq("role", "cast").like("message", CF_APP_TITLE + "%").order("created_at").range(0, 999)) || [];
+    cfBulkSent = {}; r.forEach(x => { cfBulkSent[x.cast_name] = x.created_at; }); }catch(e){ cfBulkSent = {}; }
+  const list = casts.filter(c => c.shift_name && (c.status === "active" || c.status === "new"));
+  const tp = cfTpl(await cfLoadSet(), null);
+  const md = t => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()}`; };
+  let bg = document.getElementById("cfMsgBg"); if(bg) bg.remove();
+  bg = document.createElement("div"); bg.id = "cfMsgBg";
+  bg.style.cssText = "position:fixed;inset:0;z-index:320;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;padding:14px";
+  const due0 = cfYmd(new Date(cfJstToday().getTime() + (tp.days > 0 ? tp.days : 14) * 864e5));
+  bg.innerHTML = `<div style="background:#fff;border-radius:14px;padding:16px;width:min(640px,100%);max-height:94vh;overflow:auto;font-size:14px">
+    <b style="font-size:16px">📲 確認フォームをシフトアプリで一括送信</b>
+    <div class="hint" style="margin:4px 0 8px">選んだ子のシフトアプリに、その子専用のURL入りのお知らせ（❗必読）が届きます。サクラシフトとつながっている在籍・入店前の子だけ出ています。</div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px">
+      <label style="font-weight:800;cursor:pointer"><input type="checkbox" id="cfbAll"> 全部えらぶ</label>
+      <button type="button" class="btn btn-ghost btn-sm" id="cfbUnans">📭 答えがまだの子だけえらぶ</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="cfbUnsent">📲 まだ送っていない子だけえらぶ</button>
+      <span id="cfbN" style="margin-left:auto;font-weight:800;color:#C2185B"></span></div>
+    <div id="cfbList" style="max-height:34vh;overflow:auto;border:1.5px solid #F1E3E7;border-radius:10px;padding:4px 8px">
+      ${list.length ? list.map(c => { const l = cfLinks[c.id], s = cfBulkSent[c.shift_name];
+        return `<label class="cfbRow" style="display:flex;gap:8px;align-items:center;padding:5px 0;border-bottom:1px dashed #F1E3E7;cursor:pointer">
+          <input type="checkbox" class="cfbChk" value="${esc(c.id)}"><b>${esc(nameOf(c))}</b><small style="color:#999">${esc(STATUS[c.status] || "")}</small>
+          <span style="margin-left:auto;display:flex;gap:4px;flex-wrap:wrap">${s ? `<span class="bd" style="background:#E3F0FF;color:#1D5FB0">📲 送信済 ${md(s)}</span>` : ""}${l && l.opened_at ? `<span class="bd">👀 開いた</span>` : ""}${cfAns[c.id] ? `<span class="bd" style="background:#FFE0EA;color:#C2185B">📨 答えあり</span>` : ""}</span></label>`; }).join("")
+        : `<div class="hint">サクラシフトとつながっている子がいません</div>`}
+    </div>
+    <label style="font-weight:700;display:block;margin-top:10px">URLの前の文</label><textarea id="cfPre" rows="4" style="width:100%;box-sizing:border-box">${esc(tp.pre)}</textarea>
+    <div style="margin:8px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b>📅 期限</b>
+      <label><input type="radio" name="cfdm" id="cfHasDue" ${tp.days > 0 ? "checked" : ""}> <input type="date" id="cfDue" value="${due0}" min="${cfYmd(new Date(cfJstToday().getTime() + 864e5))}"> の23:59まで</label>
+      <label><input type="radio" name="cfdm" id="cfNoDue" ${tp.days > 0 ? "" : "checked"}> 期限なし</label></div>
+    <label style="font-weight:700">URLの後ろの文</label><textarea id="cfPost" rows="2" style="width:100%;box-sizing:border-box">${esc(tp.post)}</textarea>
+    <div class="hint">{名前} は1人ずつの名前に変わります。この文は「全体の文」として保存されます。</div>
+    <div style="font-weight:700;margin-top:8px">👀 こう届きます（タイトル：${esc(CF_APP_TITLE)}）</div>
+    <div id="cfPrev" style="white-space:pre-wrap;background:#FFF5F8;border-radius:10px;padding:8px 10px;font-size:13px;max-height:160px;overflow:auto"></div>
+    <div id="cfbMsg" class="hint" style="font-weight:800"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">
+      <button class="btn btn-ghost btn-sm" id="cfCancel">閉じる</button><button class="btn btn-primary btn-sm" id="cfbGo">📲 選んだ子に送る</button></div></div>`;
+  document.body.appendChild(bg);
+  const chks = () => [...bg.querySelectorAll(".cfbChk")], picked = () => chks().filter(x => x.checked).map(x => casts.find(c => c.id === x.value)).filter(Boolean);
+  const prev = () => {
+    const p = picked(), c0 = p[0] || list[0];
+    $("cfbN").textContent = p.length + "人 えらんでいます"; $("cfbGo").textContent = `📲 ${p.length}人に送る`; $("cfbGo").disabled = !p.length;
+    $("cfbAll").checked = p.length && p.length === chks().length;
+    $("cfPrev").textContent = c0 ? cfMsg(nameOf(c0), CONFIRM_URL + "（その子専用のURL）") : "";
+  };
+  const pick = f => { chks().forEach(x => { const c = casts.find(z => z.id === x.value); x.checked = !!(c && f(c)); }); prev(); };
+  bg.querySelectorAll(".cfbChk").forEach(x => x.addEventListener("change", prev));
+  $("cfbAll").onchange = () => { const v = $("cfbAll").checked; chks().forEach(x => x.checked = v); prev(); };
+  $("cfbUnans").onclick = () => pick(c => !cfAns[c.id]);
+  $("cfbUnsent").onclick = () => pick(c => !cfBulkSent[c.shift_name]);
+  ["cfPre", "cfPost", "cfDue"].forEach(id => $(id).addEventListener("input", prev));
+  $("cfDue").addEventListener("change", () => { $("cfHasDue").checked = true; prev(); });
+  ["cfHasDue", "cfNoDue"].forEach(id => $(id).addEventListener("change", prev));
+  $("cfCancel").onclick = () => { bg.remove(); if(sendMode) render(); };
+  $("cfbGo").onclick = async () => {
+    const p = picked(); if(!p.length) return;
+    const days = cfDays();
+    if($("cfHasDue").checked && days <= 0){ toast("期限の日付は明日より後にしてください（期限なしなら「期限なし」）"); return; }
+    if(!confirm(p.length + "人のシフトアプリに、確認フォームのURLを❗必読のお知らせで送りますか？\n" + p.map(nameOf).join("、"))) return;
+    $("cfbGo").disabled = true;
+    try{ const cur = await cfLoadSet(); q(await sb.from("kb_settings").upsert({ key: CF_SET_KEY, value: { all: { pre: $("cfPre").value, post: $("cfPost").value, days }, cast: cur.cast }, note: "📋 確認フォームのURLを送る文（all＝全体・cast＝その子だけ）" })); }catch(e){}
+    const ok = [], ng = [];
+    for(const c of p){
+      $("cfbMsg").textContent = `送っています… ${ok.length + ng.length + 1} / ${p.length}（${nameOf(c)}）`;
+      try{
+        let t = cfLinks[c.id] && cfLinks[c.id].token;
+        if(!t){ t = q(await sb.rpc("prof_confirm_create", { p_cast_id: c.id, p_by: operatorName(), p_new: false })); cfLinks[c.id] = { token: t, cast_id: c.id }; }
+        q(await sb.rpc("prof_confirm_extend", { p_token: t, p_days: days }));
+        q(await sb.from("shift_notifications").insert({ id: "n" + Date.now() + Math.floor(Math.random() * 1000), role: "cast", cast_name: String(c.shift_name).slice(0, 60), type: "notice",
+          message: (CF_APP_TITLE + "\n" + cfMsg(nameOf(c), CONFIRM_URL + t) + "\n[必読]").slice(0, 4000) }));
+        cfBulkSent[c.shift_name] = new Date().toISOString(); ok.push(nameOf(c));
+      }catch(e){ ng.push(nameOf(c) + "（" + (e.message || e) + "）"); }
+    }
+    $("cfbMsg").textContent = `📲 ${ok.length}人に送りました` + (ng.length ? `／送れなかった子：${ng.join("、")}` : "");
+    toast(`📲 ${ok.length}人のシフトアプリに送りました` + (ng.length ? `（${ng.length}人 送れませんでした）` : ""));
+    chks().forEach(x => { x.checked = false; }); prev();
+  };
+  prev();
 }
 // ---------- 📨 確認フォームの答えを片づける（何を聞いて、何と答えたか ＋ 項目ごとの「対応した」） ----------
 const ANS_PROFILE_LABELS = { age:"年齢", size:"サイズ", psize:"Pサイズ", state:"状態（竿/玉）", hair:"髪の毛", personality:"性格", hobby:"趣味", erogenous:"性感帯", charm:"チャームポイント" };
