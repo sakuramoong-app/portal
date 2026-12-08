@@ -17,10 +17,16 @@ async function cfHpRefresh(c){
   cfHpWhy = "";
   if(!c || !c.id){ cfHpWhy = "キャストがわからない"; return false; }
   try{
-    const all = q(await sb.from("hp_casts").select("store_key,hp_no,data").eq("cast_id", c.id).eq("gone", false)) || [];
-    if(!all.length){ cfHpWhy = "前に取りこんだ公式HPの控えがない（新しく入った子など）"; return false; }
+    let all = q(await sb.from("hp_casts").select("store_key,hp_no,data").eq("cast_id", c.id).eq("gone", false)) || [], isNew = false;
     // 在籍番号：控えの番号、なければ台帳の番号
-    const noOf = h => Number(h.hp_no) || Number(c.stores && c.stores[h.store_key] && c.stores[h.store_key].siteNo) || 0;
+    const siteNo = k => Number(c.stores && c.stores[k] && c.stores[k].siteNo) || 0;
+    const noOf = h => Number(h.hp_no) || siteNo(h.store_key);
+    // 📝 12/9：控えがない子（10月より後に入った子など）は、台帳の在籍番号のお店で、控えを新しく作る（SQL 1020）
+    if(!all.length){
+      all = Object.keys(typeof PROF_STORE_OF !== "undefined" ? PROF_STORE_OF : {}).filter(k => siteNo(k) > 0).map(k => ({ store_key: k, hp_no: String(siteNo(k)), data: {} }));
+      if(!all.length){ cfHpWhy = "台帳に公式HPの在籍番号がない"; return false; }
+      isNew = true;
+    }
     const hs = all.filter(h => noOf(h) > 0 && typeof PROF_STORE_OF !== "undefined" && PROF_STORE_OF[h.store_key]);
     if(!hs.length){ cfHpWhy = "公式HPの在籍番号がない"; return false; }
     // 確認フォームと同じ順（サクラムーン → ほかの店）で、いちばん先のお店
@@ -31,6 +37,13 @@ async function cfHpRefresh(c){
     const f = r.fields, self = cfHtmlText(f.comm1a || f.comm1), mgr = cfHtmlText(f.comm2a || f.comm2);
     if(!self && !mgr){ cfHpWhy = "公式HPの紹介文が空"; return false; }
     const data = Object.assign({}, h.data || {}, { comment: self, mgrComment: mgr, introAt: new Date().toISOString() });
+    if(isNew){
+      const site = typeof HP_SITE_OF !== "undefined" ? HP_SITE_OF[h.store_key] : "";
+      if(site) data.url = `https://www.${site}.com/gal/gal-${noOf(h)}.html`;
+      const res = await sb.from("hp_casts").upsert({ store_key: h.store_key, hp_no: String(noOf(h)), name: r.name || nameOf(c), cast_id: c.id, match_how: "manual", gone: false, data, fetched_at: new Date().toISOString() }, { onConflict: "store_key,hp_no" });
+      if(res.error){ cfHpWhy = "公式HPの控えを作れなかった" + (/permission|denied/i.test(res.error.message || "") ? "（SQL 1020 がまだ）" : "：" + res.error.message); return false; }
+      return true;
+    }
     q(await sb.from("hp_casts").update({ data }).eq("cast_id", c.id).eq("store_key", h.store_key));
     return true;
   }catch(e){ cfHpWhy = String((e && e.message) || e); return false; }
