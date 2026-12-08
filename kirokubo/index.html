@@ -1513,6 +1513,9 @@ async function copyConfirm(t, castId){
         if(one && c.id) next.cast[c.id] = v; else { next.all = v; if(c.id) delete next.cast[c.id]; }
         q(await sb.from("kb_settings").upsert({ key: CF_SET_KEY, value: next, note: "📋 確認フォームのURLを送る文（all＝全体・cast＝その子だけ）" }));
       }catch(e){ toast("文の保存ができませんでした（コピーはします）：" + (e.message || e)); }
+      // 📨 12/8 送った記録（日時・送った人）／確認フォームの紹介文を今の公式HPの文に（うしろで）
+      if(typeof cfLogSend === "function") cfLogSend(t, toApp ? "app" : "copy");
+      if(typeof cfHpRefresh === "function") cfHpRefresh(c);
       if(toApp){ toast("📲 " + name + "さんのシフトアプリに送りました（❗必読の個別お知らせ）"); close(true); return; }
       const done = () => toast(name + "さんのURLとLINEの文をコピーしました。LINEに貼りつけて送ってください");
       try{ await navigator.clipboard.writeText(text); done(); }catch(e){ prompt("コピーしてLINEに貼ってください", text); }
@@ -1549,6 +1552,7 @@ async function cfBulkOpen(){
       <label style="font-weight:800;cursor:pointer"><input type="checkbox" id="cfbAll"> 全部えらぶ</label>
       <button type="button" class="btn btn-ghost btn-sm" id="cfbUnans">📭 答えがまだの子だけえらぶ</button>
       <button type="button" class="btn btn-ghost btn-sm" id="cfbUnsent">📲 まだ送っていない子だけえらぶ</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="cfbIntro" title="もう送った子のフォームも、紹介文が今の公式HPの文になります（お知らせは送りません）">📝 えらんだ子のフォームの紹介文を今の公式HPに（送らない）</button>
       <span id="cfbN" style="margin-left:auto;font-weight:800;color:#C2185B"></span></div>
     <div id="cfbList" style="max-height:34vh;overflow:auto;border:1.5px solid #F1E3E7;border-radius:10px;padding:4px 8px">
       ${list.length ? list.map(c => { const l = cfLinks[c.id], s = cfBulkSent[c.shift_name];
@@ -1581,6 +1585,13 @@ async function cfBulkOpen(){
   $("cfbAll").onchange = () => { const v = $("cfbAll").checked; chks().forEach(x => x.checked = v); prev(); };
   $("cfbUnans").onclick = () => pick(c => !cfAns[c.id]);
   $("cfbUnsent").onclick = () => pick(c => !cfBulkSent[c.shift_name]);
+  $("cfbIntro").onclick = async () => {
+    const p = picked(); if(!p.length){ toast("子をえらんでください"); return; }
+    $("cfbIntro").disabled = true; let ok = 0, i = 0;
+    for(const c of p){ $("cfbMsg").textContent = `確認フォームの紹介文を、今の公式HPの文にしています… ${++i} / ${p.length}（${nameOf(c)}）`; if(await cfHpRefresh(c)) ok++; }
+    $("cfbMsg").textContent = `📝 ${ok}人のフォームの紹介文を、今の公式HPの文にしました` + (ok < p.length ? `（${p.length - ok}人は公式HPが読めなかったので前のまま）` : "");
+    $("cfbIntro").disabled = false;
+  };
   ["cfPre", "cfPost", "cfDue"].forEach(id => $(id).addEventListener("input", prev));
   $("cfDue").addEventListener("change", () => { $("cfHasDue").checked = true; prev(); });
   ["cfHasDue", "cfNoDue"].forEach(id => $(id).addEventListener("change", prev));
@@ -1602,8 +1613,11 @@ async function cfBulkOpen(){
         q(await sb.from("shift_notifications").insert({ id: "n" + Date.now() + Math.floor(Math.random() * 1000), role: "cast", cast_name: String(c.shift_name).slice(0, 60), type: "notice",
           message: (CF_APP_TITLE + "\n" + cfMsg(nameOf(c), CONFIRM_URL + t) + "\n[必読]").slice(0, 4000) }));
         cfBulkSent[c.shift_name] = new Date().toISOString(); ok.push(nameOf(c));
+        if(typeof cfLogSend === "function") await cfLogSend(t, "app");   // 📨 12/8 送った記録
       }catch(e){ ng.push(nameOf(c) + "（" + (e.message || e) + "）"); }
     }
+    // 📝 12/8 店長：確認フォームの紹介文を、今の公式HPの文に（送ったあとで1人ずつ）
+    if(typeof cfHpRefresh === "function"){ let i = 0; for(const c of p){ $("cfbMsg").textContent = `確認フォームの紹介文を、今の公式HPの文にしています… ${++i} / ${p.length}`; await cfHpRefresh(c); } }
     $("cfbMsg").textContent = `📲 ${ok.length}人に送りました` + (ng.length ? `／送れなかった子：${ng.join("、")}` : "");
     toast(`📲 ${ok.length}人のシフトアプリに送りました` + (ng.length ? `（${ng.length}人 送れませんでした）` : ""));
     chks().forEach(x => { x.checked = false; }); prev();
@@ -6350,7 +6364,7 @@ async function removeCast(){
 
 load();
 </script>
-<script src="daicho_notify.js?v=2"></script><script src="daicho_room.js?v=4"></script><script src="daicho_terms_inline.js?v=5"></script><script src="daicho_layout.js?v=2"></script><script src="kb_backtable.js?v=3"></script><script src="daicho_dummy.js?v=7"></script><script src="daicho_dummy_week.js?v=2"></script><script src="daicho_menu.js?v=4"></script><script src="daicho_pffmt.js?v=4"></script><script src="daicho_retire.js?v=3"></script><script src="daicho_mediadel.js?v=1"></script><script src="daicho_mediabulk.js?v=1"></script><script src="daicho_agefix.js?v=3"></script><script src="daicho_emojifix.js?v=1"></script><!-- 📝 台帳を更新したら内勤に通知（記録簿の 🔔） -->
+<script src="daicho_notify.js?v=2"></script><script src="daicho_room.js?v=4"></script><script src="daicho_terms_inline.js?v=5"></script><script src="daicho_layout.js?v=2"></script><script src="kb_backtable.js?v=3"></script><script src="daicho_dummy.js?v=7"></script><script src="daicho_dummy_week.js?v=2"></script><script src="daicho_menu.js?v=4"></script><script src="daicho_pffmt.js?v=4"></script><script src="daicho_retire.js?v=3"></script><script src="daicho_mediadel.js?v=1"></script><script src="daicho_mediabulk.js?v=1"></script><script src="daicho_agefix.js?v=3"></script><script src="daicho_emojifix.js?v=1"></script><script src="daicho_cfhist.js?v=1"></script><!-- 📝 台帳を更新したら内勤に通知（記録簿の 🔔） -->
 <!-- ポータルに戻るボタン（全アプリ共通） --><a href="https://sakuramoong-app.github.io/portal/" title="ポータルに戻る" style="position:fixed;left:12px;bottom:12px;z-index:950;background:#fff;color:#e5638c;border:1.5px solid #ffc2d1;border-radius:99px;padding:8px 14px;font-size:13px;font-weight:800;text-decoration:none;box-shadow:0 4px 14px rgba(229,99,140,.2);font-family:inherit;">🏠 ポータル</a>
 </body>
 </html>
