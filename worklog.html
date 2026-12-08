@@ -588,7 +588,7 @@ async function loadSummary(){
    ・画像は公開しない置き場 mgr-photos（SQL 1021）。見るときは1時間だけ使えるアドレスを作る
    ・📋 未完了をコピー：未完了の一覧を文にしてコピー（Claude に貼って相談する用）
    ============================================================ */
-const W_BUCKET = "mgr-photos", W_MAX = 5;
+const W_BUCKET = "mgr-photos", W_MAX = 3;
 let wUrls = {}, qImgs = [];
 function wShrink(file){
   return new Promise((res, rej) => {
@@ -648,7 +648,7 @@ function wRemove(id, i){
     let h = __rowHtml(r, i, opts);
     h = h.replace(/(<span class="t[^"]*"[^>]*>[\s\S]*?<\/span>)/, `$1<button class="ib" onclick="event.stopPropagation();wCopyOne(${r.id},this)" title="文＋画像をコピー（Claude などに貼れる）">📋</button>`);
     const l = imgsOf(r), canAdd = CAN && r.kind !== "done";
-    if(canAdd) h = h.replace(/(<button class="ib" onclick="delItem\()/, `<button class="ib" onclick="wPick(${r.id})" title="画像を足す（文章をクリックして Ctrl＋V でも貼れます）">📷</button>$1`);
+    if(canAdd) h = h.replace(/(<button class="ib" onclick="delItem\()/, `<button class="ib" onclick="wPick(${r.id})" title="画像を足す（3枚まで・文章をクリックして Ctrl＋V でも貼れます）">📷</button>$1`);
     if(l.length) h = h.replace(/<\/div>$/, `<div class="wimgs">${l.map((p, k) => `<span class="th"><img src="${esc(wUrls[p] || "")}" alt="画像" onclick="event.stopPropagation();wZoom(this.src)">${canAdd ? `<button type="button" title="この画像を外す" onclick="event.stopPropagation();wRemove(${r.id},${k})">✖</button>` : ""}</span>`).join("")}</div></div>`);
     return h;
   };
@@ -676,14 +676,14 @@ function qPaint(){
   b.innerHTML = qImgs.length ? wThumbs(qImgs, "qRemove") : "";
 }
 function qRemove(i){ const p = qImgs.splice(i, 1)[0]; sb.storage.from(W_BUCKET).remove([p]).catch(() => {}); qPaint(); }
-document.getElementById("qText").placeholder = "💡 思いついたことを、すぐメモ（画像は Ctrl＋V で貼れます）";
+document.getElementById("qText").placeholder = "💡 思いついたことを、すぐメモ（画像は Ctrl＋V で貼れます・3枚まで）";
 document.getElementById("qText").addEventListener("paste", async ev => {
   const f = wFiles(ev); if(!f.length) return; ev.preventDefault();
   if(qImgs.length >= W_MAX){ alert("画像は" + W_MAX + "枚までです"); return; }
   try{ qImgs = qImgs.concat(await wUpload(f.slice(0, W_MAX - qImgs.length))); qPaint(); }
   catch(e){ alert("画像を入れられませんでした：" + (e.message || e)); }
 });
-document.querySelector("#quick .quick-row").insertAdjacentHTML("beforeend", `<button class="btn" type="button" style="background:#fff;color:var(--pink-deep);border:1.5px solid var(--line)" onclick="qPick()" title="画像を足す">📷</button>`);
+document.querySelector("#quick .quick-row").insertAdjacentHTML("beforeend", `<button class="btn" type="button" style="background:#fff;color:var(--pink-deep);border:1.5px solid var(--line)" onclick="qPick()" title="画像を足す（3枚まで）">📷 3枚まで</button>`);
 function qPick(){ const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*"; inp.multiple = true;
   inp.onchange = async () => { try{ qImgs = qImgs.concat(await wUpload([...inp.files].slice(0, W_MAX - qImgs.length))); qPaint(); }catch(e){ alert("画像を入れられませんでした：" + (e.message || e)); } }; inp.click(); }
 quickAdd = function(){
@@ -702,7 +702,7 @@ function wCopyOpen(){
   const t = nd.map((r, i) => `${i + 1}. [${r.kind === "task" ? "やること" : "アイデア"}・${r.app || "なし"}] ${r.title}${imgsOf(r).length ? `（画像${imgsOf(r).length}枚）` : ""}`).join("\n");
   navigator.clipboard.writeText("店長ボードの未完了（" + nd.length + "件）\n" + t).then(() => alert("📋 未完了 " + nd.length + "件をコピーしました"), () => prompt("コピーしてください", t));
 }
-document.getElementById("boardNote").insertAdjacentHTML("afterend", `<div style="text-align:right;margin:-4px 0 6px"><button class="btn" type="button" style="background:#fff;color:var(--pink-deep);border:1.5px solid var(--line);font-size:12px;padding:5px 12px" onclick="wCopyOpen()">📋 未完了をコピー</button></div>`);
+document.getElementById("boardNote").insertAdjacentHTML("afterend", `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:-4px 0 6px;font-size:12px;color:var(--sub)"><span>📷 画像は1件に3枚まで（Ctrl＋V で貼る・📷 で選ぶ）</span><button class="btn" type="button" style="background:#fff;color:var(--pink-deep);border:1.5px solid var(--line);font-size:12px;padding:5px 12px" onclick="wCopyOpen()">📋 未完了をコピー</button></div>`);
 loadBoard();   // 画像のアドレスを作ってから、もう一度出す
 </script>
 </body>
