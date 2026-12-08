@@ -7,6 +7,7 @@
 <title>意見箱（店長用）│サクラG</title>
 <link rel="icon" type="image/png" href="favicon.png?v=3">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="rich_copy.js?v=1"></script><!-- 📋 文＋画像をいっしょにコピー -->
 <style>
   :root{ color-scheme: light; --bg:#FBF7F8; --ink:#5C4B4F; --sub:#9C8B8F; --line:#F1E3E7; --pink:#FF9EC0; --pink-deep:#e5638c; --pink-soft:#FFF0F5; }
   *{box-sizing:border-box;margin:0;padding:0;}
@@ -80,7 +81,14 @@ async function load(){
 }
 const fbUrls = {};
 function fbSplit(b){ const imgs = [], t = []; String(b || "").split("\n").forEach(l => { const m = l.match(/^\[画像\] (\S+)$/); if(m) imgs.push(m[1]); else t.push(l); }); return { text: t.join("\n"), imgs }; }
-function fbZoom(u){ const z = document.createElement("div"); z.style.cssText = "position:fixed;inset:0;z-index:500;background:rgba(0,0,0,.8);display:flex;align-items:center;justify-content:center;padding:14px;cursor:zoom-out"; z.innerHTML = `<img src="${esc(u)}" style="max-width:100%;max-height:100%;border-radius:8px">`; z.onclick = () => z.remove(); document.body.appendChild(z); }
+function fbZoom(u){ const z = document.createElement("div"); z.style.cssText = "position:fixed;inset:0;z-index:500;background:rgba(0,0,0,.8);display:flex;align-items:center;justify-content:center;padding:14px;cursor:zoom-out"; z.innerHTML = `<img src="${esc(u)}" style="max-width:100%;max-height:100%;border-radius:8px"><button type="button" style="position:absolute;top:14px;right:14px;border:none;border-radius:99px;background:#fff;color:#e5638c;font-weight:800;padding:8px 14px;cursor:pointer;font-family:inherit">📋 この画像をコピー</button>`;
+  z.onclick = () => z.remove(); z.querySelector("button").onclick = async ev => { ev.stopPropagation(); if(await rcImg(u)) ev.target.textContent = "✅ コピーしました"; }; document.body.appendChild(z); }
+// 📋 12/9：1件を「文＋画像」でコピー（Claude に Ctrl＋V で貼ると、文と画像が入る）
+async function fbCopy(id, btn){
+  const p = posts.find(x => x.id === id); if(!p) return;
+  const s = fbSplit(p.body), t = `[意見箱・${p.source === "cast" ? "キャスト" : "内勤"}・${KIND[p.kind] || p.kind}${p.app ? "・" + p.app : ""}] ${s.text}`;
+  if(await richCopy(t, s.imgs.map(x => fbUrls[x]))){ btn.textContent = "✅ コピーしました"; setTimeout(() => { btn.textContent = "📋 文＋画像をコピー"; }, 1500); }
+}
 function render(){
   const unread = posts.filter(p=>!p.readAt).length;
   const F = [["unread","未読（" + unread + "）"],["all","すべて（" + posts.length + "）"],["staff","内勤から"],["cast","キャストから"]];
@@ -100,6 +108,7 @@ function render(){
       ${fbSplit(p.body).imgs.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 8px">${fbSplit(p.body).imgs.map(x => fbUrls[x] ? `<img src="${esc(fbUrls[x])}" alt="画像" style="width:120px;height:90px;object-fit:cover;border-radius:8px;border:1.5px solid #ffc2d1;cursor:zoom-in" onclick="fbZoom(this.src)">` : `<span style="font-size:12px;color:#999">📷 画像（読みこみ中）</span>`).join("")}</div>` : ""}
       <textarea class="memo" placeholder="自分用のメモ（対応したこと など）" onchange="act(${p.id},'memo',this.value)">${esc(p.memo)}</textarea>
       <div class="acts">
+        <button class="btn sub" onclick="fbCopy(${p.id},this)">📋 文＋画像をコピー</button>
         <button class="btn sub" onclick="act(${p.id},'${p.readAt ? "unread" : "read"}')">${p.readAt ? "未読にもどす" : "✓ 既読にする"}</button>
         <button class="btn danger" onclick="if(confirm('この意見を消しますか？（もどせません）'))act(${p.id},'delete')">🗑 消す</button>
       </div></div>`;

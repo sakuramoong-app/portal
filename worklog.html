@@ -8,6 +8,7 @@
 <link rel="icon" type="image/png" href="fav_worklog.png?v=1">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/portal/session_guard.js"></script><!-- 退勤時刻で自動ログアウト -->
+<script src="rich_copy.js?v=1"></script><!-- 📋 文＋画像をいっしょにコピー -->
 <style>
   :root{ color-scheme: light; --bg:#FBF7F8; --ink:#5C4B4F; --sub:#9C8B8F; --line:#F1E3E7; --pink:#FF9EC0; --pink-deep:#e5638c; --pink-soft:#FFF0F5; }
   *{box-sizing:border-box;margin:0;padding:0;}
@@ -615,7 +616,14 @@ async function wSign(paths){
   try{ const { data } = await sb.storage.from(W_BUCKET).createSignedUrls(need, 3600); (data || []).forEach(x => { if(x.signedUrl) wUrls[x.path] = x.signedUrl; }); }catch(e){}
 }
 const wFiles = ev => [...((ev.clipboardData && ev.clipboardData.items) || [])].filter(it => it.kind === "file" && /^image\//.test(it.type)).map(it => it.getAsFile()).filter(Boolean);
-function wZoom(u){ const z = document.createElement("div"); z.id = "wZoom"; z.innerHTML = `<img src="${esc(u)}" alt="">`; z.onclick = () => z.remove(); document.body.appendChild(z); }
+function wZoom(u){ const z = document.createElement("div"); z.id = "wZoom"; z.innerHTML = `<img src="${esc(u)}" alt=""><button type="button" style="position:absolute;top:14px;right:14px;border:none;border-radius:99px;background:#fff;color:#e5638c;font-weight:800;padding:8px 14px;cursor:pointer;font-family:inherit">📋 この画像をコピー</button>`;
+  z.onclick = () => z.remove(); z.querySelector("button").onclick = async ev => { ev.stopPropagation(); if(await rcImg(u)) ev.target.textContent = "✅ コピーしました"; }; document.body.appendChild(z); }
+// 📋 12/9：1件を「文＋画像」でコピー（Claude に Ctrl＋V で貼ると、文と画像が入る）
+async function wCopyOne(id, btn){
+  const r = rows.find(x => x.id === id); if(!r) return;
+  const t = `[${r.kind === "task" ? "やること" : r.kind === "idea" ? "アイデア" : r.kind === "done" ? "完了" : "全体像"}・${r.app || "なし"}] ${r.title}`;
+  if(await richCopy(t, imgsOf(r).map(p => wUrls[p]))){ btn.textContent = "✅"; setTimeout(() => { btn.textContent = "📋"; }, 1500); }
+}
 function wThumbs(paths, rmFn){
   return paths.map((p, i) => `<span class="th"><img src="${esc(wUrls[p] || "")}" alt="" onclick="event.stopPropagation();wZoom(this.src)">${rmFn ? `<button type="button" title="この画像を外す" onclick="event.stopPropagation();${rmFn}(${i})">✖</button>` : ""}</span>`).join("");
 }
@@ -638,6 +646,7 @@ function wRemove(id, i){
 { const __rowHtml = rowHtml;
   rowHtml = function(r, i, opts){
     let h = __rowHtml(r, i, opts);
+    h = h.replace(/(<span class="t[^"]*"[^>]*>[\s\S]*?<\/span>)/, `$1<button class="ib" onclick="event.stopPropagation();wCopyOne(${r.id},this)" title="文＋画像をコピー（Claude などに貼れる）">📋</button>`);
     const l = imgsOf(r), canAdd = CAN && r.kind !== "done";
     if(canAdd) h = h.replace(/(<button class="ib" onclick="delItem\()/, `<button class="ib" onclick="wPick(${r.id})" title="画像を足す（文章をクリックして Ctrl＋V でも貼れます）">📷</button>$1`);
     if(l.length) h = h.replace(/<\/div>$/, `<div class="wimgs">${l.map((p, k) => `<span class="th"><img src="${esc(wUrls[p] || "")}" alt="画像" onclick="event.stopPropagation();wZoom(this.src)">${canAdd ? `<button type="button" title="この画像を外す" onclick="event.stopPropagation();wRemove(${r.id},${k})">✖</button>` : ""}</span>`).join("")}</div></div>`);
