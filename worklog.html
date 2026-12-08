@@ -568,5 +568,133 @@ async function loadSummary(){
       <div class="note2">ボードは2026年10月15日から使い始めたので、それより前にできたものは、ここには入っていません（作業ログには全部あります）。</div></div>`;
 }
 </script>
+
+<style>
+  .wimgs{flex-basis:100%;display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 2px 22px;}
+  .wimgs .th{position:relative;}
+  .wimgs img{width:84px;height:64px;object-fit:cover;border-radius:8px;border:1.5px solid var(--line);cursor:zoom-in;background:#fff;}
+  .wimgs .th button{position:absolute;top:-6px;right:-6px;border:none;border-radius:99px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25);font-size:11px;width:20px;height:20px;cursor:pointer;padding:0;}
+  .qimgs{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;}
+  .qimgs:empty{display:none;}
+  #wZoom{position:fixed;inset:0;z-index:500;background:rgba(0,0,0,.8);display:flex;align-items:center;justify-content:center;padding:14px;cursor:zoom-out;}
+  #wZoom img{max-width:100%;max-height:100%;border-radius:8px;}
+</style>
+<script>
+/* ============================================================
+   📷 12/9 店長：やること・アイデアに画像を貼る（Ctrl＋V／📷 で選ぶ）
+   ・すぐメモの欄に貼る → メモといっしょに入る
+   ・入っている項目：文章をクリックして編集中に貼る、または 📷 ボタン
+   ・画像は公開しない置き場 mgr-photos（SQL 1021）。見るときは1時間だけ使えるアドレスを作る
+   ・📋 未完了をコピー：未完了の一覧を文にしてコピー（Claude に貼って相談する用）
+   ============================================================ */
+const W_BUCKET = "mgr-photos", W_MAX = 5;
+let wUrls = {}, qImgs = [];
+function wShrink(file){
+  return new Promise((res, rej) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => { const k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement("canvas");
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); c.toBlob(b => b ? res(b) : rej(new Error("画像にできませんでした")), "image/jpeg", 0.88); };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error("この画像は読めませんでした")); };
+    img.src = url;
+  });
+}
+async function wUpload(files){
+  const out = [];
+  for(const f of files){
+    const b = await wShrink(f), path = new Date().toISOString().slice(0, 7) + "/" + Date.now() + "_" + Math.random().toString(36).slice(2, 8) + ".jpg";
+    const up = await sb.storage.from(W_BUCKET).upload(path, b, { contentType: "image/jpeg", upsert: false });
+    if(up.error) throw new Error(up.error.message + (/bucket|not found|row-level|policy/i.test(up.error.message) ? "（SQL 1021 がまだかも）" : ""));
+    out.push(path);
+  }
+  await wSign(out);
+  return out;
+}
+async function wSign(paths){
+  const need = paths.filter(p => p && !wUrls[p]); if(!need.length) return;
+  try{ const { data } = await sb.storage.from(W_BUCKET).createSignedUrls(need, 3600); (data || []).forEach(x => { if(x.signedUrl) wUrls[x.path] = x.signedUrl; }); }catch(e){}
+}
+const wFiles = ev => [...((ev.clipboardData && ev.clipboardData.items) || [])].filter(it => it.kind === "file" && /^image\//.test(it.type)).map(it => it.getAsFile()).filter(Boolean);
+function wZoom(u){ const z = document.createElement("div"); z.id = "wZoom"; z.innerHTML = `<img src="${esc(u)}" alt="">`; z.onclick = () => z.remove(); document.body.appendChild(z); }
+function wThumbs(paths, rmFn){
+  return paths.map((p, i) => `<span class="th"><img src="${esc(wUrls[p] || "")}" alt="" onclick="event.stopPropagation();wZoom(this.src)">${rmFn ? `<button type="button" title="この画像を外す" onclick="event.stopPropagation();${rmFn}(${i})">✖</button>` : ""}</span>`).join("");
+}
+// 項目の画像
+const imgsOf = r => Array.isArray(r && r.imgs) ? r.imgs : [];
+async function wAddTo(id, files){
+  const r = rows.find(x => x.id === id); if(!r) return;
+  files = [...files].slice(0, W_MAX - imgsOf(r).length);
+  if(!files.length){ alert("画像は" + W_MAX + "枚までです"); return; }
+  try{ const add = await wUpload(files); save(sb.from("mgr_items").update({ imgs: imgsOf(r).concat(add), updated_at: new Date().toISOString() }).eq("id", id)); }
+  catch(e){ alert("画像を入れられませんでした：" + (e.message || e)); }
+}
+function wPick(id){ const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*"; inp.multiple = true; inp.onchange = () => wAddTo(id, inp.files); inp.click(); }
+function wRemove(id, i){
+  const r = rows.find(x => x.id === id); if(!r || !confirm("この画像を外しますか？")) return;
+  const l = imgsOf(r).slice(), p = l.splice(i, 1)[0];
+  sb.storage.from(W_BUCKET).remove([p]).catch(() => {});
+  save(sb.from("mgr_items").update({ imgs: l, updated_at: new Date().toISOString() }).eq("id", id));
+}
+{ const __rowHtml = rowHtml;
+  rowHtml = function(r, i, opts){
+    let h = __rowHtml(r, i, opts);
+    const l = imgsOf(r), canAdd = CAN && r.kind !== "done";
+    if(canAdd) h = h.replace(/(<button class="ib" onclick="delItem\()/, `<button class="ib" onclick="wPick(${r.id})" title="画像を足す（文章をクリックして Ctrl＋V でも貼れます）">📷</button>$1`);
+    if(l.length) h = h.replace(/<\/div>$/, `<div class="wimgs">${l.map((p, k) => `<span class="th"><img src="${esc(wUrls[p] || "")}" alt="画像" onclick="event.stopPropagation();wZoom(this.src)">${canAdd ? `<button type="button" title="この画像を外す" onclick="event.stopPropagation();wRemove(${r.id},${k})">✖</button>` : ""}</span>`).join("")}</div></div>`);
+    return h;
+  };
+}
+// 読んだら画像のアドレスを作ってから出す
+{ const __loadBoard = loadBoard;
+  loadBoard = async function(){
+    await __loadBoard.apply(this, arguments);
+    const ps = rows.flatMap(imgsOf).filter(p => !wUrls[p]);
+    if(ps.length){ await wSign(ps); renderBoard(); }
+  };
+}
+// 編集中の文章の欄に貼る
+{ const __startEdit = startEdit;
+  startEdit = function(el, id){
+    __startEdit(el, id);
+    const inp = document.querySelector("#apps input.edit, #box-vision input.edit");
+    if(inp) inp.addEventListener("paste", ev => { const f = wFiles(ev); if(!f.length) return; ev.preventDefault(); wAddTo(id, f); });
+  };
+}
+// すぐメモ：貼った画像はメモといっしょに
+function qPaint(){
+  let b = document.getElementById("qImgs");
+  if(!b){ document.querySelector("#quick .quick-row").insertAdjacentHTML("afterend", `<div class="qimgs" id="qImgs"></div>`); b = document.getElementById("qImgs"); }
+  b.innerHTML = qImgs.length ? wThumbs(qImgs, "qRemove") : "";
+}
+function qRemove(i){ const p = qImgs.splice(i, 1)[0]; sb.storage.from(W_BUCKET).remove([p]).catch(() => {}); qPaint(); }
+document.getElementById("qText").placeholder = "💡 思いついたことを、すぐメモ（画像は Ctrl＋V で貼れます）";
+document.getElementById("qText").addEventListener("paste", async ev => {
+  const f = wFiles(ev); if(!f.length) return; ev.preventDefault();
+  if(qImgs.length >= W_MAX){ alert("画像は" + W_MAX + "枚までです"); return; }
+  try{ qImgs = qImgs.concat(await wUpload(f.slice(0, W_MAX - qImgs.length))); qPaint(); }
+  catch(e){ alert("画像を入れられませんでした：" + (e.message || e)); }
+});
+document.querySelector("#quick .quick-row").insertAdjacentHTML("beforeend", `<button class="btn" type="button" style="background:#fff;color:var(--pink-deep);border:1.5px solid var(--line)" onclick="qPick()" title="画像を足す">📷</button>`);
+function qPick(){ const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*"; inp.multiple = true;
+  inp.onchange = async () => { try{ qImgs = qImgs.concat(await wUpload([...inp.files].slice(0, W_MAX - qImgs.length))); qPaint(); }catch(e){ alert("画像を入れられませんでした：" + (e.message || e)); } }; inp.click(); }
+quickAdd = function(){
+  const v = document.getElementById("qText").value.trim();
+  if(!v && !qImgs.length) return;
+  const app = document.getElementById("qApp").value, kind = document.getElementById("qKind").value;
+  document.getElementById("qText").value = "";
+  const row = { kind, app, title: v || "（画像）", sort: nextSort(kind, app) };
+  if(qImgs.length) row.imgs = qImgs;
+  qImgs = []; qPaint();
+  save(sb.from("mgr_items").insert(row));
+};
+// 📋 未完了をコピー
+function wCopyOpen(){
+  const nd = rows.filter(r => r.kind === "task" || r.kind === "idea");
+  const t = nd.map((r, i) => `${i + 1}. [${r.kind === "task" ? "やること" : "アイデア"}・${r.app || "なし"}] ${r.title}${imgsOf(r).length ? `（画像${imgsOf(r).length}枚）` : ""}`).join("\n");
+  navigator.clipboard.writeText("店長ボードの未完了（" + nd.length + "件）\n" + t).then(() => alert("📋 未完了 " + nd.length + "件をコピーしました"), () => prompt("コピーしてください", t));
+}
+document.getElementById("boardNote").insertAdjacentHTML("afterend", `<div style="text-align:right;margin:-4px 0 6px"><button class="btn" type="button" style="background:#fff;color:var(--pink-deep);border:1.5px solid var(--line);font-size:12px;padding:5px 12px" onclick="wCopyOpen()">📋 未完了をコピー</button></div>`);
+loadBoard();   // 画像のアドレスを作ってから、もう一度出す
+</script>
 </body>
 </html>

@@ -74,7 +74,13 @@ async function load(){
   posts = data.posts || [];
   document.getElementById("lock").style.display = "none"; document.getElementById("main").style.display = "";
   render();
+  // 📷 12/9：画像（「[画像] 名前」の行）は、1時間だけ使えるアドレスを作って出す
+  const ps = posts.flatMap(p => fbSplit(p.body).imgs).filter(x => !fbUrls[x]);
+  if(ps.length){ try{ const r = await sb.storage.from("fb-photos").createSignedUrls(ps, 3600); (r.data || []).forEach(x => { if(x.signedUrl) fbUrls[x.path] = x.signedUrl; }); }catch(e){} render(); }
 }
+const fbUrls = {};
+function fbSplit(b){ const imgs = [], t = []; String(b || "").split("\n").forEach(l => { const m = l.match(/^\[画像\] (\S+)$/); if(m) imgs.push(m[1]); else t.push(l); }); return { text: t.join("\n"), imgs }; }
+function fbZoom(u){ const z = document.createElement("div"); z.style.cssText = "position:fixed;inset:0;z-index:500;background:rgba(0,0,0,.8);display:flex;align-items:center;justify-content:center;padding:14px;cursor:zoom-out"; z.innerHTML = `<img src="${esc(u)}" style="max-width:100%;max-height:100%;border-radius:8px">`; z.onclick = () => z.remove(); document.body.appendChild(z); }
 function render(){
   const unread = posts.filter(p=>!p.readAt).length;
   const F = [["unread","未読（" + unread + "）"],["all","すべて（" + posts.length + "）"],["staff","内勤から"],["cast","キャストから"]];
@@ -90,7 +96,8 @@ function render(){
         <span class="tag ${p.source}">${p.source === "cast" ? "キャスト" : "内勤"}</span>
         <span class="tag">${esc(KIND[p.kind] || p.kind)}</span>${p.app ? `<span class="tag">${esc(p.app)}</span>` : ""}
         <span>${p.author ? "👤 " + esc(p.author) : "名前なし"}</span></div>
-      <div class="body">${esc(p.body)}</div>
+      <div class="body">${esc(fbSplit(p.body).text)}</div>
+      ${fbSplit(p.body).imgs.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 8px">${fbSplit(p.body).imgs.map(x => fbUrls[x] ? `<img src="${esc(fbUrls[x])}" alt="画像" style="width:120px;height:90px;object-fit:cover;border-radius:8px;border:1.5px solid #ffc2d1;cursor:zoom-in" onclick="fbZoom(this.src)">` : `<span style="font-size:12px;color:#999">📷 画像（読みこみ中）</span>`).join("")}</div>` : ""}
       <textarea class="memo" placeholder="自分用のメモ（対応したこと など）" onchange="act(${p.id},'memo',this.value)">${esc(p.memo)}</textarea>
       <div class="acts">
         <button class="btn sub" onclick="act(${p.id},'${p.readAt ? "unread" : "read"}')">${p.readAt ? "未読にもどす" : "✓ 既読にする"}</button>
