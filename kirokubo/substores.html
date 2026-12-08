@@ -155,6 +155,8 @@ let GOAL = null;
 async function goalLoad(){
   try{ const r = await sb.from("kb_settings").select("value").eq("key", "gokumon_goal").maybeSingle(); GOAL = (r && r.data && r.data.value) || null; }catch(e){ GOAL = null; }
   if(!GOAL || !GOAL.years) GOAL = JSON.parse(JSON.stringify(GOAL_DEF));
+  // 12/8：10月・11月のエクセルの数字が保存されていなければ、決まった数字を入れる
+  const y26 = GOAL.years["2026"]; if(y26){ y26.manual = y26.manual || {}; ["10", "11"].forEach(mm => { if(y26.manual[mm] == null) y26.manual[mm] = GOAL_DEF.years["2026"].manual[mm]; }); }
 }
 const goalY = y => (GOAL.years[y] = GOAL.years[y] || { goal: 10000000, manual: {} });
 async function goalSave(){
@@ -167,12 +169,15 @@ function goalRows(y){
   const g = goalY(y), today = KB.bizDateOf(), mt = g.goal / 12, rows = []; let cum = 0;
   for(let m = 1; m <= 12; m++){
     const mm = String(m).padStart(2, "0"), from = `${y}-${mm}-01`, to = new Date(Date.UTC(Number(y), m, 0)).toISOString().slice(0, 10);
-    const app = from >= LIVE_FROM.slice(0, 8) + "01" && from <= today, man = g.manual[mm];
+    // 12/8 店長：10月・11月もエクセルの数字を使う（エクセルの数字が入っている月は、excelTo の月までエクセルが優先）
+    const man = g.manual[mm], inApp = from >= LIVE_FROM.slice(0, 8) + "01" && from <= today;
+    const useEx = man != null && mm <= (g.excelTo || "11"), app = inApp && !useEx;
+    const appV = inApp ? KBA.summary(M, { from: from < LIVE_FROM ? LIVE_FROM : from, to }, ["gokumon"]).sales : null;
     let v = null;
-    if(app) v = KBA.summary(M, { from: from < LIVE_FROM ? LIVE_FROM : from, to }, ["gokumon"]).sales;
+    if(app) v = appV;
     else if(man != null) v = Number(man);
     if(v != null) cum += v;
-    rows.push({ m, mm, v, app, man: man != null ? Number(man) : null, mt, cum: v != null || from <= today ? cum : null, ct: mt * m });
+    rows.push({ m, mm, v, app, appV, man: man != null ? Number(man) : null, mt, cum: v != null || from <= today ? cum : null, ct: mt * m });
   }
   return { g, rows };
 }
@@ -206,9 +211,9 @@ function goalHtml(y){
   const rate = g.goal ? cum / g.goal : null;
   const tbl = rows.map(r => `<tr><td class="l">${r.m}月</td>
       <td>${r.app ? `${r.v != null ? yen(r.v) : "−"}<br><small style="color:#9C8B8F">記録簿${r.man != null && r.man !== Math.round(r.v || 0) ? "（エクセル " + yen(r.man) + "）" : ""}</small>`
-        : `<input class="gin" value="${r.man != null ? r.man : ""}" placeholder="エクセルの数字" inputmode="numeric" onchange="goalSetMonth('${y}','${r.mm}',this.value)">`}</td>
+        : `<input class="gin" value="${r.man != null ? r.man : ""}" placeholder="エクセルの数字" inputmode="numeric" onchange="goalSetMonth('${y}','${r.mm}',this.value)">${r.appV != null ? `<br><small style="color:#9C8B8F">エクセル（記録簿 ${yen(r.appV)}）</small>` : ""}`}</td>
       <td>${yen(r.mt)}</td><td>${r.v != null && r.mt ? pc(r.v / r.mt) : "−"}</td><td>${r.cum != null ? yen(r.cum) : "−"}</td><td>${yen(r.ct)}</td><td>${r.cum != null && g.goal ? pc(r.cum / g.goal) : "−"}</td></tr>`).join("");
-  return `<div class="box"><h3>🎯 ${y}年の目標<small>月間目標＝年間目標÷12・10月からは記録簿の売上（交通費こみ）／その前はエクセルの数字</small></h3>
+  return `<div class="box"><h3>🎯 ${y}年の目標<small>月間目標＝年間目標÷12・11月まではエクセルの数字／12月からは記録簿の売上（交通費こみ）</small></h3>
     <div class="cards" style="margin-bottom:8px">
       <div class="c"><div class="k">年間売上目標</div><div class="v"><input class="gin big" value="${g.goal}" inputmode="numeric" onchange="goalSetGoal('${y}',this.value)">円</div></div>
       <div class="c"><div class="k">月平均目標</div><div class="v">${yen(g.goal / 12)}</div></div>

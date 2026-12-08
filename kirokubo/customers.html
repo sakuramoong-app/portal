@@ -22,6 +22,8 @@
   @media (max-width:900px){ .cols{grid-template-columns:1fr;} }
   .search{display:flex;gap:6px;margin-bottom:8px;}
   .search input{flex:1;font-family:inherit;font-size:16px;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;}
+  .lvs{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:8px;padding:6px 10px;border:1.5px dashed #F0DCE3;border-radius:14px;font-size:13px}
+  .lvs input,.lvs select{font-family:inherit;font-size:14px;padding:5px 8px;border:1.5px solid var(--line);border-radius:9px;background:#fff}
   .flt{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;}
   .list{background:#fff;border:1.5px solid var(--line);border-radius:14px;overflow:hidden;max-height:76vh;overflow-y:auto;}
   .li{padding:9px 12px;border-bottom:1px solid var(--line);cursor:pointer;}
@@ -108,6 +110,13 @@
       <div>
         <div class="search"><input id="q" placeholder="電話番号（下3けたからでも）か名前で探す" oninput="debounceSearch()" autocomplete="off"></div>
         <div class="search"><input id="qp" placeholder="📍 エリア・ホテル名・住所で探す（例：川崎）" oninput="debouncePlace()" autocomplete="off"></div>
+        <div class="lvs" title="お客さんが「前は○日ごろに○○ちゃん」と言ったときに探す">
+          <b>📅 前回</b>
+          <input type="date" id="lvD" onchange="lastVisitSearch()">
+          <select id="lvR" onchange="lastVisitSearch()"><option value="0">その日だけ</option><option value="3" selected>前後3日</option><option value="7">前後1週間</option><option value="31">前後1か月</option></select>
+          <select id="lvC" onfocus="lvFillCasts()" onchange="lastVisitSearch()"><option value="">👩 キャスト（だれでも）</option></select>
+          <button class="btn btn-ghost btn-sm" onclick="lastVisitSearch()">🔍 探す</button>
+        </div>
         <div class="flt">
           <button class="chip on" data-f="all" onclick="setFilter('all')">ぜんぶ</button>
           <button class="chip" data-f="ng" onclick="setFilter('ng')">⚠️ 店NG</button>
@@ -181,6 +190,53 @@ async function placeSearch(){
       <div class="nm">${esc(x.name || "（名前なし）")}${x.ng ? '<span class="badge b-ng">⚠️ 店NG</span>' : ""}<small style="color:var(--sub);font-weight:600;margin-left:6px">${x.biz_date ? md(x.biz_date) : ""}</small></div>
       <div class="sub">📍 ${esc([x.area, x.place].filter(Boolean).join(" "))}${Number(x.transport) ? `　🚕 ${yen(x.transport)}` : ""}　<small>${esc(x.src)}</small></div></div>`).join("")
     : `<div class="empty">見つかりません</div>`;
+}
+/* 📅 12/8 スタッフ案：「前回は○日ごろ、○○ちゃん」から探す（記録簿の予約＋台帳エクセルの履歴）
+   ・日付（前後○日）とキャストで絞る。キャストは選ばなくてもいい。お客さん1人に1行、その期間に来た日とキャストを出す */
+function lvFillCasts(){
+  const s = $("lvC"); if(s.options.length > 1) return;
+  const nm = c => c.official_name || c.temp_name || "";
+  const l = M.casts.filter(c => nm(c)).sort((a, b) => (a.status === "left") - (b.status === "left") || String(a.kana || nm(a)).localeCompare(String(b.kana || nm(b)), "ja"));
+  s.insertAdjacentHTML("beforeend", l.map(c => `<option value="${esc(c.id)}">${esc(nm(c))}${c.status === "left" ? "（退店）" : ""}</option>`).join(""));
+}
+const lvAdd = (d, k) => { const t = new Date(d + "T12:00:00Z"); t.setUTCDate(t.getUTCDate() + k); return t.toISOString().slice(0, 10); };
+async function lvReadAll(mk){ let out = []; for(let i = 0; ; i += 1000){ const p = q(await mk().range(i, i + 999)) || []; out = out.concat(p); if(p.length < 1000) break; } return out; }
+async function lastVisitSearch(){
+  const d = $("lvD").value, k = Number($("lvR").value) || 0, cid = $("lvC").value;
+  if(!d){ $("listHint").textContent = "📅 日付を入れてください（だいたいでOK。前後○日で探します）"; return; }
+  $("q").value = ""; $("qp").value = "";
+  const from = lvAdd(d, -k), to = lvAdd(d, k), key = [d, k, cid].join("|");
+  $("listHint").textContent = "探しています…";
+  let rs = [], hs = [];
+  try{
+    [rs, hs] = await Promise.all([
+      lvReadAll(() => { const x = sb.from("kb_reservations").select("customer_id,biz_date,cast_id,store_key,status").eq("deleted", false).not("customer_id", "is", null).gte("biz_date", from).lte("biz_date", to).order("biz_date", { ascending: false }); return cid ? x.eq("cast_id", cid) : x; }),   // 1000件OK：lvReadAll で1000件ずつ全部読む
+      lvReadAll(() => { const x = sb.from("kb_cust_history").select("customer_id,biz_date,cast_id,cast_raw,store_key,status").gte("biz_date", from).lte("biz_date", to).order("biz_date", { ascending: false }); return cid ? x.eq("cast_id", cid) : x; }),   // 1000件OK：lvReadAll で1000件ずつ全部読む
+    ]);
+  }catch(e){ $("listHint").textContent = "探せませんでした：" + (e.message || e); return; }
+  if([$("lvD").value, Number($("lvR").value) || 0, $("lvC").value].join("|") !== key) return;   // 探している間に条件が変わった
+  // お客さん1人ずつ、来た日（同じ日・同じキャストは1つに）
+  const by = new Map();
+  rs.concat(hs).forEach(r => {
+    if(!r.customer_id || !r.biz_date) return;
+    const v = by.get(r.customer_id) || []; const cn = castLabel(r.cast_id) || r.cast_raw || "";
+    if(!v.some(x => x.date === r.biz_date && x.cast === cn)) v.push({ date: r.biz_date, cast: cn, store: r.store_key, st: STATUS[r.status] || "" });
+    by.set(r.customer_id, v);
+  });
+  const ids = [...by.keys()];
+  let cs = [];
+  try{ for(let i = 0; i < ids.length; i += 200) cs = cs.concat(q(await sb.from("kb_customers").select("id,name,phone,ng").in("id", ids.slice(i, i + 200))) || []); }
+  catch(e){ $("listHint").textContent = "お客さんを読めませんでした：" + (e.message || e); return; }
+  // その日に近い順
+  const dist = v => Math.min(...v.map(x => Math.abs((new Date(x.date) - new Date(d)) / 864e5)));
+  cs = cs.filter(c => by.has(c.id)).sort((a, b) => dist(by.get(a.id)) - dist(by.get(b.id)));
+  const cnm = cid ? castLabel(cid) : "";
+  $("listHint").textContent = `📅 ${md(from)}${k ? "〜" + md(to) : ""}${cnm ? "・" + cnm : ""} に来たお客さん：${cs.length}人（その日に近い順）`;
+  $("list").innerHTML = cs.length ? cs.map(c => { const v = by.get(c.id).sort((a, b) => a.date < b.date ? 1 : -1);
+      return `<div class="li lv-hit" onclick="openCustomer(${c.id})">
+      <div class="nm">${esc(c.name || "（名前なし）")}${c.ng ? '<span class="badge b-ng">⚠️ 店NG</span>' : ""}</div>
+      <div class="sub">📞 ${esc(fmtPhone(c.phone))}　${v.slice(0, 3).map(x => `📅 ${md(x.date).slice(5)} ${esc(x.cast || "キャスト不明")}${x.st ? `（${x.st}）` : ""}`).join("　")}${v.length > 3 ? `　ほか${v.length - 3}回` : ""}</div></div>`; }).join("")
+    : `<div class="empty">見つかりません（日付の幅を広げるか、キャストを「だれでも」にしてみてください）</div>`;
 }
 const mode = a => { const c = {}; a.forEach(v => c[v] = (c[v] || 0) + 1); return Number(Object.keys(c).sort((x, y) => c[y] - c[x])[0]); };
 function setFilter(f){ filter = f; document.querySelectorAll(".flt .chip").forEach(b=>b.classList.toggle("on", b.dataset.f === f));
