@@ -463,9 +463,28 @@
   // ---------- 各アプリを開く ----------
   // 開く直前に refreshSession() で「毎回新しい」トークンを取り、# 以降に付けて開く。
   // （アプリのGASは同じトークンの2回目を拒否する。# 以降はサーバーに送られない）
+  // 🌙 12/9 店長：ダークモードのとき、開いたばかりの白いタブを暗い色にしておく（アプリが出るまでのあいだ）
+  function darkBlank(win) {
+    let dark = false; try { dark = localStorage.getItem("kbDarkMode") === "1"; } catch (e) {}
+    if (!win || !dark) return;
+    try {
+      win.document.write('<!doctype html><html style="background:#17171B;color-scheme:dark"><head><meta charset="utf-8"><title>読みこみ中…</title></head><body style="margin:0;background:#17171B;color:#8E8E98;font:14px sans-serif;display:flex;align-items:center;justify-content:center;height:100vh">読みこみ中…</body></html>');
+      win.document.close();
+    } catch (e) {}
+  }
+  // ふつうのリンク（新しいタブで開くもの）も、ダークモードのときは暗いタブから開く
+  document.addEventListener("click", (e) => {
+    const a = e.target && e.target.closest && e.target.closest('a[target="_blank"]');
+    if (!a || !a.href || /^javascript:/i.test(a.getAttribute("href") || "") || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+    let dark = false; try { dark = localStorage.getItem("kbDarkMode") === "1"; } catch (er) {}
+    if (!dark) return;
+    const w = window.open("", "_blank"); if (!w) return;
+    e.preventDefault(); darkBlank(w); w.opener = null; w.location.href = a.href;
+  });
   async function openApp(app, el) {
     // タブはクリック直後に先に開いておく（await の後に開くと iPhone の Safari がブロックする）
     const win = window.open("", "_blank");
+    darkBlank(win);
     el.disabled = true;
     try {
       if (!(await checkExpiry())) { if (win) win.close(); return; }
