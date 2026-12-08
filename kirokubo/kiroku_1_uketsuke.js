@@ -20,6 +20,9 @@ const VISIT = [["new","新規"],["repeat","店リピ"],["honshi","本指名"]];
 const FREE_SUFFIX = { "":"", free:"フリー", special_free:"特別フリー", event_free:"イベフリー" };
 
 let M = {};              // マスタ一式
+// 👤 12/9 店長：画面の並び（キャスト枠・予約カード）は、内勤ごとにおぼえる（ポータルで選んだ自分の名前ごと）。まだなければ、このPCの前の設定
+function myPrefGet(k){ try{ const op = KB.operatorName() || ""; const v = op ? localStorage.getItem(k + ":" + op) : null; return v != null ? v : localStorage.getItem(k); }catch(e){ return null; } }
+function myPrefSet(k, v){ try{ const op = KB.operatorName() || ""; localStorage.setItem(op ? k + ":" + op : k, v); }catch(e){} }
 let day = "", rows = [], editing = null, curCustomer = null, visit = "new", mediaSel = [];
 let backOv = "", backOvFor = -1, backOvNote = "";   // 報酬を手で直した値と、その理由（予約ごと）
 let cbackOv = "", cbackFor = -1;   // バック表にないランク×コースのとき、受付で入れたコースのバック（予約ごと）

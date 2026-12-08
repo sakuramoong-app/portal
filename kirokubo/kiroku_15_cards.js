@@ -2,8 +2,8 @@
    ・キャンセル・トビ・流れた は、そのキャストの枠のいちばん下にまとめて、たたんでおく（押すと開く）
    ・終わった予約（終了）のカードはグレーに
    ・予約カードの並び順を選べる（開始が早い順／遅い順。この端末に覚える） ---------- */
-function cardSortGet(){ try{ return localStorage.getItem("kbCardSort") || "early"; }catch(e){ return "early"; } }
-function cardSortSet(v){ try{ localStorage.setItem("kbCardSort", v); }catch(e){} renderListTable(); }
+function cardSortGet(){ return myPrefGet("kbCardSort") || "early"; }
+function cardSortSet(v){ myPrefSet("kbCardSort", v); renderListTable(); }
 function cardsTidy(){
   const sel = $("s_cardsort"); if(sel && sel.value !== cardSortGet()) sel.value = cardSortGet();
   const late = cardSortGet() === "late", rowOf = id => rows.find(r => String(r.id) === String(id));

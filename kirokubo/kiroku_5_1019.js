@@ -388,7 +388,7 @@ sortRows = function(list){
     : mode === "endLate" ? en(b) - en(a)
     : st(a) - st(b));
 };
-setSort = function(v){ try{ localStorage.setItem("kirokuSort", v); }catch(e){} renderList(); };
+setSort = function(v){ myPrefSet("kirokuSort", v); renderList(); };
 // 全体を見たい：名前を押すと、その子の予約を追加（キャストの枠の窓はなくした）
 jumpCast = function(castId){ if(castId && KB.CAN_EDIT) newBookingFor(castId, ""); };
 

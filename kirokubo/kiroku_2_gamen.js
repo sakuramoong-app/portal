@@ -223,7 +223,7 @@ function showView(v){
   document.querySelectorAll("#tabs button[data-v]").forEach(b=>b.classList.toggle("on", b.dataset.v === v));
 }
 (function(){ let v = "list"; try{ v = localStorage.getItem("kirokuView") || "list"; }catch(e){} setTimeout(()=>showView(v), 0); })();   // 基本は予約一覧
-(function(){ try{ const s = localStorage.getItem("kirokuSort"); if(s && $("s_sort")) $("s_sort").value = s; }catch(e){} })();
+(function(){ try{ const s = myPrefGet("kirokuSort"); if(s && $("s_sort")) $("s_sort").value = s; }catch(e){} })();
 
 const __loadDay = loadDay;
 loadDay = async function(){
@@ -360,7 +360,7 @@ function sortRows(list){
     : mode === "endLate" ? en(b) - en(a)
     : st(a) - st(b));
 }
-function setSort(v){ try{ localStorage.setItem("kirokuSort", v); }catch(e){} renderTL(); }
+function setSort(v){ myPrefSet("kirokuSort", v); renderTL(); }
 // キャストで絞る（複数OK）
 function toggleSelCast(k){ if(selCasts.has(k)) selCasts.delete(k); else selCasts.add(k); renderTL(); }
 function clearSearch(){ $("s_time").value = ""; $("s_free").checked = false; selCasts.clear(); playSel.clear(); renderTL(); }
