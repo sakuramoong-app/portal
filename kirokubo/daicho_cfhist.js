@@ -11,23 +11,29 @@ function cfHtmlText(h){
   d.innerHTML = h.replace(/<br\s*\/?>/gi, "\n").replace(/<\/?(p|div|li|h\d|tr)\b[^>]*>/gi, "\n");
   return String(d.textContent || "").replace(/[ \t　]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 }
+//   できたら true。できなかったら false（cfHpWhy に理由）
+let cfHpWhy = "";
 async function cfHpRefresh(c){
-  if(!c || !c.id) return false;
+  cfHpWhy = "";
+  if(!c || !c.id){ cfHpWhy = "キャストがわからない"; return false; }
   try{
-    const hs = (q(await sb.from("hp_casts").select("store_key,hp_no,data").eq("cast_id", c.id).eq("gone", false)) || [])
-      .filter(h => Number(h.hp_no) > 0 && typeof PROF_STORE_OF !== "undefined" && PROF_STORE_OF[h.store_key]);
-    if(!hs.length) return false;
+    const all = q(await sb.from("hp_casts").select("store_key,hp_no,data").eq("cast_id", c.id).eq("gone", false)) || [];
+    if(!all.length){ cfHpWhy = "前に取りこんだ公式HPの控えがない（新しく入った子など）"; return false; }
+    // 在籍番号：控えの番号、なければ台帳の番号
+    const noOf = h => Number(h.hp_no) || Number(c.stores && c.stores[h.store_key] && c.stores[h.store_key].siteNo) || 0;
+    const hs = all.filter(h => noOf(h) > 0 && typeof PROF_STORE_OF !== "undefined" && PROF_STORE_OF[h.store_key]);
+    if(!hs.length){ cfHpWhy = "公式HPの在籍番号がない"; return false; }
     // 確認フォームと同じ順（サクラムーン → ほかの店）で、いちばん先のお店
     const so = k => { const s = (typeof stores !== "undefined" && Array.isArray(stores) ? stores : []).find(x => x.key === k); return s && s.sort != null ? s.sort : 999; };
     const h = hs.sort((a, b) => so(a.store_key) - so(b.store_key))[0];
-    const r = await hpFn({ action: "cast_fields", store: h.store_key, no: Number(h.hp_no) });
-    if(!r || !r.ok || !r.fields) return false;
+    const r = await hpFn({ action: "cast_fields", store: h.store_key, no: noOf(h) });
+    if(!r || !r.ok || !r.fields){ cfHpWhy = "公式HPが読めなかった" + (r && r.error ? "：" + r.error : ""); return false; }
     const f = r.fields, self = cfHtmlText(f.comm1a || f.comm1), mgr = cfHtmlText(f.comm2a || f.comm2);
-    if(!self && !mgr) return false;
+    if(!self && !mgr){ cfHpWhy = "公式HPの紹介文が空"; return false; }
     const data = Object.assign({}, h.data || {}, { comment: self, mgrComment: mgr, introAt: new Date().toISOString() });
     q(await sb.from("hp_casts").update({ data }).eq("cast_id", c.id).eq("store_key", h.store_key));
     return true;
-  }catch(e){ return false; }
+  }catch(e){ cfHpWhy = String((e && e.message) || e); return false; }
 }
 
 // ---------- ① 送った記録 ----------
