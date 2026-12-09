@@ -264,7 +264,7 @@ function renderShare(){
   const el = document.getElementById("share"); if(!el) return;
   const g = shList(shApp());
   el.innerHTML = `<p class="lead">社長と きゃな で同じものを見るリストです。終わったら ✓ を押すと横線がつきます（消さずに残ります）。${SH_CAN ? "文をクリックで直せます。" : "書きかえは「きゃ」「社長」のときだけです。"}</p>
-    <div class="card shgoal"><div class="card-h" style="cursor:default"><span>🎯 全体の目標</span></div><div class="card-b show"><img class="shmap" src="sakura_map.png?v=2" alt="サクラムーン アプリ全体の地図" title="押すと大きく見られます" onclick="wZoom(this.src)">${g.map(shRowHtml).join("") || `<div class="none">（まだありません）</div>`}${shAddHtml(shApp())}</div></div>
+    <div class="card shgoal"><div class="card-h" style="cursor:default"><span>🎯 全体の目標</span></div><div class="card-b show"><img class="shmap" src="sakura_map.png?v=3" alt="サクラムーン アプリ全体の地図" title="押すと大きく見られます" onclick="wZoom(this.src)">${g.map(shRowHtml).join("") || `<div class="none">（まだありません）</div>`}${shAddHtml(shApp())}</div></div>
     <div class="shcols">${SH_WHO.map(w => `<div class="card shcol"><div class="card-h" style="cursor:default"><span>${w === "社長" ? "👑" : "🌸"} ${w}</span></div><div class="card-b show">
       ${SH_SEC.map(([k, l]) => { const a = shApp(w, k), ls = k === "help" ? shList(a).concat(shList(shApp(w, "swap"))) : shList(a); l = shSecLabel(w, k, l); return `<div class="sec">${l} <small>${ls.filter(r => r.kind !== "done").length}</small></div>${ls.map(shRowHtml).join("") || `<div class="none">（なし）</div>`}${shAddHtml(a)}`; }).join("")}
     </div></div>`).join("")}</div>`;
