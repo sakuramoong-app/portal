@@ -73,6 +73,7 @@
   .shgoal{border-color:#F2C94C;background:#FFFDF2;} .shmap{display:block;width:100%;max-width:1100px;margin:0 auto 10px;border-radius:10px;cursor:zoom-in;box-shadow:0 4px 16px rgba(0,0,0,.25);}   /* 12/10：アプリ全体の地図（sakura_map.png） */ .shcol .card-h{font-size:16px;}
   .shrow{display:flex;align-items:center;gap:6px;padding:5px 4px;flex-wrap:wrap;} .shrow + .shrow{border-top:1px dashed var(--line);}
   .shrow input[type=checkbox]{width:18px;height:18px;flex:0 0 auto;cursor:pointer;} .shrow .t{flex:1;font-size:13.5px;line-height:1.5;word-break:break-word;} .shrow .t.can{cursor:text;}
+  .shsubs{margin:0 0 6px 26px;padding-left:10px;border-left:3px solid #F7C6D9;} .shsubs .shrow{padding:3px 4px;} .shsubs .shrow .t{font-size:12.5px;} .shsubs .add input{font-size:12.5px;padding:4px 8px;} .shprog{font-size:11px;font-weight:800;color:#e5638c;background:#FFE6EF;border-radius:99px;padding:1px 8px;} .shprog.all{color:#1a7f37;background:#E3F6E8;}   /* 12/10：小項目 */
   .shrow.dn .t{color:var(--sub);text-decoration:line-through;text-decoration-color:#E5484D;text-decoration-thickness:2.5px;} .shrow .d{font-size:11px;color:var(--sub);}
 </style>
 </head>
@@ -241,12 +242,30 @@ let SH_CAN = CAN || operator === "社長";
 })();
 const shApp = (who, sec) => who ? `🤝${who}|${sec}` : "🤝目標";
 function shList(app){ return shRows.filter(r => r.app === app).sort((a, b) => (a.kind === "done") - (b.kind === "done") || (Number(a.sort) || 0) - (Number(b.sort) || 0) || a.id - b.id); }
+// 12/10 店長：やっていることの大項目に、小項目のチェックリスト（小項目は app = 🤝sub:大項目のID）
+const shSubApp = pid => `🤝sub:${pid}`;
+const shSubs = pid => shList(shSubApp(pid));
 function shRowHtml(r){
-  const dn = r.kind === "done";
-  return `<div class="shrow ${dn ? "dn" : ""}">${SH_CAN ? `<input type="checkbox" ${dn ? "checked" : ""} onchange="shDone(${r.id},this.checked)" title="終わったら ✓">` : `<span>${dn ? "✓" : "・"}</span>`}
-    <span class="t ${SH_CAN ? "can" : ""}" ${SH_CAN ? `onclick="shEdit(${r.id})"` : ""}>${esc(r.title)}</span>${dn && r.done_at ? `<span class="d">✓ ${fmt(r.done_at)}</span>` : ""}
+  const dn = r.kind === "done", sub = /^🤝sub:/.test(r.app), doing = /\|doing$/.test(r.app);
+  const subs = doing ? shSubs(r.id) : [], nd = subs.filter(x => x.kind === "done").length;
+  const row = `<div class="shrow ${dn ? "dn" : ""} ${sub ? "sub" : ""}">${SH_CAN ? `<input type="checkbox" ${dn ? "checked" : ""} onchange="${sub ? `shSubDone(${r.id},this.checked)` : `shDone(${r.id},this.checked)`}" title="終わったら ✓">` : `<span>${dn ? "✓" : "・"}</span>`}
+    <span class="t ${SH_CAN ? "can" : ""}" ${SH_CAN ? `onclick="shEdit(${r.id})"` : ""}>${esc(r.title)}</span>${subs.length ? `<span class="shprog ${nd === subs.length ? "all" : ""}">${nd}/${subs.length}</span>` : ""}${dn && r.done_at ? `<span class="d">✓ ${fmt(r.done_at)}</span>` : ""}
     ${SH_CAN && !dn && /\|want$/.test(r.app) ? `<button class="ib go" onclick="shToDoing(${r.id})" title="やっていることへ">→ やっていることへ</button>` : ""}
     ${SH_CAN ? `<button class="ib" onclick="shDel(${r.id})" title="消す">🗑</button>` : ""}</div>`;
+  if(!doing) return row;
+  return row + `<div class="shsubs">${subs.map(shRowHtml).join("")}${shAddHtml(shSubApp(r.id), "＋ 小項目を足す")}</div>`;
+}
+// 小項目の ✓：ぜんぶ埋まったら、大項目もチェックするか聞く
+async function shSubDone(id, on){
+  const r = shRows.find(x => x.id === id); if(!r) return;
+  const pid = Number(r.app.slice(6)), p = shRows.find(x => x.id === pid), now = new Date().toISOString();
+  const { error } = await sb.from("mgr_items").update({ kind: on ? "done" : "task", done_at: on ? now : null, updated_at: now }).eq("id", id);
+  if(error){ alert("保存できませんでした：" + (error.message || error)); return loadBoard(); }
+  if(on && p && p.kind !== "done" && shSubs(pid).every(x => x.id === id || x.kind === "done")
+     && confirm(`小項目がぜんぶ終わりました。\n大項目「${p.title}」もチェックしますか？`)){
+    return save(sb.from("mgr_items").update({ kind: "done", done_at: now, updated_at: now }).eq("id", pid));
+  }
+  loadBoard();
 }
 // ✨ やりたいこと → 🏃 やっていること（同じ人の列のまま。いちばん下に）12/10 店長
 function shToDoing(id){
@@ -254,10 +273,10 @@ function shToDoing(id){
   const app = r.app.replace(/\|want$/, "|doing"), l = shList(app), s = l.length ? Math.max(...l.map(x => Number(x.sort) || 0)) + 1 : 1;
   save(sb.from("mgr_items").update({ app, sort: s, updated_at: new Date().toISOString() }).eq("id", id));
 }
-function shAddHtml(app){
+function shAddHtml(app, ph){
   if(!SH_CAN) return "";
   const id = "shadd_" + btoa(unescape(encodeURIComponent(app))).replace(/[^a-z0-9]/gi, "");
-  return `<div class="add"><input id="${id}" maxlength="300" placeholder="＋ 足す" onkeydown="if(event.key==='Enter'&&!event.isComposing){event.preventDefault();shAdd(decodeURIComponent('${encodeURIComponent(app)}'),'${id}');}">
+  return `<div class="add"><input id="${id}" maxlength="300" placeholder="${ph || (/\|(want|doing)$/.test(app) ? "＋ 大項目を足す" : "＋ 足す")}" onkeydown="if(event.key==='Enter'&&!event.isComposing){event.preventDefault();shAdd(decodeURIComponent('${encodeURIComponent(app)}'),'${id}');}">
     <button class="ib go" onclick="shAdd(decodeURIComponent('${encodeURIComponent(app)}'),'${id}')">追加</button></div>`;
 }
 function renderShare(){
@@ -274,13 +293,19 @@ function shAdd(app, inputId){
   const l = shList(app), s = l.length ? Math.max(...l.map(r => Number(r.sort) || 0)) + 1 : 1;
   save(sb.from("mgr_items").insert({ kind: "task", app, title: v, sort: s }));
 }
-function shDone(id, on){ save(sb.from("mgr_items").update({ kind: on ? "done" : "task", done_at: on ? new Date().toISOString() : null, updated_at: new Date().toISOString() }).eq("id", id)); }
+function shDone(id, on){
+  const now = new Date().toISOString(), open = on ? shSubs(id).filter(x => x.kind !== "done") : [];
+  // 大項目を ✓ したとき、まだの小項目があれば、ぜんぶチェックするか聞く
+  if(open.length && confirm(`小項目がまだ ${open.length}こ あります。小項目もぜんぶチェックしますか？\n（キャンセル＝大項目だけチェック）`))
+    return save(sb.from("mgr_items").update({ kind: "done", done_at: now, updated_at: now }).in("id", [id].concat(open.map(x => x.id))));
+  save(sb.from("mgr_items").update({ kind: on ? "done" : "task", done_at: on ? now : null, updated_at: now }).eq("id", id));
+}
 function shEdit(id){
   const r = shRows.find(x => x.id === id); if(!r) return;
   const v = prompt("直す", r.title); if(v == null) return; const t = v.trim(); if(!t || t === r.title) return;
   save(sb.from("mgr_items").update({ title: t.slice(0, 300), updated_at: new Date().toISOString() }).eq("id", id));
 }
-function shDel(id){ const r = shRows.find(x => x.id === id); if(!r || !confirm("「" + r.title + "」を消しますか？（もどせません。終わったものは ✓ で残せます）")) return; save(sb.from("mgr_items").delete().eq("id", id)); }
+function shDel(id){ const r = shRows.find(x => x.id === id), ks = shSubs(id); if(!r || !confirm("「" + r.title + "」を消しますか？" + (ks.length ? "（小項目 " + ks.length + "こ も消えます）" : "") + "（もどせません。終わったものは ✓ で残せます）")) return; save(sb.from("mgr_items").delete().in("id", [id].concat(ks.map(x => x.id)))); }
 async function loadBoard(){
   const { data, error } = await sb.from("mgr_items").select("*").order("sort").order("id");
   if(error){
