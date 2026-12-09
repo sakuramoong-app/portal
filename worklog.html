@@ -115,7 +115,7 @@
   </div>
 
   <!-- ===== 🤝 社長と共有のタスク（12/9 店長） ===== -->
-  <div id="shareView" style="display:none"><div id="share"><div class="empty">読み込み中…</div></div></div>
+  <div id="shareView" style="display:none"><div style="text-align:right;margin:0 0 8px"><button type="button" class="btn" style="font-size:13px;padding:6px 12px" onclick="shCopyUrl()">🔗 このタブのURLをコピー（社長に送る用）</button></div><div id="share"><div class="empty">読み込み中…</div></div></div>
 
   <!-- ===== 実績まとめ（GitHub の記録＋ボードの完了から） ===== -->
   <div id="sumView" style="display:none">
@@ -194,6 +194,13 @@ function showTab(t){
   if(t === "share") renderShare();
   if(t === "log" && !logLoaded){ logLoaded = true; load(); }
   if(t === "sum" && !sumLoaded){ sumLoaded = true; loadSummary(); }
+  // 12/10 店長：社長と共有は、URL（worklog.html#share）で直接開ける
+  try{ history.replaceState(null, "", location.pathname + location.search + (t === "share" ? "#share" : "")); }catch(e){}
+}
+if(location.hash === "#share") window.addEventListener("load", () => showTab("share"));
+function shCopyUrl(){
+  const u = location.origin + location.pathname + "#share";
+  navigator.clipboard.writeText(u).then(() => alert("📋 URLをコピーしました\n" + u + "\n（開いた人は、ポータルにログインしてから見られます）"), () => prompt("このURLをコピーしてください", u));
 }
 </script>
 
