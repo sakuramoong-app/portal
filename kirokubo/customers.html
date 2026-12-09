@@ -392,8 +392,10 @@ function paintDetail(){
     </div>
 
     <div class="csec"><h3>📍 よく使う場所</h3>
-      ${c._places.length ? c._places.map(p=>`<div class="pl"><b>${esc(p.area || "")}</b><span>${esc(p.address || "")}</span><span class="src">${p.use_count || 0}回・最後 ${md(p.last_used)}</span>
-        ${p.next_transport != null ? `<span>🚕 次回の交通費 ${yen(p.next_transport)}${p.next_note ? "（" + esc(p.next_note) + "）" : ""}</span>` : ""}${p.map_url ? ` <a href="${esc(p.map_url)}" target="_blank" rel="noopener">📍地図</a>` : ""}</div>`).join("") : `<div class="src">まだありません（予約を保存すると入ります）</div>`}
+      ${c._places.length ? c._places.map(p=> plEditId === p.id ? plFormHtml(p) : `<div class="pl"><b>${esc(p.area || "")}</b><span>${esc(p.address || "")}</span><span class="src">${p.use_count || 0}回・最後 ${md(p.last_used)}</span>
+        ${p.next_transport != null ? `<span>🚕 次回の交通費 ${yen(p.next_transport)}${p.next_note ? "（" + esc(p.next_note) + "）" : ""}</span>` : ""}${p.map_url ? ` <a href="${esc(p.map_url)}" target="_blank" rel="noopener">📍地図</a>` : ""}
+        ${KB.CAN_EDIT ? `<button class="btn btn-ghost btn-sm" onclick="plEdit(${p.id})">✏️ 直す</button><button class="btn btn-danger btn-sm" onclick="plDel(${p.id})">消す</button>` : ""}</div>`).join("") : `<div class="src">まだありません（予約を保存すると入ります）</div>`}
+      ${KB.CAN_EDIT ? (plEditId === "new" ? plFormHtml(null) : `<div style="margin-top:6px"><button class="btn btn-ghost btn-sm" onclick="plEdit('new')">＋ 場所を足す</button></div>`) : ""}
     </div>
 
     <div class="csec"><h3>📜 利用の履歴（新しい順・${all.length}件）</h3>
@@ -637,6 +639,38 @@ async function saveCustomer(){
   }
   try{ q(await sb.from("kb_customers").update(patch).eq("id", cur.id)); toast("保存しました"); await openCustomer(cur.id); search(); }
   catch(e){ toast("保存できませんでした：" + (e.message || e)); }
+}
+// ---------- 📍 よく使う場所を直す・足す・消す（2026/12/9 店長）----------
+let plEditId = null;   // 直している場所の id（"new"＝足す）
+const PL_KIND = [["", "（なし）"], ["love", "🏩 ラブホ"], ["biz", "🏨 ビジホ"], ["home", "🏠 自宅"]];
+function plFormHtml(p){
+  p = p || {}; const st = "font-family:inherit;padding:6px 8px;border-radius:8px;border:1.5px solid var(--line)";
+  return `<div class="plform" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:8px;margin:4px 0;background:#FFF8FB;border:2px solid #F8BBD0;border-radius:10px">
+    <input id="pl_area" placeholder="エリア（例：鶯谷）" maxlength="60" value="${esc(p.area || "")}" style="${st};width:140px">
+    <input id="pl_addr" placeholder="ホテル名・住所" maxlength="200" value="${esc(p.address || "")}" style="${st};flex:1;min-width:180px">
+    <select id="pl_kind" style="${st}">${PL_KIND.map(([k, l]) => `<option value="${k}" ${(p.place_kind || "") === k ? "selected" : ""}>${l}</option>`).join("")}</select>
+    <label style="font-size:12.5px;font-weight:700">🚕 次回の交通費 <input id="pl_tr" type="number" min="0" placeholder="なし" value="${p.next_transport != null ? p.next_transport : ""}" style="${st};width:100px"></label>
+    <input id="pl_note" placeholder="交通費の理由" maxlength="200" value="${esc(p.next_note || "")}" style="${st};width:160px">
+    <input id="pl_map" placeholder="地図のURL" maxlength="500" value="${esc(p.map_url || "")}" style="${st};width:180px">
+    <button class="btn btn-primary btn-sm" onclick="plSave()">💾 保存</button><button class="btn btn-ghost btn-sm" onclick="plEdit(null)">やめる</button></div>`;
+}
+function plEdit(id){ plEditId = id; openCustomer(cur.id); }
+async function plSave(){
+  const area = $("pl_area").value.trim(), address = $("pl_addr").value.trim(), tv = $("pl_tr").value.trim();
+  if(!area && !address){ toast("エリアかホテル名・住所を入れてください"); return; }
+  const o = { area, address, place_kind: $("pl_kind").value, next_transport: tv === "" ? null : Math.max(0, Number(tv) || 0), next_note: $("pl_note").value.trim(), map_url: $("pl_map").value.trim(),
+    updated_at: new Date().toISOString(), updated_by: KB.operatorName() };
+  try{
+    if(plEditId === "new") q(await sb.from("kb_customer_places").insert(Object.assign({ customer_id: cur.id, use_count: 0 }, o)));
+    else q(await sb.from("kb_customer_places").update(o).eq("id", plEditId));
+    plEditId = null; toast("📍 場所を保存しました"); openCustomer(cur.id);
+  }catch(e){ toast(/duplicate|unique/i.test(e.message || "") ? "同じエリア・ホテルの場所がもうあります" : "保存できませんでした：" + (e.message || e)); }
+}
+async function plDel(id){
+  const p = (cur._places || []).find(x => x.id === id);
+  if(!confirm(`「${p ? (p.area || "") + " " + (p.address || "") : "この場所"}」を、よく使う場所から消しますか？\n（今までの予約はそのままです）`)) return;
+  try{ q(await sb.from("kb_customer_places").delete().eq("id", id)); toast("消しました"); openCustomer(cur.id); }
+  catch(e){ toast("消せませんでした：" + (e.message || e)); }
 }
 async function addCastNg(){
   const cid = $("ng_cast").value, reason = $("ng_reason").value.trim();

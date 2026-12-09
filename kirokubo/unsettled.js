@@ -395,20 +395,75 @@ const unsOnly = {};
 function unsOnlyToggle(cid, key, on){ const s = unsOnly[cid] = unsOnly[cid] || new Set(); if(on) s.add(key); else s.delete(key); unsListPaint(); }
 function unsOnlyFoot(cid, l){
   const s = unsOnly[cid]; if(!KB.CAN_EDIT || !s || !s.size) return KB.CAN_EDIT ? `<div class="hint2" style="font-size:11.5px;margin-top:2px">☑ をつけると、未精算だけを今日精算できます（当日お茶・未精算だけ先に精算する子）</div>` : "";
-  const picked = l.filter(x => s.has(x.key)), sum = picked.reduce((a, x) => a + x.amount, 0);
+  const picked = l.filter(x => s.has(x.key)), sum = picked.reduce((a, x) => a + x.amount, 0), v = uoVal[cid] || {};
+  const sel = (k, a) => (v[k] || "") === a ? "selected" : "";
   return `<div class="uonly"><b>💴 未精算だけ精算する</b>（${picked.map(x => UNS_ABC[l.indexOf(x)] || "").join("・")}）　${sum >= 0 ? `<span class="due">💰 投函 ${yen(sum)}</span>` : `<span class="due give">💴 お店から渡す ${yen(-sum)}</span>`}
     <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px">
-      <select id="uo_pl_${cid}">${(typeof PLACES !== "undefined" ? PLACES : ["池袋", "鶯谷", "五反田", "回収"]).map(p => `<option>${p}</option>`).join("")}</select>
-      <input type="number" id="uo_dep_${cid}" placeholder="投函した額" style="width:150px">
-      <select id="uo_cam_${cid}"><option value="">📹 カメラ</option><option value="ok">◎ 確認した</option><option value="ng">× 写っていない</option></select>
-      <label style="font-size:12.5px;font-weight:700">🕒 実際の時刻 <input type="time" id="uo_t_${cid}"></label>
-      <button type="button" class="btn btn-primary btn-sm" onclick="unsOnlySettle('${cid}')">✅ 未精算だけ精算済にする</button></div></div>`;
+      <select id="uo_pl_${cid}" onchange="uoSet('${cid}','pl',this.value)"><option value="">🏪 精算場所</option>${(typeof PLACES !== "undefined" ? PLACES : ["池袋", "鶯谷", "五反田", "回収"]).map(p => `<option ${sel("pl", p)}>${p}</option>`).join("")}</select>
+      <input type="number" id="uo_dep_${cid}" placeholder="投函した額" style="width:150px" value="${esc(v.dep || "")}" onchange="uoSet('${cid}','dep',this.value)">
+      <select id="uo_cam_${cid}" onchange="uoSet('${cid}','cam',this.value)"><option value="">📹 カメラ</option><option value="ok" ${sel("cam", "ok")}>◎ 確認した</option><option value="ng" ${sel("cam", "ng")}>× 写っていない</option></select>
+      <label style="font-size:12.5px;font-weight:700">🕒 実際の時刻 <input type="time" id="uo_t_${cid}" value="${esc(v.t || "")}" onchange="uoSet('${cid}','t',this.value)"></label></div>
+    ${uoPhHtml(cid)}
+    <div style="margin-top:6px"><button type="button" class="btn btn-primary btn-sm" onclick="unsOnlySettle('${cid}')">✅ 未精算だけ精算済にする</button></div></div>`;
 }
+/* 📷 未精算だけの精算にも、精算画面と同じ「写真（または写真なし）・指さし確認・カメラ（ポスティング）」を必須に（12/9 店長：写真なしで完了できてしまう）
+   写真は今日の精算と同じ場所（settle-photos／<営業日>/<キャストid>/）に入れる */
+const uoVal = {}, uoChk = {}, uoBad = {};   // 入れた値（描きなおしても消えない）・✓・✖
+function uoSet(cid, k, val){ const v = uoVal[cid] = uoVal[cid] || {}; v[k] = val; if(k === "dep" && uoChk[cid]) uoChk[cid].delete("cash"); uoPhRepaint(cid); }
+function uoPicked(cid){ const l = unsListItems(cid), s = unsOnly[cid] || new Set(), p = l.filter(x => s.has(x.key)); return { l, p, sum: p.reduce((a, x) => a + x.amount, 0) }; }
+function uoChkItems(cid){
+  const { p, sum } = uoPicked(cid), v = uoVal[cid] || {};
+  if(sum < 0) return [["give", `💴 キャストに <b>${yen(-sum)}</b> 渡した（数えて確認した）`], ["memo", `📝 精算メモを内勤が書いて、回収袋に入れた`]];
+  const days = p.filter(x => x.kind === "day"), rc = p.filter(x => /🧾/.test(String(x.what || (x.raw && x.raw.note) || "")));
+  const it = [["memo", `📝 精算メモが <b>${days.length}枚</b> 入っている${days.length ? "（" + days.map(x => `${unsMd(x.date)} ${yen(x.amount)}`).join("／") + "）" : ""}`],
+    ["cash", `💴 写真のお金を数えた額が、投函した額 <b>${v.dep !== undefined && v.dep !== "" ? yen(Number(v.dep) || 0) : "（まだ入っていない）"}</b> と同じ（投函額 ${yen(sum)}）`]];
+  if(rc.length) it.push(["rcpt", `🧾 領収書 <b>${rc.length}枚</b> が入っている`]);
+  return it;
+}
+function uoChkOk(cid){ const s = uoChk[cid] || new Set(), b = uoBad[cid] || new Set(); return uoChkItems(cid).every(([k]) => s.has(k) || b.has(k)); }
+function uoMark(cid, k, ok, on){
+  const s = uoChk[cid] = uoChk[cid] || new Set(), b = uoBad[cid] = uoBad[cid] || new Set();
+  if(ok){ if(on){ s.add(k); b.delete(k); } else s.delete(k); } else { if(on){ b.add(k); s.delete(k); } else b.delete(k); }
+  uoPhRepaint(cid);
+}
+function uoPhHtml(cid){
+  const { sum } = uoPicked(cid), k = phKey(cid), ed = KB.CAN_EDIT;
+  if(sum >= 0 && !(k in phCache)){ phCache[k] = null; setTimeout(() => phLoad(cid), 0); }
+  const list = phCache[k] || [], s = uoChk[cid] || new Set(), b = uoBad[cid] || new Set(), noPh = sum >= 0 && !!noPhoto[cid];
+  const chk = noPh ? "" : `<div class="phchk ${uoChkOk(cid) ? "ok" : ""}"><div class="phchkh">📋 ${sum < 0 ? "返金の確認（全部 ✓ しないと精算済にできません）" : "写真の指さし確認（1つずつ ✓ か ✖ を選ばないと精算済にできません）"}</div>
+    ${uoChkItems(cid).map(([kk, lb]) => `<div class="phrow ${b.has(kk) ? "bad" : ""}"><label><input type="checkbox" ${s.has(kk) ? "checked" : ""} ${ed ? "" : "disabled"} onchange="uoMark('${cid}','${kk}',true,this.checked)"> ${lb}</label>${sum < 0 ? "" : `<button type="button" class="phbad ${b.has(kk) ? "on" : ""}" ${ed ? "" : "disabled"} onclick="uoMark('${cid}','${kk}',false,${!b.has(kk)})">✖ まちがっている</button>`}</div>`).join("")}</div>`;
+  if(sum < 0) return `<div id="uoph-${cid}">${chk}</div>`;
+  return `<div id="uoph-${cid}"><div class="phbox" ${ed ? `tabindex="0" onpaste="phPaste(event,'${cid}')"` : ""}>
+    <div class="phh">📷 お金・領収書の写真 <b style="color:#c0392b;font-size:12px">（必須）</b> <small>${phCache[k] === null ? "読みこみ中…" : list.length ? list.length + "枚" : "まだありません"}</small></div>
+    ${!list.length && ed ? `<label class="nophoto"><input type="checkbox" ${noPhoto[cid] ? "checked" : ""} onchange="noPhoto['${cid}'] = this.checked; uoPhRepaint('${cid}')"> 📷 写真なし（キャストがくれなかった）</label>` : ""}
+    ${list.length ? `<div class="phthumbs">${list.map(p => `<span class="pht"><a href="${p.url}" target="_blank" rel="noopener"><img src="${p.url}" alt="写真" loading="lazy"></a>${ed ? `<button type="button" class="phdel" title="この写真を消す" onclick="phDel('${cid}','${p.name}')">×</button>` : ""}</span>`).join("")}</div>` : ""}
+    ${ed ? `<div class="phbtns"><label class="btn btn-ghost btn-sm">📷 写真をとる<input type="file" accept="image/*" capture="environment" hidden onchange="phFiles(this,'${cid}')"></label>
+      <label class="btn btn-ghost btn-sm">🖼 写真を選ぶ<input type="file" accept="image/*" multiple hidden onchange="phFiles(this,'${cid}')"></label>
+      <small class="phhint">PCは、この枠をクリックしてから Ctrl＋V で貼り付けられます</small></div>` : ""}</div>${chk}</div>`;
+}
+function uoPhRepaint(cid){ const el = document.getElementById("uoph-" + cid); if(el){ try{ el.outerHTML = uoPhHtml(cid); }catch(e){} } }
+// 必須がそろっているか（そろっていなければ、知らせる文）
+function uoNeed(cid, place, cam){
+  const { sum } = uoPicked(cid);
+  if(!place) return "🏪 精算場所（池袋・鶯谷・五反田・回収）をえらんでから精算済にしてください";
+  if(sum >= 0){
+    const ph = phCache[phKey(cid)];
+    if(!noPhoto[cid] && !(ph && ph.length)) return ph === null ? "📷 写真を読みこみ中です。少し待ってから、もう一度押してください" : "📷 お金・領収書の写真を入れるか、「写真なし（キャストがくれなかった）」にチェックしてから精算済にしてください";
+    if(place !== "回収" && !["ok", "ng"].includes(cam || "")) return "📹 ポスティングは、監視カメラを見て「◎ 確認した」か「× 写っていない」をえらんでから精算済にしてください";
+    if(!noPhoto[cid] && !uoChkOk(cid)) return "📋 写真を見て、精算メモの枚数・お金・領収書を1つずつ「✓」か「✖ まちがっている」を選んでから精算済にしてください";
+  } else if(!uoChkOk(cid)) return "📋 返金の確認を全部 ✓ してから精算済にしてください";
+  return "";
+}
+// 写真を入れた・消したら、未精算だけの精算の枠も描きなおす
+{ const __phR = phRepaint; phRepaint = function(id){ __phR.apply(this, arguments); try{ uoPhRepaint(id); }catch(e){} }; }
 async function unsOnlySettle(cid){
   const l = unsListItems(cid), s = unsOnly[cid] || new Set(), picked = l.filter(x => s.has(x.key)); if(!picked.length) return;
   const sum = picked.reduce((a, x) => a + x.amount, 0), place = $("uo_pl_" + cid).value, dv = $("uo_dep_" + cid).value;
   const dep = dv === "" ? null : Number(dv) || 0, diff = dep != null ? dep - sum : null;
   const labels = picked.map(x => unsLine(x, l.indexOf(x), cid));
+  const need = uoNeed(cid, place, $("uo_cam_" + cid).value);
+  if(need){ toast(need); const w = document.getElementById("uoph-" + cid); if(w) w.scrollIntoView({ block: "center", behavior: "smooth" }); return; }
+  const phTxt = sum < 0 ? "\n📋 返金の確認 ✓" : noPhoto[cid] ? "\n📷 写真なし（キャストがくれなかった）" : "\n📋 写真の指さし確認 ✓" + ((uoBad[cid] || new Set()).size ? "（✖ まちがっている：" + [...uoBad[cid]].map(k => ({ memo: "精算メモ", cash: "お金", rcpt: "領収書" })[k] || k).join("・") + "）" : "");
   // 📦 封筒は、まとめた日のうち いちばん新しい日の封筒（12/3 店長：セリナ 11/23 お釣り＋11/29＋12/1 を 12/2 16:43 に受け取り → 12/1 の封筒）
   //    その日を「ふつうの精算（ほかの日を合算）」にする。受け取った日・時刻は settled_at と receivedOn に残す
   const host = picked.filter(x => x.kind === "day").sort((p, q) => String(q.date).localeCompare(String(p.date)))[0] || null;
@@ -438,9 +493,9 @@ async function unsOnlySettle(cid){
     if(diff && UNS !== null) q(await sb.from("kb_unsettled").insert({ cast_id: cid, biz_date: envDay, amount: -diff, source: "auto", created_by: by,
       note: diff < 0 ? "未精算の精算で投函が足りなかった（投函 " + yen(dep) + "／" + yen(sum) + "）" : "未精算の精算で多く投函した（投函 " + yen(dep) + "／" + yen(sum) + "）" }));
     // 今日のこの子の精算の備考にも残す（今日の精算は「精算済」にはしない）
-    await unsLogOther(day, cid, `💴 未精算だけ精算しました（${place}）\n${labels.join("／")}\n→ 合計 ${sum >= 0 ? "投函 " + yen(sum) : "お店から渡す " + yen(-sum)}` + (dep != null ? `／投函した額 ${yen(dep)}` : ""), null, { at, kind: "late", place, amount: dep, cam });
+    await unsLogOther(day, cid, `💴 未精算だけ精算しました（${place}）\n${labels.join("／")}\n→ 合計 ${sum >= 0 ? "投函 " + yen(sum) : "お店から渡す " + yen(-sum)}` + (dep != null ? `／投函した額 ${yen(dep)}` : "") + phTxt, null, { at, kind: "late", place, amount: dep, cam });
   }catch(e){ toast("精算できませんでした：" + (e.message || e)); return; }
-  delete unsOnly[cid]; toast(`✅ ${castName(cid)} の未精算を精算しました`);
+  delete unsOnly[cid]; delete uoVal[cid]; delete uoChk[cid]; delete uoBad[cid]; toast(`✅ ${castName(cid)} の未精算を精算しました`);
   if(typeof loadDay === "function") await loadDay(); await unsLoad();
 }async function unsAdd(){
   const cid = $("un_cast").value, amt = Math.abs(Number($("un_amt").value) || 0), d = $("un_day").value, kind = $("un_kind").value, alert = ($("un_alert") || {}).value || "";

@@ -1712,6 +1712,13 @@ async function saveRes(){
       if(ng) cu.ng_reason = cn; else if(cn && $("f_ng").value !== "2") cu.note = cn;   // キャストNGの理由は、お客さんメモには入れない
       if(customerId) q(await sb.from("kb_customers").update(cu).eq("id", customerId));
       else customerId = q(await sb.from("kb_customers").insert(cu).select("id").single()).id;
+      // 🏷 はじめてのお客さん：登録の前に選んだタグをつける（12/9 店長。kiroku_30_newtag.js）
+      if(customerId && typeof newCustTags !== "undefined" && newCustTags.length && !(curCustomer && curCustomer.id === customerId)){
+        try{ const ex = q(await sb.from("kb_customers").select("tags").eq("id", customerId).maybeSingle()) || {};
+          const tg = [...new Set((Array.isArray(ex.tags) ? ex.tags : []).concat(newCustTags))];
+          q(await sb.from("kb_customers").update({ tags: tg, updated_by: by }).eq("id", customerId)); newCustTags = []; }
+        catch(e){ toast("タグを保存できませんでした：" + (e.message || e)); }
+      }
       // 🙅 キャストNG（選んでいるキャストだけ）：キャストごとのNGに足す（同じキャストにもうあれば足さない）2026/11/4
       const ngCast = $("f_cast").value;
       if($("f_ng").value === "2" && customerId && ngCast){

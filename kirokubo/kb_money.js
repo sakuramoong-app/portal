@@ -101,7 +101,18 @@
       mine.forEach(r => { out[teamOf(r.created_by)] += (r.total || 0) - (Number(bk(r)) || 0); });
       try{ if(mine[0]) out[teamOf(mine[0].created_by)] += zappiOf(id) || 0; }catch(e){}
     });
+    (rs || []).forEach(r => { const a = trSalesAdj(r); if(a) out[teamOf(r.created_by)] += a; });   // 🏦 振込（12/9）
     return out;
   }
-  window.KBM = { KB_BONUS_RX, isLive, backOf, zappiAuto, gensen, rulesOn, zappiExempt, calcCast, dropByTeam, teamOf };
+  /* 🏦 振込と売上（2026/12/9 店長：12/4 りん の振込が、完了前に売上に入っていた）
+     ・振込待ち・社長の確認待ち：振込の額は、まだお店に入っていないので売上（店落ち）から引く
+     ・✅ 振込処理完了：もらい忘れ → ふつうに売上に入る／キャンセル料 → 振込の額 − キャストバック を、その予約の営業日の売上に入れる
+     ・キャストの精算（calcCast）は今までどおり（ここは売上の数字だけ） */
+  function trSalesAdj(r){
+    const st = r && r.transfer_status, amt = n0(r && r.transfer_amount);
+    if(!st || !amt) return 0;
+    if(isLive(r)) return st === "done" ? 0 : -amt;
+    return st === "done" ? amt - n0(r.transfer_back) : 0;
+  }
+  window.KBM = { KB_BONUS_RX, isLive, backOf, zappiAuto, gensen, rulesOn, zappiExempt, calcCast, dropByTeam, teamOf, trSalesAdj };
 })();

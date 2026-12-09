@@ -69,6 +69,11 @@
   .apptag{flex:0 0 auto;font-size:10.5px;font-weight:800;color:#7a6468;border-radius:99px;padding:2px 8px;white-space:nowrap;}
   .kindtag{flex:0 0 auto;font-size:12px;}
   .back{position:fixed;left:12px;bottom:12px;background:#fff;color:#e5638c;border:1.5px solid #ffc2d1;border-radius:99px;padding:8px 14px;font-size:13px;font-weight:800;text-decoration:none;box-shadow:0 4px 14px rgba(229,99,140,.2);}
+  .shcols{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start;} @media (max-width:700px){.shcols{grid-template-columns:1fr;}}
+  .shgoal{border-color:#F2C94C;background:#FFFDF2;} .shcol .card-h{font-size:16px;}
+  .shrow{display:flex;align-items:center;gap:6px;padding:5px 4px;flex-wrap:wrap;} .shrow + .shrow{border-top:1px dashed var(--line);}
+  .shrow input[type=checkbox]{width:18px;height:18px;flex:0 0 auto;cursor:pointer;} .shrow .t{flex:1;font-size:13.5px;line-height:1.5;word-break:break-word;} .shrow .t.can{cursor:text;}
+  .shrow.dn .t{color:var(--sub);text-decoration:line-through;text-decoration-color:#E5484D;text-decoration-thickness:2.5px;} .shrow .d{font-size:11px;color:var(--sub);}
 </style>
 </head>
 <body>
@@ -78,6 +83,7 @@
     <button class="tab on" id="tabBoard" onclick="showTab('board')">📋 ボード</button>
     <button class="tab" id="tabLog" onclick="showTab('log')">🕒 作業ログ（自動）</button>
     <button class="tab" id="tabSum" onclick="showTab('sum')">📊 実績まとめ</button>
+    <button class="tab" id="tabShare" onclick="showTab('share')">🤝 社長と共有</button>
   </div>
 
   <!-- ===== ボード ===== -->
@@ -107,6 +113,9 @@
     <div class="filters" id="filters"></div>
     <div id="list"><div class="empty">読み込み中…</div></div>
   </div>
+
+  <!-- ===== 🤝 社長と共有のタスク（12/9 店長） ===== -->
+  <div id="shareView" style="display:none"><div id="share"><div class="empty">読み込み中…</div></div></div>
 
   <!-- ===== 実績まとめ（GitHub の記録＋ボードの完了から） ===== -->
   <div id="sumView" style="display:none">
@@ -180,6 +189,9 @@ function showTab(t){
   document.getElementById("boardView").style.display = t === "board" ? "" : "none";
   document.getElementById("logView").style.display = t === "log" ? "" : "none";
   document.getElementById("sumView").style.display = t === "sum" ? "" : "none";
+  document.getElementById("tabShare").classList.toggle("on", t === "share");
+  document.getElementById("shareView").style.display = t === "share" ? "" : "none";
+  if(t === "share") renderShare();
   if(t === "log" && !logLoaded){ logLoaded = true; load(); }
   if(t === "sum" && !sumLoaded){ sumLoaded = true; loadSummary(); }
 }
@@ -203,14 +215,57 @@ function appList(){
   const extra = [...new Set(rows.filter(r=>r.app && !APPS.includes(r.app)).map(r=>r.app))];
   return APPS.concat(extra);
 }
+/* ---------- 🤝 社長と共有のタスク（2026/12/9 店長）
+   ・いちばん上に「全体の目標」。その下に 社長／きゃな の2列。それぞれ「やっていること・やりたいこと・一時的な社長の補助機能・いずれ交代すること」
+   ・終わったら ✓ で横線（消さずに残す）。店長ボードと同じ mgr_items に入れる（app が「🤝…」） ---------- */
+let shRows = [];
+const SH_WHO = ["社長", "きゃな"];
+const SH_SEC = [["doing", "🏃 やっていること"], ["want", "✨ やりたいこと"], ["help", "🧰 一時的な社長の補助機能"], ["swap", "🔁 いずれ交代すること"]];
+const SH_CAN = CAN || operator === "社長";
+const shApp = (who, sec) => who ? `🤝${who}|${sec}` : "🤝目標";
+function shList(app){ return shRows.filter(r => r.app === app).sort((a, b) => (a.kind === "done") - (b.kind === "done") || (Number(a.sort) || 0) - (Number(b.sort) || 0) || a.id - b.id); }
+function shRowHtml(r){
+  const dn = r.kind === "done";
+  return `<div class="shrow ${dn ? "dn" : ""}">${SH_CAN ? `<input type="checkbox" ${dn ? "checked" : ""} onchange="shDone(${r.id},this.checked)" title="終わったら ✓">` : `<span>${dn ? "✓" : "・"}</span>`}
+    <span class="t ${SH_CAN ? "can" : ""}" ${SH_CAN ? `onclick="shEdit(${r.id})"` : ""}>${esc(r.title)}</span>${dn && r.done_at ? `<span class="d">✓ ${fmt(r.done_at)}</span>` : ""}
+    ${SH_CAN ? `<button class="ib" onclick="shDel(${r.id})" title="消す">🗑</button>` : ""}</div>`;
+}
+function shAddHtml(app){
+  if(!SH_CAN) return "";
+  const id = "shadd_" + btoa(unescape(encodeURIComponent(app))).replace(/[^a-z0-9]/gi, "");
+  return `<div class="add"><input id="${id}" maxlength="300" placeholder="＋ 足す" onkeydown="if(event.key==='Enter'&&!event.isComposing){event.preventDefault();shAdd(decodeURIComponent('${encodeURIComponent(app)}'),'${id}');}">
+    <button class="ib go" onclick="shAdd(decodeURIComponent('${encodeURIComponent(app)}'),'${id}')">追加</button></div>`;
+}
+function renderShare(){
+  const el = document.getElementById("share"); if(!el) return;
+  const g = shList(shApp());
+  el.innerHTML = `<p class="lead">社長と きゃな で同じものを見るリストです。終わったら ✓ を押すと横線がつきます（消さずに残ります）。${SH_CAN ? "文をクリックで直せます。" : "書きかえは「きゃ」「社長」のときだけです。"}</p>
+    <div class="card shgoal"><div class="card-h" style="cursor:default"><span>🎯 全体の目標</span></div><div class="card-b show">${g.map(shRowHtml).join("") || `<div class="none">（まだありません）</div>`}${shAddHtml(shApp())}</div></div>
+    <div class="shcols">${SH_WHO.map(w => `<div class="card shcol"><div class="card-h" style="cursor:default"><span>${w === "社長" ? "👑" : "🌸"} ${w}</span></div><div class="card-b show">
+      ${SH_SEC.map(([k, l]) => { const a = shApp(w, k), ls = shList(a); return `<div class="sec">${l} <small>${ls.filter(r => r.kind !== "done").length}</small></div>${ls.map(shRowHtml).join("") || `<div class="none">（なし）</div>`}${shAddHtml(a)}`; }).join("")}
+    </div></div>`).join("")}</div>`;
+}
+function shAdd(app, inputId){
+  const el = document.getElementById(inputId), v = el ? el.value.trim() : ""; if(!v) return;
+  const l = shList(app), s = l.length ? Math.max(...l.map(r => Number(r.sort) || 0)) + 1 : 1;
+  save(sb.from("mgr_items").insert({ kind: "task", app, title: v, sort: s }));
+}
+function shDone(id, on){ save(sb.from("mgr_items").update({ kind: on ? "done" : "task", done_at: on ? new Date().toISOString() : null, updated_at: new Date().toISOString() }).eq("id", id)); }
+function shEdit(id){
+  const r = shRows.find(x => x.id === id); if(!r) return;
+  const v = prompt("直す", r.title); if(v == null) return; const t = v.trim(); if(!t || t === r.title) return;
+  save(sb.from("mgr_items").update({ title: t.slice(0, 300), updated_at: new Date().toISOString() }).eq("id", id));
+}
+function shDel(id){ const r = shRows.find(x => x.id === id); if(!r || !confirm("「" + r.title + "」を消しますか？（もどせません。終わったものは ✓ で残せます）")) return; save(sb.from("mgr_items").delete().eq("id", id)); }
 async function loadBoard(){
   const { data, error } = await sb.from("mgr_items").select("*").order("sort").order("id");
   if(error){
     document.getElementById("apps").innerHTML = `<div class="empty">読み込めませんでした。ポータルからログインし直してください。</div>`;
     return;
   }
-  rows = data || [];
-  renderBoard();
+  rows = (data || []).filter(r => !/^🤝/.test(r.app || ""));   // 🤝 社長と共有は、ボードには出さない（別のタブ）
+  shRows = (data || []).filter(r => /^🤝/.test(r.app || ""));
+  renderBoard(); if(document.getElementById("shareView").style.display !== "none") renderShare();
   // 「これ終わった？」のために、公開の記録（作業ログ）も読んでおく
   if(!logLoaded){ logLoaded = true; try{ await load(); }catch(e){} renderBoard(); }
 }
@@ -504,7 +559,7 @@ async function loadSummary(){
   }
   cacheSet(cache);
   let done = [];
-  try{ const { data } = await sb.from("mgr_items").select("app,title,done_at,created_at").eq("kind", "done").order("done_at"); done = data || []; }catch(e){}
+  try{ const { data } = await sb.from("mgr_items").select("app,title,done_at,created_at").eq("kind", "done").order("done_at"); done = (data || []).filter(r => !/^🤝/.test(r.app || "")); }catch(e){}
   const resetTxt = rateReset ? `${String(rateReset.getHours()).padStart(2, "0")}:${String(rateReset.getMinutes()).padStart(2, "0")}ごろ` : "1時間ほどたってから";
   if(!commits.length){ el.innerHTML = `<div class="empty">GitHub の記録を読めませんでした。<br>GitHub は1時間に読める回数に上限があります。${resetTxt}に開き直してください。<br><small>（一度読めたら、このブラウザが覚えておくので、次からはほとんど読みにいきません）</small></div>`; return; }
   commits.sort((a, b)=>a.at - b.at);

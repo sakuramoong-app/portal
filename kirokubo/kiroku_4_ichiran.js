@@ -202,6 +202,7 @@ function dropParts(rs, zappiOf){
     mine.forEach(r => { part[night(r) ? 1 : 0] += (r.total || 0) - (Number(backOf(r)) || 0); });
     try{ part[mine[0] && night(mine[0]) ? 1 : 0] += zappiOf(id) || 0; }catch(e){}
   });
+  (rs || []).forEach(r => { const a = KBM.trSalesAdj ? KBM.trSalesAdj(r) : 0; if(a) part[night(r) ? 1 : 0] += a; });   // 🏦 振込待ちは売上に入れない・完了で入れる（12/9 店長）
   return part;
 }
 function renderToday(){
