@@ -689,12 +689,14 @@ copyDetail = function(id){
   lines.push("📖 投函のしかた：https://sakuramoong-app.github.io/portal/kirokubo/posting.html", "", "お疲れさまでした🌸");
   navigator.clipboard.writeText(lines.join("\n")).then(() => toast("📋 精算明細をコピーしました"), () => alert(lines.join("\n")));
 };
-settleCanvas = function(id){
+settleCanvas = function(id, opt){
   const P = settleParts(id), c = P.c, d = P.d;
   const S = 2, W = 560, PAD = 28, FONT = '"Hiragino Maru Gothic ProN","M PLUS Rounded 1c","Yu Gothic","Meiryo",sans-serif';
+  // 12/10 店長：キャストアプリに送る画像は、キャンセル・流れた・トビの行を出さない（キャストの気持ちに影響するので）。番号はつめる
+  const RES = opt && opt.hideOff ? P.res.filter(r => !r.off).map((r, i) => ({ ...r, no: i + 1 })) : P.res;
   // 描くもの： [種類, ...]。高さを先に数える
   const ops = [];
-  P.res.forEach(r => {
+  RES.forEach(r => {
     ops.push(["job", `${r.no}本目`, r.head, r.off ? (r.st === "cancel" ? "キャンセル" : r.st === "flowed" ? "流れた" : "トビ") : "", r.off, r.id, r.no]);
     if(r.off) return;
     ops.push(["jrow", "お客さんの総額" + (r.vk ? "（" + r.vk + "）" : ""), yen(r.guest)]);

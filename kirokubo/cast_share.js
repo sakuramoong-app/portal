@@ -23,6 +23,7 @@ function castShareLines(id){
   const L = [`【精算】${d.getUTCMonth() + 1}/${d.getUTCDate()}(${DOW[d.getUTCDay()]})`];
   c.all.forEach(r => {
     const off = r.status === "cancel" || r.status === "tobi" || r.status === "flowed";
+    if(off) return;   // 12/10 店長：キャンセル・流れた・トビはキャストに出さない
     L.push(`・${hm(r.start_at)} ${storeLabel(r.store_key)} ${r.course}${/^\d+$/.test(r.course) ? "分" : ""}${r.extension_count ? " 延長" + r.extension_count : ""}　${off ? (r.status === "cancel" ? "キャンセル" : r.status === "flowed" ? "流れた" : "トビ") : "報酬 " + yen(backOf(r))}`);
   });
   L.push("", `報酬　${yen(c.reward)}`);
@@ -50,7 +51,7 @@ function csImage(id){
         const a = rcptListOf(id);
         if(a.length){ NOTE = `※領収書（${rcptText(a)}）も必ずいっしょに投函・お渡しください`; had = MEMO_NOTE.includes(NOTE); if(!had) MEMO_NOTE.push(NOTE); }
       }
-      const cv = settleCanvas(id);
+      const cv = settleCanvas(id, { hideOff: true });   // 12/10：キャンセル・流れた・トビの行は出さない
       // 12/10：何本目の行の高さ（画像の高さに対する割合）。キャストアプリで、その横に予約を開くボタンを出す
       const marks = (cv.marks || []).filter(m => m.id != null).map(m => ({ id: String(m.id), no: m.no, t: Math.round(m.y / cv.marksH * 10000) / 10000 }));
       cv.toBlob(b => { if(b){ b.marks = marks; ok(b); } else ng(new Error("画像が作れませんでした")); }, "image/png");
