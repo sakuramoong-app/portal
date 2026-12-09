@@ -613,8 +613,10 @@ async function trStatus(id, st){
       if(r.cast_id){ const x = await sb.from("kb_cast_days").select("settled,settle_snapshot,settle_log").eq("biz_date", r.biz_date).eq("cast_id", r.cast_id).maybeSingle(); cd = x.data || {}; }
       // 振込を引く前に精算済にしていた（もらい忘れが精算のあとでわかった）→ キャストは多く払っているので、振込の額を返す
       const settledWithout = live && cd.settled && !(((cd.settle_snapshot || {}).trIds) || []).includes(r.id);
-      const refund = (Number(r.transfer_back) || 0) + (settledWithout ? Number(r.transfer_amount) : 0);
-      const why = [r.transfer_back ? "キャストバック " + yen(r.transfer_back) : "", settledWithout ? "精算済のあとの振込 " + yen(r.transfer_amount) : ""].filter(Boolean).join("＋");
+      // 🏦 振込待ちのまま精算した予約は、バックを渡していない → 振込が来たので、ここでバックを渡す（2026/12/10 店長）
+      const pendBack = live && cd.settled && ((((cd.settle_snapshot || {}).trPendIds) || []).includes(r.id)) ? (Number(backOf(r)) || 0) : 0;
+      const refund = (Number(r.transfer_back) || 0) + (settledWithout ? Number(r.transfer_amount) : 0) + pendBack;
+      const why = [r.transfer_back ? "キャストバック " + yen(r.transfer_back) : "", settledWithout ? "精算済のあとの振込 " + yen(r.transfer_amount) : "", pendBack ? "振込待ちで渡していなかったバック " + yen(pendBack) : ""].filter(Boolean).join("＋");
       if(!confirm(`振込処理完了にしますか？（振込 ${yen(r.transfer_amount)}）` + (refund && r.cast_id ? `\n${castName(r.cast_id)} にお釣り ${yen(refund)}（${why}）を未精算に入れます` : ""))){ renderList(); return; }
       let uid = null;
       if(refund && r.cast_id){

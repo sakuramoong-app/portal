@@ -38,7 +38,11 @@
     const prevSum = k => prevParts.reduce((a, p) => a + n0(p[k]), 0);
     // 報酬：手で直した報酬があればそれ（OP込みの金額として扱う）
     let reward = 0, option = 0;
-    live.forEach(r => {
+    // 🏦 振込待ち・社長の確認待ち（完了前）の予約のバックは、まだキャストに渡さない（振り込まれなければ渡さない。2026/12/10 店長）
+    //   振込処理完了にしたとき、もう精算済ならお釣り（未精算）でバックを渡す（kiroku_29_transfer.js）
+    const trPend = r => !!r.transfer_status && r.transfer_status !== "done" && n0(r.transfer_amount) > 0;
+    const trPendIds = live.filter(trPend).map(r => r.id);
+    live.filter(r => !trPend(r)).forEach(r => {
       if(r.back_override != null) reward += r.back_override;
       else { reward += (r.course_back || 0) + (r.extra_back || 0); option += (r.option_back || 0); }
     });
@@ -61,7 +65,7 @@
     const exempt = zappiExempt(rules, day);
     // 雑費は1日まとめて計算して、前の精算で払った分を引く（②だけで計算すると多くなったり少なくなったりするので）
     const zFull = rr => zappiAuto(rr.reduce((a, r) => a + (r.back_override != null ? r.back_override : (r.course_back || 0) + (r.extra_back || 0) + (r.option_back || 0)), 0));
-    const zappiA = exempt ? 0 : (prevParts.length ? Math.max(0, zFull(allLive) - prevSum("zappi")) : zappiAuto(reward + option));
+    const zappiA = exempt ? 0 : (prevParts.length ? Math.max(0, zFull(allLive.filter(r => !trPend(r))) - prevSum("zappi")) : zappiAuto(reward + option));
     const zappi = cd.zappi_override != null ? Math.max(0, cd.zappi_override - prevSum("zappi")) : zappiA;
     const plusItems = Array.isArray(cd.plus_items) ? cd.plus_items : [];
     const minusItems = Array.isArray(cd.minus_items) ? cd.minus_items : [];
@@ -87,7 +91,7 @@
     const snapDep = cd.settled && !prevParts.length && cd.settle_snapshot ? cd.settle_snapshot.deposited : null;
     const deposited = cd.deposited != null ? cd.deposited : snapDep != null ? Number(snapDep) : null;
     const diff = deposited != null ? deposited - drop : null;   // マイナス＝未精算／プラス＝お釣り
-    return { partNo: prevParts.length + 1, prevParts, allLive, transferPaid, trIds, all, live, cd, reward, option, transportBack, why, exempt, zappiAuto: zappiA, zappi, plusItems, minusItems, plus, bonus, minus, takeHome, total, cardPaid, cardUnconfirmed, drop, withholding, provisional, shopDrop, realDrop, deposited, diff };
+    return { partNo: prevParts.length + 1, prevParts, allLive, transferPaid, trIds, trPendIds, all, live, cd, reward, option, transportBack, why, exempt, zappiAuto: zappiA, zappi, plusItems, minusItems, plus, bonus, minus, takeHome, total, cardPaid, cardUnconfirmed, drop, withholding, provisional, shopDrop, realDrop, deposited, diff };
   }
   /* 🌞🌙 店落ちを「受けた内勤」で分ける（2026/11/14 店長）：🌞＝きゃ・らん・すや が受けた予約／🌙＝わか・かみ が受けた予約
      ・予約の created_by（受付した人）で分ける。合計は今までの店落ち（暫定＋雑費）と同じ（どちらでもない人の分は other）
@@ -111,8 +115,8 @@
   function trSalesAdj(r){
     const st = r && r.transfer_status, amt = n0(r && r.transfer_amount);
     if(!st || !amt) return 0;
-    // 12/10 店長：お金が入る前にキャストに払うことはない → 引くのは店の取り分まで（マイナスにしない）
-    if(isLive(r)) return st === "done" ? 0 : -Math.min(amt, Math.max(0, n0(r.total) - backOf(r)));
+    // 12/10 店長：振り込まれなければキャストにもバックを渡さない → 振込待ちの予約は、売上（総額−報酬）に入れない（マイナスにしない）
+    if(isLive(r)) return st === "done" ? 0 : -Math.max(0, n0(r.total) - backOf(r));
     return st === "done" ? amt - n0(r.transfer_back) : 0;
   }
   // 振込待ち（完了前）の予約の、まだ入っていない額（総額から引く。集計・分析の「売上」用）

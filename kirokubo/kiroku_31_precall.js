@@ -26,21 +26,45 @@ function pcText(cid){
   const { l } = pcState(cid), card = l.length && l.every(r => r.payment === "card" || r.payment === "card_paid");
   const theft = card ? "※【盗難対策】部屋内ではキャストさん及びお客様どちらもお風呂やトイレにも貴重品を肌身離さず持ち歩くよう心がけてください。\n【お金を盗られる事件が実際にありました。気を付けましょう】"
     : "※【盗難・料金貰い忘れ対策】料金はお会いして最初にいただいてください。\n部屋内ではキャストさん及びお客様どちらもお風呂やトイレにも貴重品を肌身離さず持ち歩くよう心がけてください。\n【お金を盗られる事件が実際にありました。気を付けましょう】";
-  return `お疲れさまです！\n明日の前日の確認電話全ていただきました。\n明日もよろしくお願いいたします！\n\n${l.map(pcResText).join("\n\n")}\n\n${theft}`;
+  const nums = l.map((r, i) => PC_WAIT.includes(r.status) ? "①②③④⑤⑥⑦⑧⑨⑩"[i] || "(" + (i + 1) + ")" : "").filter(Boolean);
+  let head;
+  if(!nums.length) head = "明日の前日の確認電話全ていただきました。";
+  else {
+    const s = pcSel(cid), why = (s.note || "").trim();
+    head = `明日の前日の確認電話${nums.join("と")}がまだきていません\n` + (s.none ? `${why || "（理由）"}の為連絡していませんが念のため共有です。進捗あればまた連絡いたします`
+      : `お客様へ連絡済みですが、進捗あればまた連絡いたします${why ? "\n" + why : ""}`);
+  }
+  return `お疲れさまです！\n${head}\n明日もよろしくお願いいたします！\n\n${l.map(pcResText).join("\n\n")}\n\n${theft}`;
 }
-function pcCopy(cid){
-  const t = pcText(cid), ok = () => toast(`📋 ${castName(cid)} さんに送る文（前日確電ぜんぶ来た）をコピーしました`);
+/* 📞 まだ来ていないとき：お客さんへの連絡（複数えらべる）＋ 自由に書く欄（12/10 店長）。この画面（この端末）で覚えておく。コピーしたら予約の備考にも残す */
+const PC_ACT = [["call", "📞 電話した"], ["rusu", "📼 留守電入れた"], ["sms", "💬 SMS送った"], ["none", "🚫 連絡していない"]];
+function pcKey(cid){ return "kbPc:" + day + ":" + cid; }
+function pcSel(cid){ try{ return JSON.parse(localStorage.getItem(pcKey(cid)) || "{}") || {}; }catch(e){ return {}; } }
+function pcSet(cid, k, v){ const s = pcSel(cid); s[k] = v; try{ localStorage.setItem(pcKey(cid), JSON.stringify(s)); }catch(e){} if(k !== "note") pcPaint(); }
+async function pcCopy(cid){
+  const t = pcText(cid), { l, left } = pcState(cid);
+  const ok = () => toast(`📋 ${castName(cid)} さんに送る文（${left ? "前日確電まだ" : "前日確電ぜんぶ来た"}）をコピーしました`);
   if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok, () => window.prompt("ここから選んでコピーしてください", t));
   else window.prompt("ここから選んでコピーしてください", t);
+  if(left && KB.CAN_EDIT && typeof pushLog === "function"){   // まだの予約の備考に、お客さんへの連絡を残す
+    const s = pcSel(cid), acts = PC_ACT.filter(([k]) => s[k]).map(([, lb]) => lb.replace(/^\S+\s/, "")), why = (s.note || "").trim();
+    const txt = `📞 前日確電まだ：${acts.join("・") || "（連絡の記録なし）"}${why ? "（" + why + "）" : ""}／キャストに共有`;
+    for(const r of l.filter(r => PC_WAIT.includes(r.status))){ try{ await pushLog(r.id, txt); }catch(e){} }
+  }
 }
 function pcPaint(){
-  document.querySelectorAll(".pcchip").forEach(e => e.remove());
+  document.querySelectorAll(".pcchip,.pcbar").forEach(e => e.remove());
   if(!pcFuture() || !KB.CAN_EDIT) return;
   [...new Set((rows || []).map(r => r.cast_id).filter(Boolean))].forEach(cid => {
-    const box = document.querySelector(`#cb-${CSS.escape(cid)} .chL`); if(!box) return;
+    const blk = document.getElementById("cb-" + cid), box = blk && blk.querySelector(".chL"); if(!box) return;
     const { l, left } = pcState(cid); if(!l.length) return;
-    box.insertAdjacentHTML("beforeend", left ? `<span class="pcchip wait" title="前日確認電話・メールがまだの予約">📞 前日確電 あと${left}件</span>`
+    box.insertAdjacentHTML("beforeend", left ? `<button type="button" class="pcchip wait" onclick="event.stopPropagation();pcCopy('${cid}')" title="前日確認電話がまだの予約があります。キャストに共有する文（まだの番号・お客さんへの連絡・予約の詳しいこと・盗難の文）をコピー">📞 前日確電 あと${left}件 📋</button>`
       : `<button type="button" class="pcchip ok" onclick="event.stopPropagation();pcCopy('${cid}')" title="前日の確認電話がぜんぶ来ました。キャストに送る文（予約の詳しいこと・盗難の文）をコピー">📋 前日確電ぜんぶ来た文</button>`);
+    if(left){
+      const s = pcSel(cid), ch = blk.querySelector(".ch");
+      (ch || box).insertAdjacentHTML("afterend", `<div class="pcbar" onclick="event.stopPropagation()"><b>📞 前日確電まだ・お客さんへ：</b>${PC_ACT.map(([k, lb]) => `<label class="${s[k] ? "on" : ""}"><input type="checkbox" ${s[k] ? "checked" : ""} onchange="pcSet('${cid}','${k}',this.checked)">${lb}</label>`).join("")}
+        <input class="pcnote" maxlength="200" placeholder="${s.none ? "連絡していない理由（文に入ります）" : "自由に書く（文に入ります）"}" value="${esc(s.note || "")}" oninput="pcSet('${cid}','note',this.value)"></div>`);
+    }
   });
 }
 { const __rlPc = renderListTable; renderListTable = function(){ const r = __rlPc.apply(this, arguments); try{ pcPaint(); }catch(e){} return r; }; }
@@ -52,6 +76,9 @@ function pcPaint(){
   return res; }; }
 document.head.insertAdjacentHTML("beforeend", `<style>
   .pcchip{display:inline-block;margin-left:6px;font-family:inherit;font-weight:800;font-size:12px;border-radius:99px;padding:2px 10px;white-space:nowrap;vertical-align:middle}
-  .pcchip.wait{background:#F3EEF0;color:#8a6b75;border:1.5px solid #E6DADE}
+  .pcchip.wait{background:#FFF3C4;color:#8A6100;border:2px solid #F2C94C;cursor:pointer} .pcchip.wait:hover{background:#FFE9A0}
+  .pcbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 10px 6px;padding:6px 10px;background:#FFFBEA;border:1.5px dashed #F2C94C;border-radius:12px;font-size:12.5px}
+  .pcbar label{display:inline-flex;gap:3px;align-items:center;border:1.5px solid #E6DADE;background:#fff;border-radius:99px;padding:2px 10px;font-weight:800;cursor:pointer} .pcbar label.on{background:#FFE3EC;border-color:#E9A3BA;color:#B0213F}
+  .pcbar input[type=checkbox]{width:15px;height:15px} .pcbar .pcnote{flex:1;min-width:180px;font-family:inherit;font-size:13px;padding:4px 8px;border:1.5px solid #E6DADE;border-radius:8px}
   .pcchip.ok{background:#E3F6E8;color:#1E7A3C;border:2px solid #2E9E4A;cursor:pointer} .pcchip.ok:hover{background:#CDEFD6}
 </style>`);

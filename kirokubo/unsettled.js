@@ -41,7 +41,7 @@ function kbSumParts(parts){
   PART_SUM_KEYS.forEach(k => { const vals = parts.map(p => p[k]).filter(v => v != null); s[k] = vals.length ? vals.reduce((a, v) => a + (Number(v) || 0), 0) : null; });
   const last = parts[parts.length - 1] || {};
   ["by", "at", "paidOn"].forEach(k => { if(last[k] != null) s[k] = last[k]; });
-  s.uns = parts.flatMap(p => p.uns || []); s.trIds = parts.flatMap(p => p.trIds || []); s.resIds = parts.flatMap(p => p.resIds || []);
+  s.uns = parts.flatMap(p => p.uns || []); s.trIds = parts.flatMap(p => p.trIds || []); s.trPendIds = parts.flatMap(p => p.trPendIds || []); s.resIds = parts.flatMap(p => p.resIds || []);
   return s;
 }
 // 精算済なのに、そのあとでふえた予約（キャンセル・トビは数えない）
@@ -278,7 +278,7 @@ settle = async function(id, stay){   // stay：精算して、そのあとも待
   const labels = picked.map(x => unsLine(x, open.indexOf(x), id));
   const snap = { reward: c.reward, option: c.option, transportBack: c.transportBack, plus: c.plus, zappi: c.zappi, minus: c.minus,
                  takeHome: c.takeHome, total: c.total, cardPaid: c.cardPaid, drop: c.drop, withholding: c.withholding,
-                 shopDrop: c.shopDrop, bonus: c.bonus || 0, realDrop: c.realDrop, deposited: c.deposited, diff, by, at, transferPaid: c.transferPaid || 0, trIds: c.trIds || [],
+                 shopDrop: c.shopDrop, bonus: c.bonus || 0, realDrop: c.realDrop, deposited: c.deposited, diff, by, at, transferPaid: c.transferPaid || 0, trIds: c.trIds || [], trPendIds: c.trPendIds || [],   // 🏦 振込待ちでバックを渡していない予約（12/10）
                  uns: picked.map((x, i) => ({ kind: x.kind, date: x.date, amount: x.amount, id: x.raw.id || null, label: labels[i] })), due };
   // ② この精算に入れた予約を覚える。前の精算（①…）があれば、合計した数字にして parts に並べる
   snap.resIds = c.live.map(r => r.id); snap.part = (c.partNo || 1); snap.place = place;   // どこで精算したか（②のときに①を出す）
@@ -290,7 +290,7 @@ settle = async function(id, stay){   // stay：精算して、そのあとも待
       if(x.kind === "day"){
         const s2 = Object.assign({}, { reward: x.raw.c.reward, option: x.raw.c.option, takeHome: x.raw.c.takeHome, total: x.raw.c.total, cardPaid: x.raw.c.cardPaid, drop: x.raw.c.drop, zappi: x.raw.c.zappi, transportBack: x.raw.c.transportBack, plus: x.raw.c.plus, minus: x.raw.c.minus, withholding: x.raw.c.withholding, realDrop: x.raw.c.realDrop }, { paidOn: day, by, at });
         // ② その日の前の精算（①…）があれば合わせる（のこした予約だけを、あとで精算したとき）
-        s2.resIds = (x.raw.c.live || []).map(r => r.id); s2.shopDrop = x.raw.c.shopDrop; s2.transferPaid = x.raw.c.transferPaid || 0;
+        s2.resIds = (x.raw.c.live || []).map(r => r.id); s2.shopDrop = x.raw.c.shopDrop; s2.transferPaid = x.raw.c.transferPaid || 0; s2.trIds = x.raw.c.trIds || []; s2.trPendIds = x.raw.c.trPendIds || [];
         const s2all = (x.raw.c.prevParts || []).length ? kbSumParts(x.raw.c.prevParts.concat([s2])) : s2;
         await unsLogOther(x.date, id, txt, { settled: true, settled_at: at, settled_by: by, settle_place: place, settle_snapshot: s2all }, { at, kind: "late", place, amount: x.amount, cam: camNow });
       } else {
@@ -476,7 +476,7 @@ async function unsOnlySettle(cid){
       if(x.kind === "day"){
         const s2 = { reward: x.raw.c.reward, option: x.raw.c.option, takeHome: x.raw.c.takeHome, total: x.raw.c.total, cardPaid: x.raw.c.cardPaid, drop: x.raw.c.drop, zappi: x.raw.c.zappi, transportBack: x.raw.c.transportBack, plus: x.raw.c.plus, minus: x.raw.c.minus, withholding: x.raw.c.withholding, realDrop: x.raw.c.realDrop, by, at, receivedOn: day };
         if(x !== host) s2.paidOn = envDay;   // ほかの日は、いちばん新しい日の封筒に合算
-        s2.resIds = (x.raw.c.live || []).map(r => r.id); s2.shopDrop = x.raw.c.shopDrop; s2.transferPaid = x.raw.c.transferPaid || 0;   // ② 前の精算と合わせる
+        s2.resIds = (x.raw.c.live || []).map(r => r.id); s2.shopDrop = x.raw.c.shopDrop; s2.transferPaid = x.raw.c.transferPaid || 0; s2.trIds = x.raw.c.trIds || []; s2.trPendIds = x.raw.c.trPendIds || [];   // ② 前の精算と合わせる
         const s2all = (x.raw.c.prevParts || []).length ? kbSumParts(x.raw.c.prevParts.concat([s2])) : s2;
         if(x === host){   // この日の封筒に、ほかの日・未精算・お釣りをいっしょに（ふつうの合算の精算と同じ形）
           const others = picked.filter(y => y !== host);
