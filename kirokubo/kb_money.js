@@ -111,8 +111,11 @@
   function trSalesAdj(r){
     const st = r && r.transfer_status, amt = n0(r && r.transfer_amount);
     if(!st || !amt) return 0;
-    if(isLive(r)) return st === "done" ? 0 : -amt;
+    // 12/10 店長：お金が入る前にキャストに払うことはない → 引くのは店の取り分まで（マイナスにしない）
+    if(isLive(r)) return st === "done" ? 0 : -Math.min(amt, Math.max(0, n0(r.total) - backOf(r)));
     return st === "done" ? amt - n0(r.transfer_back) : 0;
   }
-  window.KBM = { KB_BONUS_RX, isLive, backOf, zappiAuto, gensen, rulesOn, zappiExempt, calcCast, dropByTeam, teamOf, trSalesAdj };
+  // 振込待ち（完了前）の予約の、まだ入っていない額（総額から引く。集計・分析の「売上」用）
+  const trPending = r => isLive(r) && r.transfer_status && r.transfer_status !== "done" ? Math.min(n0(r.transfer_amount), n0(r.total)) : 0;
+  window.KBM = { KB_BONUS_RX, isLive, backOf, zappiAuto, gensen, rulesOn, zappiExempt, calcCast, dropByTeam, teamOf, trSalesAdj, trPending };
 })();

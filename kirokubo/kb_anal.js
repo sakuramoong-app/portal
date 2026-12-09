@@ -43,6 +43,7 @@
     const resOf = {};
     all.forEach(r => { if(r.cast_id && !DEAD.includes(r.status)) (resOf[r.biz_date + "|" + r.cast_id] = resOf[r.biz_date + "|" + r.cast_id] || []).push(r); });
     const D = [], zapOf = {}, bonOf = {};
+    const trP = r => window.KBM && KBM.trPending ? KBM.trPending(r) : 0, trA = r => window.KBM && KBM.trSalesAdj && !DEAD.includes(r.status) ? KBM.trSalesAdj(r) : 0;   // 🏦 振込待ち（12/10）
     const keys = new Set([...Object.keys(plan), ...Object.keys(resOf), ...(cds || []).filter(c => !today || c.biz_date <= today).map(c => c.biz_date + "|" + c.cast_id)]);
     keys.forEach(k => {
       const [d, id] = k.split("|"); const p = plan[k], cd = cdOf[k] || {}, rs = resOf[k] || [];
@@ -58,14 +59,15 @@
       const bonus = window.KBM && KBM.KB_BONUS_RX ? (Array.isArray(cd.plus_items) ? cd.plus_items : []).filter(b => KBM.KB_BONUS_RX.test(String(b && b.label || ""))).reduce((a, b) => a + n0(b.amount), 0) : 0;   // 🏠 待機場所ボーナスは報酬（12/4）
       bonOf[k] = rs.length ? bonus / rs.length : 0;
       D.push({ d, cast_id: id, cast: nameOf(id), hours: absent || !real ? 0 : Math.max(0, real.end - real.start), absent, ocha: !absent && !rs.length,
-               cnt: rs.length, total, reward: reward + (rs.length ? bonus : 0), zappi, drop: total - reward - (rs.length ? bonus : 0) + zappi });
+               // 🏦 振込待ち（完了前）は売上に入れない（12/10 店長）
+               cnt: rs.length, total: total - rs.reduce((a, r) => a + trP(r), 0), reward: reward + (rs.length ? bonus : 0), zappi, drop: total - reward - (rs.length ? bonus : 0) + zappi + rs.reduce((a, r) => a + trA(r), 0) });
     });
     const R = all.map(r => {
       const k = r.biz_date + "|" + r.cast_id, live = !DEAD.includes(r.status), back = live ? backOf(r) + (bonOf[k] || 0) : 0;   // 🏠 待機場所ボーナスは、その日の予約で同じだけ分けて報酬に
       return { id: r.id, d: r.biz_date, cast_id: r.cast_id || null, cast: r.cast_id ? nameOf(r.cast_id) : "（キャスト未定）", store: r.store_key || "", dummy: r.dummy_name || "",
                course: r.course || "", visit: r.visit_kind || "", status: r.status || "", live, customer_id: r.customer_id || null,
-               total: live ? n0(r.total) : 0, lostYen: live ? 0 : n0(r.total), back, zappi: live ? (zapOf[k] || 0) : 0,
-               drop: live ? n0(r.total) - back + (zapOf[k] || 0) : 0, hour: jstHour(r.start_at), dow: dowOf(r.biz_date), start_at: r.start_at || "", end_at: r.end_at || "",
+               total: live ? n0(r.total) - trP(r) : 0, lostYen: live ? 0 : n0(r.total), back, zappi: live ? (zapOf[k] || 0) : 0,
+               drop: live ? n0(r.total) - back + (zapOf[k] || 0) + trA(r) : 0, hour: jstHour(r.start_at), dow: dowOf(r.biz_date), start_at: r.start_at || "", end_at: r.end_at || "",
                // 🏦 キャンセル料の振込：「振込処理完了」になったら売上に入れる（件数には数えない）2026/11/30 店長
                fee: !live && r.transfer_status === "done" ? n0(r.transfer_amount) : 0, feeBack: !live && r.transfer_status === "done" ? n0(r.transfer_back) : 0 };
     });

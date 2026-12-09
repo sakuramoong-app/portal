@@ -220,7 +220,9 @@ function appList(){
    ・終わったら ✓ で横線（消さずに残す）。店長ボードと同じ mgr_items に入れる（app が「🤝…」） ---------- */
 let shRows = [];
 const SH_WHO = ["社長", "きゃな"];
-const SH_SEC = [["doing", "🏃 やっていること"], ["want", "✨ やりたいこと"], ["help", "🧰 一時的な社長の補助機能"], ["swap", "🔁 いずれ交代すること"]];
+// 12/10 店長：「いずれ交代すること」はなし。補助機能は 社長の列＝きゃなの補助（いずれ交代）／きゃなの列＝社長の補助
+const SH_SEC = [["doing", "🏃 やっていること"], ["want", "✨ やりたいこと"], ["help", "🧰 一時的な社長の補助機能"]];
+const shSecLabel = (w, k, l) => w === "社長" && k === "help" ? "🧰 一時的なきゃなの補助機能（いずれ交代）" : l;
 const SH_CAN = CAN || operator === "社長";
 const shApp = (who, sec) => who ? `🤝${who}|${sec}` : "🤝目標";
 function shList(app){ return shRows.filter(r => r.app === app).sort((a, b) => (a.kind === "done") - (b.kind === "done") || (Number(a.sort) || 0) - (Number(b.sort) || 0) || a.id - b.id); }
@@ -228,7 +230,14 @@ function shRowHtml(r){
   const dn = r.kind === "done";
   return `<div class="shrow ${dn ? "dn" : ""}">${SH_CAN ? `<input type="checkbox" ${dn ? "checked" : ""} onchange="shDone(${r.id},this.checked)" title="終わったら ✓">` : `<span>${dn ? "✓" : "・"}</span>`}
     <span class="t ${SH_CAN ? "can" : ""}" ${SH_CAN ? `onclick="shEdit(${r.id})"` : ""}>${esc(r.title)}</span>${dn && r.done_at ? `<span class="d">✓ ${fmt(r.done_at)}</span>` : ""}
+    ${SH_CAN && !dn && /\|want$/.test(r.app) ? `<button class="ib go" onclick="shToDoing(${r.id})" title="やっていることへ">→ やっていることへ</button>` : ""}
     ${SH_CAN ? `<button class="ib" onclick="shDel(${r.id})" title="消す">🗑</button>` : ""}</div>`;
+}
+// ✨ やりたいこと → 🏃 やっていること（同じ人の列のまま。いちばん下に）12/10 店長
+function shToDoing(id){
+  const r = shRows.find(x => x.id === id); if(!r) return;
+  const app = r.app.replace(/\|want$/, "|doing"), l = shList(app), s = l.length ? Math.max(...l.map(x => Number(x.sort) || 0)) + 1 : 1;
+  save(sb.from("mgr_items").update({ app, sort: s, updated_at: new Date().toISOString() }).eq("id", id));
 }
 function shAddHtml(app){
   if(!SH_CAN) return "";
@@ -242,7 +251,7 @@ function renderShare(){
   el.innerHTML = `<p class="lead">社長と きゃな で同じものを見るリストです。終わったら ✓ を押すと横線がつきます（消さずに残ります）。${SH_CAN ? "文をクリックで直せます。" : "書きかえは「きゃ」「社長」のときだけです。"}</p>
     <div class="card shgoal"><div class="card-h" style="cursor:default"><span>🎯 全体の目標</span></div><div class="card-b show">${g.map(shRowHtml).join("") || `<div class="none">（まだありません）</div>`}${shAddHtml(shApp())}</div></div>
     <div class="shcols">${SH_WHO.map(w => `<div class="card shcol"><div class="card-h" style="cursor:default"><span>${w === "社長" ? "👑" : "🌸"} ${w}</span></div><div class="card-b show">
-      ${SH_SEC.map(([k, l]) => { const a = shApp(w, k), ls = shList(a); return `<div class="sec">${l} <small>${ls.filter(r => r.kind !== "done").length}</small></div>${ls.map(shRowHtml).join("") || `<div class="none">（なし）</div>`}${shAddHtml(a)}`; }).join("")}
+      ${SH_SEC.map(([k, l]) => { const a = shApp(w, k), ls = k === "help" ? shList(a).concat(shList(shApp(w, "swap"))) : shList(a); l = shSecLabel(w, k, l); return `<div class="sec">${l} <small>${ls.filter(r => r.kind !== "done").length}</small></div>${ls.map(shRowHtml).join("") || `<div class="none">（なし）</div>`}${shAddHtml(a)}`; }).join("")}
     </div></div>`).join("")}</div>`;
 }
 function shAdd(app, inputId){
