@@ -51,7 +51,9 @@ function csImage(id){
         if(a.length){ NOTE = `※領収書（${rcptText(a)}）も必ずいっしょに投函・お渡しください`; had = MEMO_NOTE.includes(NOTE); if(!had) MEMO_NOTE.push(NOTE); }
       }
       const cv = settleCanvas(id);
-      cv.toBlob(b => b ? ok(b) : ng(new Error("画像が作れませんでした")), "image/png");
+      // 12/10：何本目の行の高さ（画像の高さに対する割合）。キャストアプリで、その横に予約を開くボタンを出す
+      const marks = (cv.marks || []).filter(m => m.id != null).map(m => ({ id: String(m.id), no: m.no, t: Math.round(m.y / cv.marksH * 10000) / 10000 }));
+      cv.toBlob(b => { if(b){ b.marks = marks; ok(b); } else ng(new Error("画像が作れませんでした")); }, "image/png");
     }catch(e){ ng(e); }
     finally{ if(NOTE && !had){ const i = MEMO_NOTE.indexOf(NOTE); if(i >= 0) MEMO_NOTE.splice(i, 1); } }
   });
@@ -67,16 +69,20 @@ function csUns(id, st){
 }
 async function csSend(id){
   const x = castShareLines(id), st = csState(id), path = `${id}/${day}.png`;
-  let img = "";
+  let img = "", marks = [];
   try{
     const b = await csImage(id);
+    marks = b.marks || [];
     const up = await sb.storage.from("cast-settle").upload(path, b, { upsert: true, contentType: "image/png" });
     if(up.error) throw up.error;
     img = path;
   }catch(e){ console.warn("精算の画像を送れませんでした（文だけ送ります）", e); }
-  q(await sb.from("kb_cast_settle_share").upsert({ cast_id: id, biz_date: day, lines: x.lines, take_home: x.takeHome, state: st, img_path: img,
+  const row = { cast_id: id, biz_date: day, lines: x.lines, take_home: x.takeHome, state: st, img_path: img,
     uns: csUns(id, st),   // 📒 未精算リスト（内勤の画面と同じ＋この日がまだ未精算なら、この日も）
-    shared_at: new Date().toISOString(), shared_by: (KB.operatorName && KB.operatorName()) || "" }, { onConflict: "cast_id,biz_date" }));
+    shared_at: new Date().toISOString(), shared_by: (KB.operatorName && KB.operatorName()) || "", marks: img ? marks : [] };
+  let res = await sb.from("kb_cast_settle_share").upsert(row, { onConflict: "cast_id,biz_date" });
+  if(res.error && /marks/.test(res.error.message || "")){ delete row.marks; res = await sb.from("kb_cast_settle_share").upsert(row, { onConflict: "cast_id,biz_date" }); }   // SQL 1023 の前
+  q(res);
   CS.shared[id + "|" + day] = true;
   return st;
 }

@@ -695,7 +695,7 @@ settleCanvas = function(id){
   // 描くもの： [種類, ...]。高さを先に数える
   const ops = [];
   P.res.forEach(r => {
-    ops.push(["job", `${r.no}本目`, r.head, r.off ? (r.st === "cancel" ? "キャンセル" : r.st === "flowed" ? "流れた" : "トビ") : "", r.off]);
+    ops.push(["job", `${r.no}本目`, r.head, r.off ? (r.st === "cancel" ? "キャンセル" : r.st === "flowed" ? "流れた" : "トビ") : "", r.off, r.id, r.no]);
     if(r.off) return;
     ops.push(["jrow", "お客さんの総額" + (r.vk ? "（" + r.vk + "）" : ""), yen(r.guest)]);
     ops.push(["jrow", "コース報酬", yen(r.courseBack - r.nomi)]);
@@ -727,7 +727,7 @@ settleCanvas = function(id){
   g.fillStyle = grd; g.fillRect(0, 0, W, 72);
   g.fillStyle = "#fff"; g.textAlign = "left"; g.font = `bold 15px ${FONT}`; g.fillText(`精算${d.getUTCMonth() + 1}/${d.getUTCDate()}(${DOW[d.getUTCDay()]})`, PAD, 28);
   g.font = `bold 24px ${FONT}`; g.fillText(`${castName(id)}さん`, PAD, 58);
-  let y = 84;
+  let y = 84; const MK = [];   // 12/10：何本目の行の高さ（キャストアプリで、その横に予約を開くボタンを出す）
   const txt = (s, x, yy, font, color, align) => { g.font = `${font} ${FONT}`; g.fillStyle = color; g.textAlign = align || "left"; g.fillText(s, x, yy); };
   const fit = (s, max, font) => { g.font = `${font} ${FONT}`; if(g.measureText(s).width <= max) return s; while(s.length > 1 && g.measureText(s + "…").width > max) s = s.slice(0, -1); return s + "…"; };
   const rbox = (x, yy, w, h, r, fill, stroke, lw) => { g.fillStyle = fill; g.strokeStyle = stroke; g.lineWidth = lw; g.beginPath(); g.roundRect ? g.roundRect(x, yy, w, h, r) : g.rect(x, yy, w, h); g.fill(); g.stroke(); };
@@ -739,6 +739,7 @@ settleCanvas = function(id){
       txt(give ? o[3] : o[2], PAD + 16, y + 34, "bold 17px", give ? "#1f4f80" : "#4a3600");
       txt(yen(Math.abs(o[1])), W - PAD - 16, y + 92, "900 42px", give ? "#2f7fd0" : "#D0121B", "right");
     } else if(k === "job"){   // 1本目：ラベル＋くわしいところ
+      MK.push({ id: o[5], no: o[6], y: y + 21 });
       rbox(PAD, y + 8, 64, 26, 8, o[4] ? "#EEE8EA" : "#e5638c", o[4] ? "#EEE8EA" : "#e5638c", 1);
       txt(o[1], PAD + 32, y + 27, "bold 14px", o[4] ? "#9C8B8F" : "#fff", "center");
       txt(fit(o[2], W - PAD * 2 - 170, "bold 15px"), PAD + 74, y + 27, "bold 15px", o[4] ? "#B9A9AD" : "#5C4B4F");
@@ -791,6 +792,7 @@ settleCanvas = function(id){
     y += h;
   });
   txt("お疲れさまでした🌸", W / 2, y + 30, "bold 15px", "#e5638c", "center");
+  cv.marks = MK; cv.marksH = H;   // 高さは画面の px（画像の高さ = marksH）
   return cv;
 };
 

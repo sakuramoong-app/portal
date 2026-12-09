@@ -109,6 +109,7 @@ async function fixSave(id){
   const S = 2, W = base.width / S, PAD = 28, FONT = '"Hiragino Maru Gothic ProN","M PLUS Rounded 1c","Yu Gothic","Meiryo",sans-serif';
   const top = 72, HH = 60 + rows.length * 32 + 70;
   const cv = document.createElement("canvas"); cv.width = base.width; cv.height = base.height + HH * S;
+  if(base.marks){ cv.marks = base.marks.map(m => ({ ...m, y: m.y + HH })); cv.marksH = base.marksH + HH; }   // 修正の枠の分だけ下へ
   const g = cv.getContext("2d");
   g.drawImage(base, 0, 0, base.width, top * S, 0, 0, base.width, top * S);   // 上の帯（日付・名前）
   g.drawImage(base, 0, top * S, base.width, base.height - top * S, 0, (top + HH) * S, base.width, base.height - top * S);
