@@ -70,7 +70,7 @@
   .kindtag{flex:0 0 auto;font-size:12px;}
   .back{position:fixed;left:12px;bottom:12px;background:#fff;color:#e5638c;border:1.5px solid #ffc2d1;border-radius:99px;padding:8px 14px;font-size:13px;font-weight:800;text-decoration:none;box-shadow:0 4px 14px rgba(229,99,140,.2);}
   .shcols{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start;} @media (max-width:700px){.shcols{grid-template-columns:1fr;}}
-  .shgoal{border-color:#F2C94C;background:#FFFDF2;} .shcol .card-h{font-size:16px;}
+  .shgoal{border-color:#F2C94C;background:#FFFDF2;} .shmap{display:block;width:100%;max-width:1100px;margin:0 auto 10px;border-radius:10px;cursor:zoom-in;box-shadow:0 4px 16px rgba(0,0,0,.25);}   /* 12/10：アプリ全体の地図（sakura_map.png） */ .shcol .card-h{font-size:16px;}
   .shrow{display:flex;align-items:center;gap:6px;padding:5px 4px;flex-wrap:wrap;} .shrow + .shrow{border-top:1px dashed var(--line);}
   .shrow input[type=checkbox]{width:18px;height:18px;flex:0 0 auto;cursor:pointer;} .shrow .t{flex:1;font-size:13.5px;line-height:1.5;word-break:break-word;} .shrow .t.can{cursor:text;}
   .shrow.dn .t{color:var(--sub);text-decoration:line-through;text-decoration-color:#E5484D;text-decoration-thickness:2.5px;} .shrow .d{font-size:11px;color:var(--sub);}
@@ -249,7 +249,7 @@ function renderShare(){
   const el = document.getElementById("share"); if(!el) return;
   const g = shList(shApp());
   el.innerHTML = `<p class="lead">社長と きゃな で同じものを見るリストです。終わったら ✓ を押すと横線がつきます（消さずに残ります）。${SH_CAN ? "文をクリックで直せます。" : "書きかえは「きゃ」「社長」のときだけです。"}</p>
-    <div class="card shgoal"><div class="card-h" style="cursor:default"><span>🎯 全体の目標</span></div><div class="card-b show">${g.map(shRowHtml).join("") || `<div class="none">（まだありません）</div>`}${shAddHtml(shApp())}</div></div>
+    <div class="card shgoal"><div class="card-h" style="cursor:default"><span>🎯 全体の目標</span></div><div class="card-b show"><img class="shmap" src="sakura_map.png?v=1" alt="サクラムーン アプリ全体の地図" title="押すと大きく見られます" onclick="wZoom(this.src)">${g.map(shRowHtml).join("") || `<div class="none">（まだありません）</div>`}${shAddHtml(shApp())}</div></div>
     <div class="shcols">${SH_WHO.map(w => `<div class="card shcol"><div class="card-h" style="cursor:default"><span>${w === "社長" ? "👑" : "🌸"} ${w}</span></div><div class="card-b show">
       ${SH_SEC.map(([k, l]) => { const a = shApp(w, k), ls = k === "help" ? shList(a).concat(shList(shApp(w, "swap"))) : shList(a); l = shSecLabel(w, k, l); return `<div class="sec">${l} <small>${ls.filter(r => r.kind !== "done").length}</small></div>${ls.map(shRowHtml).join("") || `<div class="none">（なし）</div>`}${shAddHtml(a)}`; }).join("")}
     </div></div>`).join("")}</div>`;
