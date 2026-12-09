@@ -230,7 +230,15 @@ const SH_WHO = ["社長", "きゃな"];
 // 12/10 店長：「いずれ交代すること」はなし。補助機能は 社長の列＝きゃなの補助（いずれ交代）／きゃなの列＝社長の補助
 const SH_SEC = [["doing", "🏃 やっていること"], ["want", "✨ やりたいこと"], ["help", "🧰 一時的な社長の補助機能"]];
 const shSecLabel = (w, k, l) => w === "社長" && k === "help" ? "🧰 一時的なきゃなの補助機能（いずれ交代）" : l;
-const SH_CAN = CAN || operator === "社長";
+// 12/10 店長：社長のログイン（Googleで入った 社長・店長＝staff_role owner/manager）なら、名前に関係なく きゃ と同じように書ける
+let SH_CAN = CAN || operator === "社長";
+(async () => {
+  try{
+    const s = (await sb.auth.getSession()).data.session; if(!s || SH_CAN) return;
+    const p = JSON.parse(decodeURIComponent(escape(atob(s.access_token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")))));
+    if(["owner", "manager"].includes(p.staff_role)){ SH_CAN = true; if(document.getElementById("shareView").style.display !== "none") renderShare(); }
+  }catch(e){}
+})();
 const shApp = (who, sec) => who ? `🤝${who}|${sec}` : "🤝目標";
 function shList(app){ return shRows.filter(r => r.app === app).sort((a, b) => (a.kind === "done") - (b.kind === "done") || (Number(a.sort) || 0) - (Number(b.sort) || 0) || a.id - b.id); }
 function shRowHtml(r){
