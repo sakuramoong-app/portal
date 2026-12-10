@@ -42,11 +42,27 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .dkSet .dkRow:last-child{border-bottom:2px solid #F5B8CC;border-bottom-left-radius:6px}
   .dkFind{margin:6px 0} .dkFind .search{width:100%;box-sizing:border-box}
 </style>`);
+// ？ の長い説明（data-help="キー"）。12/11 店長：届いた答えの ？ に照合の手順（内勤の取説と同じ）
+const DK_HELP = {
+  ans: `②①で送ったURLから、キャストが直して送ってきた答え。中身を見て、台帳に入れます（照合）。
+    <div style="margin:6px 0;padding:4px 8px;border:1.5px solid #2e7d32;background:#f1f8f1;border-radius:6px;color:#1b5e20"><b>媒体はやらなくてOKです！</b>（社長のアプリで反映されるため）</div>
+    <b>まだ照合していない答えの手順</b>
+    <ol style="margin:4px 0 0 18px;padding:0">
+      <li>「📨 届いた答え（未照合 ○件）」を開く</li>
+      <li>答えを押すと、直す画面が開く</li>
+      <li>上から順に見る：📝 プロフィール（今のプロフ／公式HP）・💬 紹介文（お店ボタン）・✅ オプション（◎○△×）。さわったところは自動で保存</li>
+      <li>「👀 完成イメージを見る（→ 完成）」を押す</li>
+      <li>お店ごとに見て、入れないものはチェックを外す</li>
+      <li>「✅ この内容で完成」→ キャストプロフと公式HPに入る。<b>終わるまで画面を閉じない</b></li>
+      <li>一言がある子は「🌐 確認して公式HPに入れる」→「✅ 確定して公式HPに入れる」</li>
+      <li>公式HPを全画面で開いて、くずれていないか見る（入れてすぐは前のまま見えることがあるので、10分待って Ctrl＋F5）</li>
+    </ol>`
+};
 // ？ を押すと、その下に説明（もう一度押すと消える）。あとから足したボタンでも動くように document で受ける
 document.addEventListener("click", e => {
   const q = e.target.closest && e.target.closest(".dkQ"); if(!q) return;
   const row = q.closest(".dkRow"), h = row && row.nextElementSibling; if(!row) return;
-  if(h && h.classList.contains("dkHelp")) h.remove(); else row.insertAdjacentHTML("afterend", `<div class="dkHelp">${esc(q.title)}</div>`);
+  if(h && h.classList.contains("dkHelp")) h.remove(); else row.insertAdjacentHTML("afterend", `<div class="dkHelp">${DK_HELP[q.dataset.help] || esc(q.title)}</div>`);
 });
 // 台帳がもう開いていたら（このファイルが後から読まれたとき）、ここで初めの用意をする
 try{ if($("main") && $("main").style.display !== "none") dkMenuInit(); }catch(e){}
