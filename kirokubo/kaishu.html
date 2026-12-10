@@ -1196,6 +1196,21 @@ async function chainTbDone(cid, d, on){
   const cl = ((chainC && chainC.col) || []).find(c => c.biz_date === d) || {}, l = (Array.isArray(cl.done_items) ? cl.done_items : []).filter(k => k !== "tb");
   if(on) l.push("tb");
   await saveCol(cid, { done_items: l }, true, d); afterColSave();
+  try{ await cfTbSync(cid, d, on, (chainRows(cid, chainC).find(x => x.d === d) || {}).r); }catch(e){}
+}
+// 💰 交通費・プラスを ✓（キャッシュフローから袋へ入れた）→ キャッシュフローに「出た」を自動で入れる／✓ をはずしたら消す（2026/12/10 店長・SQL 1025）
+//   日付＝✓ した日（今日の営業日）、内容＝「12/1かんな交通費」（売上日＋名前＋プラスの名前）。ref「tb:売上日:キャスト」で2回入らない
+async function cfTbSync(cid, day, on, r){
+  const ref = `tb:${day}:${cid}`;
+  try{
+    if(!on){ q(await sb.from("kb_cash_ledger").delete().eq("ref", ref)); toast("💰 キャッシュフローの交通費も消しました"); return; }
+    const amt = r ? Number(tbOf(r).v) || 0 : 0;
+    if(!(amt > 0)) return;
+    const labs = [...new Set((Array.isArray(r.cd && r.cd.plus_items) ? r.cd.plus_items : []).filter(x => Number(x.amount) > 0).map(x => String(x.label || "").trim()).filter(Boolean))];
+    const memo = `${md(day)}${names[cid] || cid}${labs.length ? labs.join("・") : "交通費"}`.slice(0, 80);
+    q(await sb.from("kb_cash_ledger").upsert({ book: "cf", d: KB.bizDateOf(), kind: "out", memo, amount: amt, ref, created_by: KB.operatorName() }, { onConflict: "ref", ignoreDuplicates: true }));
+    toast(`💰 キャッシュフローに「${memo} ${num(amt)}円」を入れました`);
+  }catch(e){ toast("💰 キャッシュフローに入れられませんでした（SQL 1025？）：" + (e.message || e)); }
 }
 async function chainView(cid, day){
   const y = chainBg ? chainBg.scrollTop : 0;
@@ -1467,6 +1482,7 @@ async function setDoneItem(cid, key, on, day){   // day：📮 封筒タブで�
   try{ paintDay(); }catch(e){}   // 押したらすぐ画面に（保存はうしろで順番に）
   const job = async () => {
     await saveCol(cid, { done_items: l }, true, day);
+    if(key === "tb") await cfTbSync(cid, day, on, r);   // 💰 キャッシュフローへ（12/10）
     if(on && r) await mergedDayAutoState(r, key, day);
     // 📜 封筒チェックの ✓ は、精算の履歴（kb_cast_days.settle_log）にも残す（あとで見ても、お金をどう追ってどう処理したかわかるように）2026/11/15 店長
     if(r && /^env:/.test(key)){
