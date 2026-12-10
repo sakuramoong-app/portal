@@ -24,8 +24,23 @@ function hkBlockHtml(mk, title, body){
   return (String(title || "").trim() ? `<b>${tplEsc(title)}</b><br /><br />\n` : "") + tplBody(body, "", "#ff6699");
 }
 // 12/11 あすか：飾りが公式HPの枠からはみ出して、ページが崩れた → 枠の幅の中に閉じこめる（大きい写真も枠の幅まで縮める）
+//   12/11 まほ：閉じタグの数が合わない飾り（</div> が多い等）は、公式HPの列をこわす → 入れる前にタグをそろえる
+function hkBalance(h){ const t = document.createElement("template"); t.innerHTML = String(h || ""); return t.innerHTML; }
 function hkSafeBox(h){
-  return `<div style="max-width:100%;overflow:hidden;box-sizing:border-box;">\n<style>.galminicom img{max-width:100%;height:auto;}</style>\n${h}\n</div>`;
+  return `<div style="max-width:100%;overflow:hidden;box-sizing:border-box;">\n<style>.galminicom img{max-width:100%;height:auto;}</style>\n${hkBalance(h)}\n</div>`;
+}
+// 12/11 まほ：緑の欄に前からある花びらカード（材料なし）は、残すと2枚になる → その場所で入れかえる
+function hkSwapOldCard(c1a, blk){
+  const t = document.createElement("template"); t.innerHTML = String(c1a || "");
+  const card = [...t.content.querySelectorAll("div")].find(d => /linear-gradient\(30deg/i.test(d.getAttribute("style") || "") && d.querySelector('span[style*="font-size:20px"]'));
+  if(!card) return null;
+  let top = card; while(top.parentNode && top.parentNode !== t.content && top.parentNode.childElementCount === 1) top = top.parentNode;
+  const isClear = n => n && n.nodeType === 1 && ((n.tagName === "BR" && /all/i.test(n.getAttribute("clear") || "")) || (n.tagName === "DIV" && !n.textContent.trim() && /clear:\s*both/i.test(n.getAttribute("style") || "")));
+  const skip = n => n && (n.nodeType === 8 || (n.nodeType === 3 && !n.textContent.trim()));
+  const drop = dir => { let n = top[dir]; while(n && (skip(n) || isClear(n))){ const nx = n[dir]; if(isClear(n) || (n.nodeType === 8 && /プロフ自由欄/.test(n.textContent))) n.remove(); n = nx; } };
+  drop("previousSibling"); drop("nextSibling");
+  const mk = document.createComment("hkswap"); top.replaceWith(mk);
+  return t.innerHTML.replace("<!--hkswap-->", () => blk);
 }
 // 新しい緑の欄（どの形で入れるか＋HTML）
 function hkNewGreen(row, title, body){
@@ -34,9 +49,11 @@ function hkNewGreen(row, title, body){
   if(card && !st.generic){ card.title = title; card.body = body; return { how: "card", html: tplSelfHtml(m, st) }; }
   const blk = "<!--hk-->\n" + hkSafeBox(hkBlockHtml(mk, title, body)) + "\n<!--/hk-->";
   if(HK_RE.test(c1a)) return { how: "mark", html: c1a.replace(HK_RE, () => blk) };
+  const sw = hkSwapOldCard(c1a, blk);
+  if(sw != null) return { how: "swap", html: sw };
   return { how: "top", html: blk + (row.keep && c1a.trim() ? "\n" + c1a : "") };
 }
-const HK_HOW = { card: "花びらカードの本文を入れかえます（写メ日記・バナーなどはそのまま）", mark: "前に入れた一言を入れかえます", top: "緑の欄のいちばん上に入れます" };
+const HK_HOW = { card: "花びらカードの本文を入れかえます（写メ日記・バナーなどはそのまま）", mark: "前に入れた一言を入れかえます", swap: "前からある花びらカードを、新しい一言のカードに入れかえます（2枚にならない）",top: "緑の欄のいちばん上に入れます" };
 async function hkOpen(){
   if(!hkCanOpen()) return;
   const { a, d, c } = ansCur, saved = (a.review_state || {}).hk || {};
