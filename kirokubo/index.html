@@ -1779,7 +1779,8 @@ function paintFin(){
   // 📝 プロフィール（元の答えの画面と同じ Q. と A. の並び。A. の中を直せる）
   const prof1 = Object.keys(ANS_PROFILE_LABELS).map(k => {
     const ans = String(((d.profile || {})[k]) ?? ""), cur = String(profGet(data, s0, k) || ""), hp = (d.hpProfile || {})[k];
-    const notes = [ans !== (ed.profile[k] || "") ? "答え：" + esc(ans || "（空欄）") : "", cur !== (ed.profile[k] || "") ? "今のプロフ：" + esc(cur || "（空欄）") : "",
+    // 12/11 あすか：全角・半角・空白だけのちがいは出さない（同じに見えるのに「今のプロフ」が出て、何が変わるのか分からなかった）
+    const notes = [!hpSameVal(ans, ed.profile[k] || "") ? "答え：" + esc(ans || "（空欄）") : "", !hpSameVal(cur, ed.profile[k] || "") ? "今のプロフ：" + esc(cur || "（空欄）") : "",
       hp != null && hp !== "" && !hpSameVal(ed.profile[k] || "", hp) ? `<span style="color:#C2185B">公式HP：${esc(hp)}</span>` : ""].filter(Boolean).join("　／　");
     return qa(ANS_PROFILE_LABELS[k], `<textarea class="finIn" rows="1" oninput="finSet('profile','${k}',this.value);finGrow(this)">${esc(ed.profile[k] || "")}</textarea>${notes ? `<div class="hint">${notes}</div>` : ""}`);
   }).join("");
