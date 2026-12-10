@@ -52,10 +52,14 @@ function hkSwapOldCard(c1a, blk){
 const HK_OPEN = '<div class="galminihitokotocom2">';
 const HK_LEAD = '<span class="hk"></span>';
 const HK_LEAD_RE = /^\s*(<div class="galminihitokotocom2">\s*|<span class="hk"><\/span>\s*)+/i;
+/* ↑ これもちがった（12/11 3回目）：ドレスガーデン45人・ラナ60人のページで決まりがわかった
+   白い欄が空で緑の欄だけある → 公式HPは <div class="galminihitokotocom2"> を出さない（閉じる </div> は出す）→ くずれる
+   白い欄に文がある・両方空 → ちゃんと出る。→ サクラムーン以外は、白い欄を空にせず見えない文字（ゼロ幅スペース）1つにする
+   前に足した <div>／<span class="hk"> はとる */
+const HK_WHITE = "\u200B";   // ゼロ幅スペース（見えない）。全角スペースは、ロボットが空白として「同じ」と見て入れなかった
+function hkWhiteOf(mk){ return tplStoreOf(mk).generic ? HK_WHITE : ""; }
 function hkNewGreen(row, title, body){
-  const r = hkNewGreen0(Object.assign({}, row, { hp: Object.assign({}, row.hp || {}, { comm1a: String((row.hp && row.hp.comm1a) || "").replace(HK_LEAD_RE, "") }) }), title, body);
-  if(/^\s*<!--/.test(r.html)) r.html = HK_LEAD + r.html;
-  return r;
+  return hkNewGreen0(Object.assign({}, row, { hp: Object.assign({}, row.hp || {}, { comm1a: String((row.hp && row.hp.comm1a) || "").replace(HK_LEAD_RE, "") }) }), title, body);
 }
 function hkNewGreen0(row, title, body){
   const c1a = String((row.hp && row.hp.comm1a) || ""), mk = row.mk, st = tplStoreOf(mk);
@@ -149,7 +153,7 @@ async function hkGo(){
   const paint = () => finProgress("💬 一言を公式HPに入れています", out.map(r => `・<b>${esc(STORE_LABEL_OF(r.sk))}</b>：${esc(r.msg)}`).join("<br>"), false);
   for(const r of list){
     const o = { sk: r.sk, state: "run", msg: "確かめています…" }; out.push(o); paint();
-    const set = { c1Html: hkNewGreen(r, H.title, H.body).html, c1Text: "" };
+    const set = { c1Html: hkNewGreen(r, H.title, H.body).html, c1Text: hkWhiteOf(r.mk) };
     try{
       const r1 = await hpFn({ action: "cast_save", store: r.mk, no: r.no, set, dry: true });
       if(!r1 || !r1.ok){ o.state = "ng"; o.msg = "❌ " + ((r1 && r1.error) || "確かめられませんでした"); paint(); continue; }
