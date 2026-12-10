@@ -46,11 +46,15 @@ function hkSwapOldCard(c1a, blk){
 /* 12/11 まほ：サクラムーン以外の公式HPは、白い欄が空だと「本人から一言」の <div class="galminihitokotocom2"> を出さないのに
    閉じる </div> だけは出す → </div> が1つ多くなり、店長から一言・オプション表が右の列に飛んでページがくずれた
    → サクラムーン以外は、緑の欄のいちばん前にその <div> を足す（何回入れても1つだけ） */
+/* ↑ ちがった（12/11 2回目）：公式HPは <div class="galminihitokotocom2"> をいつも出す。前に消えていたのは、
+   緑の欄が <!--hk-->（コメント）で始まっていたから（公式HPがコメントを消すとき、前の <div> まで消える）
+   → <div> は足さない（前に足したものはとる）・緑の欄はコメントで始めない（いちばん前に、見えない <span> を置く） */
 const HK_OPEN = '<div class="galminihitokotocom2">';
-const HK_OPEN_RE = /^\s*<div class="galminihitokotocom2">\s*/i;
+const HK_LEAD = '<span class="hk"></span>';
+const HK_LEAD_RE = /^\s*(<div class="galminihitokotocom2">\s*|<span class="hk"><\/span>\s*)+/i;
 function hkNewGreen(row, title, body){
-  const st = tplStoreOf(row.mk), r = hkNewGreen0(Object.assign({}, row, { hp: Object.assign({}, row.hp || {}, { comm1a: String((row.hp && row.hp.comm1a) || "").replace(HK_OPEN_RE, "") }) }), title, body);
-  if(st.generic) r.html = HK_OPEN + "\n" + r.html;
+  const r = hkNewGreen0(Object.assign({}, row, { hp: Object.assign({}, row.hp || {}, { comm1a: String((row.hp && row.hp.comm1a) || "").replace(HK_LEAD_RE, "") }) }), title, body);
+  if(/^\s*<!--/.test(r.html)) r.html = HK_LEAD + r.html;
   return r;
 }
 function hkNewGreen0(row, title, body){
