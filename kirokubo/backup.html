@@ -70,6 +70,7 @@ const TABLES = [
   ["kb_hist_daily", "集計_過去_日"], ["kb_hist_month", "集計_過去_月"], ["kb_hist_media", "集計_過去_媒体"], ["kb_hist_cast_day", "集計_過去_キャスト日"],
   ["kb_hist_cast_month", "集計_過去_キャスト月"], ["kb_hist_cast_area", "集計_過去_エリア"], ["kb_hist_cast_band", "集計_過去_時間帯"],
   ["master_casts", "キャスト"], ["master_cast_private", "キャストの個人情報"], ["master_stores", "お店"],
+  ["kb_cash_ledger", "キャッシュフロー", ["book", "cf"]],   // 💰 12/11 キャッシュフロー（キキララは入れない）
   ["prof_casts", "キャストプロフ"], ["prof_hotels", "ホテルリスト"], ["prof_history", "プロフの変更履歴"], ["prof_settings", "プロフの設定"],
   ["prof_confirm_links", "確認フォームのURL"], ["prof_confirm_answers", "確認フォームの答え"],
   ["shift_weeks", "シフト"], ["shift_master", "シフトのキャスト"], ["shift_staff_notes", "シフトのメモ"], ["shift_recruit", "シフト_募集"], ["shift_notifications", "シフトのお知らせ"],
@@ -77,10 +78,11 @@ const TABLES = [
   ["room_rooms", "在籍ルーム"], ["room_settings", "在籍ルームの設定"], ["hp_casts", "公式HPのキャスト"], ["hp_dummy_map", "HPのダミー"], ["mgr_items", "店長作業ログ"],
 ];
 const PAGE = 1000, MAX_CELL = 32000;
-async function readAll(t){
+async function readAll(t, eq){
   const out = [];
   for(let from = 0; ; from += PAGE){
-    const r = await sb.from(t).select("*").range(from, from + PAGE - 1);
+    let qq = sb.from(t).select("*"); if(eq) qq = qq.eq(eq[0], eq[1]);
+    const r = await qq.range(from, from + PAGE - 1);
     if(r.error) throw r.error;
     out.push(...(r.data || []));
     if(!r.data || r.data.length < PAGE) break;
@@ -110,10 +112,10 @@ async function runBackup(){
   if(typeof CompressionStream === "undefined" || !crypto.subtle){ toast("このブラウザではカギをかけられません。Chrome か Edge の新しいもので開いてください"); return; }
   $("go").disabled = true; const log = []; const say = s => { log.push(s); $("prog").textContent = log.join("\n"); $("prog").scrollTop = 1e9; };
   const now = new Date(), tables = [], summary = []; let total = 0, ng = 0;
-  for(const [t, label] of TABLES){
+  for(const [t, label, eq] of TABLES){
     say(`読んでいます：${label}…`);
     try{
-      const rows = await readAll(t);
+      const rows = await readAll(t, eq);
       total += rows.length; tables.push({ t, label, rows }); summary.push({ t, label, rows: rows.length });
       log[log.length - 1] = `✅ ${label}：${rows.length.toLocaleString("ja-JP")}行`;
     }catch(e){ ng++; summary.push({ t, label, rows: 0, error: e.message || String(e) }); log[log.length - 1] = `⚠️ ${label}：読めませんでした（${e.message || e}）`; }
