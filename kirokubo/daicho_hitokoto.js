@@ -92,7 +92,8 @@ async function hkOpen(){
     if(r.hp){
       const c1a = String(r.hp.comm1a || "");
       // 今の緑の欄が「文だけ」（写メ日記・動画・画像などがない）なら、消すのがはじめの形（古い一言が2回出ないように）
-      r.keep = /<(iframe|script|img|video)\b|%[A-Z0-9_-]+%|girlId=/i.test(c1a);
+      // 12/11 あすか（逆AF倶楽部）：リンク（電話・予約ページ <a href>）だけの緑の欄も「残す」に（消す形だとロボットが止めていた）
+      r.keep = /<(iframe|script|img|video)\b|<a\s[^>]*href|%[A-Z0-9_-]+%|girlId=/i.test(c1a);
       if(!hk.title) hk.title = hkTitleOf(c1a);
     }
     if(!r.hp) r.on = false;
