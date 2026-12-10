@@ -64,8 +64,17 @@ let pass = "", posts = [], filter = "unread";
 // 合言葉は、このタブを閉じるまでだけ覚えておく
 try{ pass = sessionStorage.getItem("fbPass") || ""; }catch(e){}
 
+// 👑 社長（Googleログインの役わり owner）は、合言葉なしで「社長宛」だけを読む（店長の画面とは別。SQL 1027）2026/12/10
+let OWNER = false;
+try{ const t = JSON.parse(localStorage.getItem("sb-tuxqpqokbvkrckgxcfdn-auth-token") || "null"); let p = String((t && t.access_token) || "").split(".")[1] || ""; p = p.replace(/-/g, "+").replace(/_/g, "/"); while(p.length % 4) p += "=";
+  OWNER = (JSON.parse(decodeURIComponent(escape(atob(p)))) || {}).staff_role === "owner"; }catch(e){}
+if(OWNER){
+  document.querySelector("h1").textContent = "👑 意見箱（社長宛）";
+  document.getElementById("lock").innerHTML = `<div class="msg" id="msg"></div>`;
+}
 async function load(){
-  const { data, error } = await sb.rpc("fb_read", { p_pass: pass });
+  const { data, error } = OWNER ? await sb.rpc("fb_read_owner") : await sb.rpc("fb_read", { p_pass: pass });
+  if(OWNER && (error || !data || data.error)){ document.getElementById("msg").textContent = error ? "読めませんでした（SQL 1027 はまだ？）" : "読めませんでした：" + data.error; return; }
   if(error || !data || data.error){
     pass = ""; try{ sessionStorage.removeItem("fbPass"); }catch(e){}
     document.getElementById("lock").style.display = ""; document.getElementById("main").style.display = "none";
@@ -116,14 +125,14 @@ function render(){
   }).join("");
 }
 async function act(id, action, memo){
-  const { data, error } = await sb.rpc("fb_update", { p_pass: pass, p_id: id, p_action: action, p_memo: memo || "" });
+  const { data, error } = OWNER ? await sb.rpc("fb_update_owner", { p_id: id, p_action: action, p_memo: memo || "" }) : await sb.rpc("fb_update", { p_pass: pass, p_id: id, p_action: action, p_memo: memo || "" });
   if(error || (data && data.error)){ alert(error ? "保存できませんでした（通信エラー）" : (ERR[data.error] || data.error)); return; }
   if(action !== "memo") load();
   else { const p = posts.find(x=>x.id === id); if(p) p.memo = memo; }
 }
 document.getElementById("open").addEventListener("click", ()=>{ pass = document.getElementById("pass").value; document.getElementById("msg").textContent = ""; load(); });
 document.getElementById("pass").addEventListener("keydown", e=>{ if(e.key === "Enter") document.getElementById("open").click(); });
-if(pass) load();
+if(pass || OWNER) load();
 </script>
 </body>
 </html>

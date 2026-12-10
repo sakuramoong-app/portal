@@ -37,12 +37,15 @@
   <h1>📮 意見箱</h1>
   <div class="rules">
     アプリの<b>良いところ・直してほしいところ・こうしたら便利</b>など、なんでも送ってください。<br>
-    ・読むのは<b>店長だけ</b>です。<b>名前を出さずに</b>送れます（そのときは、だれが送ったかは残りません）。<br>
+    ・読むのは<b>送った相手（店長／社長）だけ</b>です。<b>名前を出さずに</b>送れます（そのときは、だれが送ったかは残りません）。<br>
     ・<b>お店への不満や、ほかの人の悪口は書かないでください。</b><br>
     ・悩みごとがあるときは、<b>いつでもスタッフに相談してください。</b>
   </div>
 
   <div class="card">
+    <label class="t">だれに送る？</label>
+    <div class="name-row"><label><input type="radio" name="to" value="manager" checked> 🔑 店長へ</label><label><input type="radio" name="to" value="owner"> 👑 社長へ</label></div>
+
     <label class="t">どんな内容？</label>
     <div class="chips" id="kinds"></div>
 
@@ -70,7 +73,7 @@
     <div class="msg" id="msg"></div>
   </div>
 
-  <a class="reader" href="iken_read.html">🔑 店長用：意見を読む</a>
+  <a class="reader" href="iken_read.html">🔑 店長用・👑 社長用：意見を読む</a>
 </div>
 <a class="back" href="./">🏠 ポータル</a>
 
@@ -148,7 +151,9 @@ document.getElementById("send").addEventListener("click", async ()=>{
   const btn = document.getElementById("send");
   btn.disabled = true; say("送っています…", true);
   try{
-    const { data, error } = await sb.rpc("fb_submit", { p_kind: kind, p_app: document.getElementById("app").value, p_body: body, p_name: named ? operator : "" });
+    const fbTo = (document.querySelector('input[name=to]:checked') || {}).value || "manager";
+    let { data, error } = await sb.rpc("fb_submit", { p_kind: kind, p_app: document.getElementById("app").value, p_body: body, p_name: named ? operator : "", p_to: (document.querySelector('input[name=to]:checked') || {}).value || "manager" });
+    if(error && fbTo === "manager" && /fb_submit|function/i.test(error.message || "")) ({ data, error } = await sb.rpc("fb_submit", { p_kind: kind, p_app: document.getElementById("app").value, p_body: body, p_name: named ? operator : "" }));   // SQL 1027 の前
     if(error) throw error;
     if(data && data.error){
       const M = { unauthorized:"ログインが切れています。ポータルからログインし直してください。", bad_words:"人を傷つける言葉が入っているため送れません。言い方を変えてください。",

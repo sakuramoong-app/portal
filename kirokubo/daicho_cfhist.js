@@ -73,10 +73,11 @@ function cfEventOf(evs, t){ let e = evs[0]; evs.forEach(x => { if(new Date(x.at)
 const cfRoundKey = e => cfYmdJ(e.at) + "|" + (e.by || "");
 const cfRoundLabel = (e, via) => `${cfYmdJ(e.at)} に送った分（${e.by ? esc(e.by) : "送った人の記録なし"}${via ? "・" + via : ""}）`;
 
-// 📨 届いた答え：送った回ごと
-toggleAnsList = async function(){
+// 📨 届いた答え：送った回ごと（12/10 店長：見やすく＝回ごとのカード・数はチップ・名前はチップ／まちがえて送った回は 🗑 で消せる）
+let CF_ROUNDS = [];
+toggleAnsList = async function(force){
   const box = $("ansListBox");
-  if(box.style.display !== "none"){ box.style.display = "none"; return; }
+  if(box.style.display !== "none" && force !== true){ box.style.display = "none"; return; }
   box.style.display = ""; box.innerHTML = "読みこみ中…";
   try{
     const [rows, links] = await Promise.all([
@@ -84,29 +85,67 @@ toggleAnsList = async function(){
       sb.from("prof_confirm_links").select("*").range(0, 4999),
     ]).then(rs => rs.map(r => q(r) || []));
     const lk = {}; links.forEach(l => { lk[l.token] = l; });
-    // 回ごとにまとめる
+    // 回ごとにまとめる（items：その回に入っているURLと、その回の記録）
     const R = new Map();
-    const round = e => { const k = cfRoundKey(e); if(!R.has(k)) R.set(k, { e, k, vias: new Set(), sent: new Set(), ans: [] }); return R.get(k); };
-    links.forEach(l => { if(l.revoked) return; cfEvents(l).forEach(e => { const g = round(e); g.sent.add(l.cast_id); g.vias.add(CF_VIA[e.via] || ""); }); });
+    const round = e => { const k = cfRoundKey(e); if(!R.has(k)) R.set(k, { e, k, vias: new Set(), sent: new Set(), ans: [], items: [] }); return R.get(k); };
+    links.forEach(l => { if(l.revoked) return; cfEvents(l).forEach(e => { const g = round(e); g.sent.add(l.cast_id); g.vias.add(CF_VIA[e.via] || ""); g.items.push({ token: l.token, e }); }); });
     rows.forEach(a => { const l = lk[a.token]; const e = l ? cfEventOf(cfEvents(l), a.submitted_at) : { at: a.submitted_at, by: "" }; const g = round(e); g.ans.push(a); g.sent.add(a.cast_id); });
-    const list = [...R.values()].filter(g => g.ans.length || g.sent.size).sort((a, b) => new Date(b.e.at) - new Date(a.e.at));
+    const list = CF_ROUNDS = [...R.values()].filter(g => g.ans.length || g.sent.size).sort((a, b) => new Date(b.e.at) - new Date(a.e.at));
     const line = r => { const c = casts.find(x => x.id === r.cast_id) || {}, n = ANS_SECTIONS.filter(([k]) => ((r.review_state || {})[k] || {}).done).length;
-      return `<div class="ansRow" onclick="openAnswer('${r.cast_id}',${r.id})"><b>${esc(nameOf(c))}</b><span class="hint">📨 ${fmtDT(r.submitted_at)}</span><span style="flex:1"></span>
-        ${r.reviewed_at ? `<span class="hint">✅ 照合ずみ（${esc(r.reviewed_by || "")} ${fmtDT(r.reviewed_at)}）</span>` : `<span class="ansProg">対応 ${n} / ${ANS_SECTIONS.length}</span>`}</div>`; };
+      return `<div class="cfA ${r.reviewed_at ? "ok" : ""}" onclick="openAnswer('${r.cast_id}',${r.id})"><b class="cfAn">${esc(nameOf(c))}</b><span class="cfAt">📨 ${fmtDT(r.submitted_at)}</span><span style="flex:1"></span>
+        ${r.reviewed_at ? `<span class="cfChip ok">✅ 照合ずみ ${esc(r.reviewed_by || "")}</span>` : `<span class="cfChip todo">対応 ${n} / ${ANS_SECTIONS.length}　開く ›</span>`}</div>`; };
     const todoAll = rows.filter(r => !r.reviewed_at).length;
-    box.innerHTML = `<div style="font-weight:800;margin-bottom:4px">📨 届いた答え（未照合 ${todoAll}件）<span class="hint" style="font-weight:600">　送った回ごと・新しい回が上</span></div>`
+    box.innerHTML = `<div class="cfHead">📨 届いた答え ${todoAll ? `<span class="cfChip todo">未照合 ${todoAll}件</span>` : `<span class="cfChip ok">ぜんぶ照合ずみ</span>`}<span class="hint">　送った回ごと・新しい回が上</span></div>`
       + (list.length ? list.map((g, i) => {
         const todo = g.ans.filter(r => !r.reviewed_at), done = g.ans.filter(r => r.reviewed_at);
         const answered = new Set(g.ans.map(r => r.cast_id)), wait = [...g.sent].filter(id => !answered.has(id)).map(id => nameOf(casts.find(x => x.id === id) || {})).filter(Boolean);
-        return `<details class="cfRound" ${i === 0 || todo.length ? "open" : ""} style="margin-top:6px;border:1.5px solid #F1E3E7;border-radius:10px;padding:6px 10px">
-          <summary style="cursor:pointer;font-weight:800">📅 ${cfRoundLabel(g.e, [...g.vias].filter(Boolean).join("・"))}
-            <span class="hint" style="font-weight:600">　送った ${g.sent.size}人・答え ${answered.size}人・✅ 照合ずみ ${done.length}件${todo.length ? `・<b style="color:#E5638C">未照合 ${todo.length}件</b>` : ""}</span></summary>
-          ${todo.map(line).join("")}
-          ${done.length ? `<details style="margin-top:4px"><summary class="hint" style="cursor:pointer">✅ 照合ずみ ${done.length}件</summary>${done.map(line).join("")}</details>` : ""}
-          ${wait.length ? `<div class="hint" style="margin-top:4px">📭 まだ答えていない子（${wait.length}人）：${wait.map(esc).join("、")}</div>` : ""}
+        const via = [...g.vias].filter(Boolean).join("・");
+        return `<details class="cfR ${todo.length ? "has" : ""}" ${i === 0 || todo.length ? "open" : ""}>
+          <summary><span class="cfRd">📅 ${cfYmdJ(g.e.at)}</span><span class="cfRw">${g.e.by ? esc(g.e.by) : "送った人の記録なし"}${via ? "・" + via : ""}</span>
+            <span class="cfChips"><span class="cfChip">送った ${g.sent.size}人</span><span class="cfChip">答え ${answered.size}人</span>${done.length ? `<span class="cfChip ok">✅ 照合ずみ ${done.length}</span>` : ""}${todo.length ? `<span class="cfChip todo">未照合 ${todo.length}</span>` : ""}</span>
+            ${!g.ans.length && typeof CAN_EDIT !== "undefined" && CAN_EDIT ? `<button type="button" class="cfDel" onclick="event.preventDefault();event.stopPropagation();cfDelRound(${i})">🗑 この回を消す</button>` : ""}</summary>
+          ${todo.length ? `<div class="cfSec">📝 まだ照合していない（${todo.length}件）</div>${todo.map(line).join("")}` : ""}
+          ${done.length ? `<details class="cfDone"><summary>✅ 照合ずみ ${done.length}件</summary>${done.map(line).join("")}</details>` : ""}
+          ${wait.length ? `<div class="cfSec">📭 まだ答えていない子（${wait.length}人）</div><div class="cfWait">${wait.map(n => `<span>${esc(n)}</span>`).join("")}</div>` : ""}
         </details>`; }).join("") : '<div class="hint">まだ答えはありません</div>');
   }catch(e){ box.innerHTML = `<span class="hint">読みこめませんでした：${esc(e.message || e)}</span>`; }
 };
+// 🗑 まちがえて送った回を消す（答えが来ていない回だけ）：URLを作っただけの回 → そのURLを使えなくする（revoked）／送った記録 → その記録を消す
+async function cfDelRound(i){
+  const g = CF_ROUNDS[i]; if(!g || g.ans.length) return;
+  const names = [...g.sent].map(id => nameOf(casts.find(x => x.id === id) || {})).filter(Boolean);
+  if(!confirm(`📅 ${cfYmdJ(g.e.at)} に送った分（${g.e.by || "送った人なし"}）を消しますか？\n${names.join("、")}\n\nURLを作っただけの分は、そのURLが使えなくなります（キャストが開いても答えられません）`)) return;
+  try{
+    for(const it of g.items){
+      const l = q(await sb.from("prof_confirm_links").select("token,sends,created_at").eq("token", it.token).maybeSingle()); if(!l) continue;
+      const sends = Array.isArray(l.sends) ? l.sends : [];
+      const left = sends.filter(s => !(s && s.at === it.e.at && (s.by || "") === (it.e.by || "")));
+      if(left.length !== sends.length && cfEvents(Object.assign({}, l, { sends: left })).length) q(await sb.from("prof_confirm_links").update({ sends: left }).eq("token", it.token));
+      else q(await sb.from("prof_confirm_links").update({ revoked: true }).eq("token", it.token));
+    }
+    toast("🗑 消しました");
+  }catch(e){ toast("消せませんでした：" + (e.message || e)); }
+  toggleAnsList(true);
+}
+document.head.insertAdjacentHTML("beforeend", `<style>
+  .cfHead{font-weight:900;font-size:15px;margin-bottom:6px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .cfR{margin-top:8px;border:2px solid #F1E3E7;border-radius:14px;padding:0;background:#fff;overflow:hidden}
+  .cfR.has{border-color:#F48FB1}
+  .cfR>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;background:#FFF7FA}
+  .cfR>summary::-webkit-details-marker{display:none}
+  .cfR>summary::before{content:"▶";font-size:11px;color:#C2185B} .cfR[open]>summary::before{content:"▼"}
+  .cfRd{font-size:16px;font-weight:900;color:#C2185B} .cfRw{font-size:13px;font-weight:800;color:#6b5a5f}
+  .cfChips{display:flex;gap:4px;flex-wrap:wrap;margin-left:auto}
+  .cfChip{display:inline-block;font-size:12px;font-weight:800;border-radius:99px;padding:2px 10px;background:#F1EEF0;color:#5C4B4F;white-space:nowrap}
+  .cfChip.ok{background:#E5F6EC;color:#1E7A3C} .cfChip.todo{background:#FFE0EA;color:#C2185B}
+  .cfDel{font-family:inherit;font-size:12px;font-weight:800;border:1.5px solid #E5484D;color:#c0392b;background:#fff;border-radius:99px;padding:2px 10px;cursor:pointer}
+  .cfSec{font-size:12.5px;font-weight:900;color:#7a4a5a;padding:8px 12px 2px}
+  .cfA{display:flex;gap:10px;align-items:center;margin:4px 10px;padding:8px 12px;border:1.5px solid #F8BBD0;border-radius:12px;background:#FFF5F8;cursor:pointer}
+  .cfA:hover{background:#FFE8F0} .cfA.ok{border-color:#CDEBD7;background:#F6FBF8}
+  .cfAn{font-size:15px} .cfAt{font-size:12.5px;color:#7a6a6f}
+  .cfDone{margin:4px 10px} .cfDone>summary{cursor:pointer;font-size:12.5px;font-weight:800;color:#1E7A3C;padding:4px 2px}
+  .cfWait{display:flex;flex-wrap:wrap;gap:4px;padding:2px 12px 10px} .cfWait span{font-size:12.5px;font-weight:700;background:#F4F1F2;border-radius:8px;padding:2px 8px;color:#5C4B4F}
+</style>`);
 
 // 1人の画面：送った記録と、答えがどの回のものか
 if(typeof renderConfirm === "function"){

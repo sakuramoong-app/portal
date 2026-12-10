@@ -300,7 +300,7 @@
     el.style.display = "none";
     document.getElementById("testLinks").style.display = (GOOGLE_STAFF && ["manager", "owner"].includes(GOOGLE_STAFF.role)) ? "block" : "none";
     if (GOOGLE_STAFF && ["manager", "owner"].includes(GOOGLE_STAFF.role)) checkBackup();   // 店長・社長（Googleで入った人）だけ
-    if (operator !== "きゃ") return;
+    if (operator !== "きゃ" && !(GOOGLE_STAFF && GOOGLE_STAFF.role === "owner")) return;   // 👑 社長は社長宛の未読（SQL 1027）
     try {
       const { data, error } = await supabaseClient.rpc("fb_unread_count");
       if (!error && Number(data) > 0) { el.textContent = "未読 " + data; el.style.display = "inline-block"; }
