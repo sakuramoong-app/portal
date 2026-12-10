@@ -1650,7 +1650,7 @@ function paintAnswer(){
   const { a, d, c } = ansCur, rs = a.review_state || {};
   const nv = v => (v == null || v === "") ? '<span style="color:#B9A9AE">（空欄）</span>' : esc(v);
   const qa = (qText, ans, extra) => `<div class="qa"><div class="qq">Q. ${esc(qText)}</div><div class="aa">A. ${ans}${extra || ""}</div></div>`;
-  const diffMark = (mine, hp) => hp != null && hp !== "" && String(hp) !== String(mine) ? `<div class="hpdiff">公式HP：${esc(hp)}</div>` : "";
+  const diffMark = (mine, hp) => hp != null && hp !== "" && !hpSameVal(mine, hp) ? `<div class="hpdiff">公式HP：${esc(hp)}</div>` : "";
   const sec = (key, title, body, tools) => {
     const st = rs[key] || {};
     return `<div class="ansSec ${st.done ? "done" : ""}">
@@ -1780,7 +1780,7 @@ function paintFin(){
   const prof1 = Object.keys(ANS_PROFILE_LABELS).map(k => {
     const ans = String(((d.profile || {})[k]) ?? ""), cur = String(profGet(data, s0, k) || ""), hp = (d.hpProfile || {})[k];
     const notes = [ans !== (ed.profile[k] || "") ? "答え：" + esc(ans || "（空欄）") : "", cur !== (ed.profile[k] || "") ? "今のプロフ：" + esc(cur || "（空欄）") : "",
-      hp != null && hp !== "" && String(hp) !== String(ed.profile[k] || "") ? `<span style="color:#C2185B">公式HP：${esc(hp)}</span>` : ""].filter(Boolean).join("　／　");
+      hp != null && hp !== "" && !hpSameVal(ed.profile[k] || "", hp) ? `<span style="color:#C2185B">公式HP：${esc(hp)}</span>` : ""].filter(Boolean).join("　／　");
     return qa(ANS_PROFILE_LABELS[k], `<textarea class="finIn" rows="1" oninput="finSet('profile','${k}',this.value);finGrow(this)">${esc(ed.profile[k] || "")}</textarea>${notes ? `<div class="hint">${notes}</div>` : ""}`);
   }).join("");
   // 💬 紹介文（お店ごとにタブ）
@@ -1919,6 +1919,11 @@ function finAutoSave(){
   }, 1500);
 }
 // 公式HPに入れる内容（お店ごと）：ダミーのお店はオプションだけ
+// 12/11：答えと公式HPを比べるとき、全角・半角・空白・うしろの「歳」（公式HPが自分で付ける）はちがいにしない（21 と「21 歳」、13cm と「13ｃｍ」は同じ）
+function hpSameVal(a, b){
+  const n = v => String(v == null ? "" : v).normalize("NFKC").replace(/\s+/g, "").replace(/(歳|才)$/, "").toLowerCase();
+  return n(a) === n(b);
+}
 function finHpSet(data, sk, pick){
   const set = {}, p = pick || { profile: !PROF_DUMMY.includes(sk), comment: true, mgrComment: true, options: true };   // pick：完成イメージでチェックしたもの
   if(p.profile && !PROF_DUMMY.includes(sk)) Object.keys(ANS_PROFILE_LABELS).forEach(k => { const v = String(profGet(data, sk, k) || "").trim(); if(v) set[k] = v; });
