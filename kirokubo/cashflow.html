@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<script>try{if(localStorage.getItem("kbDarkMode")==="1"){var kbD=document.documentElement;kbD.classList.add("kb-dark","kb-pending");kbD.style.background="#17171B"}}catch(e){}</script><!-- dark mode early (no white flash) -->
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>キャッシュフロー・キキララ│サクラG</title>
+<link rel="icon" type="image/png" href="fav_kiroku.png?v=1">
+<link rel="stylesheet" href="kb.css"><link rel="stylesheet" href="kb_theme.css?v=1">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/portal/session_guard.js"></script><!-- 退勤時刻で自動ログアウト -->
+<script src="kb_common.js?v=34"></script>
+<style>
+  body{font-size:14.5px;}
+  .wrap{max-width:1100px;}
+  .bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0 12px;}
+  .per{font-weight:900;font-size:16px;color:#7a4a5a;min-width:150px;text-align:center}
+  .tabs{display:flex;gap:6px;margin:8px 0 4px}
+  .tabs button{font-family:inherit;font-size:15px;font-weight:900;border:2px solid #FFC2D1;background:#fff;color:#B0124F;border-radius:14px 14px 0 0;padding:8px 18px;cursor:pointer}
+  .tabs button.on{background:#E5638C;border-color:#E5638C;color:#fff}
+  .sum{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 12px;}
+  .sum .s{background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:8px 14px;font-size:12px;color:var(--sub);font-weight:800;}
+  .sum .s b{display:block;font-size:19px;color:var(--ink);} .sum .s.big b{font-size:26px;color:#B0124F} .sum .s.ng b{color:#c0392b}
+  .card{margin-bottom:12px;} .card h2{font-size:16px;margin:0 0 8px;}
+  .tbl{overflow-x:auto;}
+  table{border-collapse:collapse;width:100%;} th,td{border-bottom:1px solid #F0E3E8;padding:7px 8px;text-align:right;font-size:13.5px;white-space:nowrap;vertical-align:middle;}
+  th{background:#FBEFF3;font-size:12px;color:#6b3550;} td.l,th.l{text-align:left;} td.w{white-space:normal;min-width:160px}
+  td.out{color:#c0392b;font-weight:800} td.in{color:#2e8b57;font-weight:800} td.bal{font-weight:900}
+  tr.carry td{background:#F7F7F7;font-weight:800} tr.chk td{background:#F3FAF5;color:#2e8b57;font-size:12.5px} tr.chk.ng td{background:#FFF1F1;color:#c0392b}
+  .sg{font-size:12px;color:#6b5a5f;white-space:normal;max-width:200px}
+  .frm{display:grid;grid-template-columns:120px 1fr;gap:8px 10px;align-items:center;max-width:640px}
+  .frm input,.frm select{font-family:inherit;font-size:15px;padding:6px 10px;border:1.5px solid #E0CCD3;border-radius:10px;width:100%;box-sizing:border-box}
+  .frm label.k{font-weight:800;font-size:13px;color:#7a4a5a}
+  .rad{display:flex;gap:14px;flex-wrap:wrap} .rad label{font-weight:800;cursor:pointer}
+  .qk{display:flex;gap:5px;flex-wrap:wrap;margin-top:4px} .qk button{font-family:inherit;font-size:12px;font-weight:800;border:1.5px solid #FFC2D1;background:#fff;color:#B0124F;border-radius:99px;padding:2px 10px;cursor:pointer}
+  .leg{font-size:12.5px;color:var(--sub);line-height:1.7;margin:0 0 8px}
+  .sugg{background:#FFF8E1;border:2px solid #F2C94C;border-radius:14px;padding:10px 12px;margin-bottom:12px}
+  .sugg h3{margin:0 0 6px;font-size:14.5px;color:#6B5200}
+  .sugg .it{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:5px 0;border-top:1px dashed #E9D58E;font-weight:800;font-size:13.5px}
+  .open{background:#FFF1F1;border:2px solid #F3B5B5;border-radius:14px;padding:10px 12px;margin-bottom:12px}
+  .open h3{margin:0 0 6px;font-size:14.5px;color:#c0392b}
+  .open .it{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0;border-top:1px dashed #F3C9C9;font-weight:800;font-size:13.5px}
+  .open .it .v{margin-left:auto;color:#c0392b;font-size:15px}
+  .calc{font-size:13px;color:#5C4B4F;background:#fff;border:1.5px dashed #E0CCD3;border-radius:12px;padding:8px 12px;margin-bottom:12px;line-height:1.8}
+  a.j{font-size:12px;font-weight:800;color:#2f7fd0;text-decoration:none;}
+  .ed{border:none;background:none;cursor:pointer;font-size:14px;padding:2px 4px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="kbh"><h1>💰 キャッシュフロー・🪙 キキララ</h1><div id="navArea" class="navinhead"></div></header>
+  <div id="gate" class="gate">読み込み中…</div>
+  <div id="main" style="display:none">
+    <div class="tabs"><button id="tCf" class="on" onclick="setTab('cf')">💰 キャッシュフロー</button><button id="tKiki" onclick="setTab('kiki')">🪙 キキララ</button></div>
+    <div class="bar">
+      <button class="btn btn-ghost btn-sm" onclick="movePer(-1)">◀</button><span class="per" id="perLabel"></span><button class="btn btn-ghost btn-sm" onclick="movePer(1)">▶</button>
+      <button class="btn btn-ghost btn-sm" onclick="PER = halfOf(KB.bizDateOf()); paint()">今</button>
+      <button class="btn btn-ghost btn-sm" onclick="exportCsv()">📥 この半月をエクセル（CSV）で保存</button>
+    </div>
+    <div id="area"></div>
+  </div>
+</div>
+<script>
+/* ============================================================
+   💰 キャッシュフロー・🪙 キキララ（2026/12/10 店長。エクセル2つのかわり）
+   ・キャッシュフロー：kb_cash_ledger（book 'cf'・SQL 1025）。出た（借方）／補充（貸方）／残高。12/1〜12/9 はエクセルから
+       回収明細の「キャッシュフロー補充」（kb_handovers.expenses）は、ここで「受け取った」を押すと入る（2回入らない ref）
+       半月ごと（1〜15日／16日〜）に社長へ：この画面を見せる or CSV
+   ・キキララ：記録簿・精算・回収明細から自動（手で入れない）
+       出た：内勤日払い（キキララから）／カード精算などでキャストに渡した返金（キキララから立て替え）／立て替え精算（売上金へもどした）
+       入った：返金完了（売上金からキキララへ）／売上金から立て替え
+       今のキキララ ＝ 基本 40,000 − まだ返していない分 ＋ 立て替え中
+   ・確認サイン：「数えて確認した」を押すと「日付＋名前」が残る（エクセルの備考と同じ）
+   ============================================================ */
+const { sb, q, esc, yen, toast } = KB;
+const $ = id => document.getElementById(id);
+const KIKI_BASE = 40000;          // キキララの基本の額（エクセル：4万）
+const KIKI_FROM = "2026-12-01";   // キキララの入出金表はこの日から（今の額は全部の日から計算）
+const HO_FROM = "2026-12-08";     // 回収明細の補充は、この営業日の分から（それより前はエクセルで入れてある）
+const md = s => { const p = String(s).split("-"); return `${Number(p[1])}/${Number(p[2])}`; };
+const num = n => (Number(n) || 0).toLocaleString("ja-JP");
+const hm = t => { if(!t) return ""; const d = new Date(t); if(isNaN(d)) return ""; const j = new Date(d.getTime() + 9 * 3600000); return `${String(j.getUTCHours()).padStart(2, "0")}:${String(j.getUTCMinutes()).padStart(2, "0")}`; };
+const lastDay = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+function halfOf(d){
+  const [y, m, dd] = d.split("-").map(Number), mm = String(m).padStart(2, "0");
+  return dd <= 15 ? { from: `${y}-${mm}-01`, to: `${y}-${mm}-15` } : { from: `${y}-${mm}-16`, to: `${y}-${mm}-${lastDay(y, m)}` };
+}
+function movePer(n){
+  const [y, m, d] = PER.from.split("-").map(Number);
+  let nd;
+  if(n > 0) nd = d === 1 ? `${y}-${String(m).padStart(2, "0")}-16` : (m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, "0")}-01`);
+  else nd = d === 16 ? `${y}-${String(m).padStart(2, "0")}-01` : (m === 1 ? `${y - 1}-12-16` : `${y}-${String(m - 1).padStart(2, "0")}-16`);
+  PER = halfOf(nd); paint();
+}
+const perText = () => `${PER.from.slice(0, 4)}年 ${md(PER.from)}〜${md(PER.to)}`;
+const inPer = d => d >= PER.from && d <= PER.to;
+async function pageAll(mk){
+  let out = [];
+  for(let i = 0; i < 50; i++){ const r = await mk().range(i * 1000, i * 1000 + 999); if(r.error) throw r.error; out = out.concat(r.data || []); if((r.data || []).length < 1000) break; }
+  return out;
+}
+
+let TAB = location.hash === "#kiki" ? "kiki" : "cf", PER = halfOf(KB.bizDateOf()), CF = [], HO = [], K = null, names = {}, staffNames = {}, EDIT = null, ERR = "";
+
+async function init(){
+  $("navArea").innerHTML = KB.nav("cashflow.html");
+  if(!(await KB.staffSession())){ $("gate").innerHTML = `ログインしてください。<br><a class="btn btn-primary" style="display:inline-block;margin-top:12px" href="../index.html">🔑 ポータルへ</a>`; return; }
+  $("gate").style.display = "none"; $("main").style.display = "";
+  try{ (q(await sb.from("master_casts").select("id,official_name,temp_name")) || []).forEach(c => { names[c.id] = c.official_name || c.temp_name || c.id; }); }catch(e){}
+  try{ (q(await sb.from("kb_staff_rates").select("staff_id,record_name")) || []).forEach(r => { if(r.record_name) staffNames[r.staff_id] = r.record_name; }); }catch(e){}
+  setTab(TAB);
+}
+function setTab(t){
+  TAB = t; $("tCf").classList.toggle("on", t === "cf"); $("tKiki").classList.toggle("on", t === "kiki");
+  try{ history.replaceState(null, "", t === "kiki" ? "#kiki" : location.pathname + location.search); }catch(e){}
+  load();
+}
+async function load(){
+  $("area").innerHTML = `<div class="leg">読み込み中…</div>`; ERR = "";
+  try{ if(TAB === "cf") await loadCf(); else await loadKiki(); }
+  catch(e){ ERR = String((e && e.message) || e); }
+  paint();
+}
+function paint(){
+  $("perLabel").textContent = perText();
+  if(ERR){ $("area").innerHTML = `<div class="warn">読めませんでした：${esc(ERR)}${/kb_cash_ledger/.test(ERR) ? "（SQL 1025 は実行ずみ？）" : ""}</div>`; return; }
+  $("area").innerHTML = TAB === "cf" ? cfHtml() : kikiHtml();
+}
+
+/* ---------- 💰 キャッシュフロー ---------- */
+async function loadCf(){
+  CF = await pageAll(() => sb.from("kb_cash_ledger").select("*").eq("book", "cf").order("d").order("id"));
+  HO = [];
+  try{ HO = await pageAll(() => sb.from("kb_handovers").select("biz_date,expenses").gte("biz_date", HO_FROM).order("biz_date")); }catch(e){}
+}
+const cfDelta = r => r.kind === "in" ? Number(r.amount) || 0 : r.kind === "out" ? -(Number(r.amount) || 0) : 0;
+// 残高つきの行（全部の日）。check（数えた）には、そのときの残高とのちがいをつける
+function cfRows(){
+  let bal = 0;
+  return CF.map(r => { bal += cfDelta(r); return Object.assign({}, r, { bal, diff: r.kind === "check" ? (Number(r.amount) || 0) - bal : 0 }); });
+}
+// 回収明細の「キャッシュフロー補充」で、まだここに入れていないもの
+function hoTodo(){
+  const refs = new Set(CF.map(r => r.ref).filter(Boolean)), out = [];
+  HO.forEach(h => (Array.isArray(h.expenses) ? h.expenses : []).forEach((x, i) => {
+    if(x.type && x.type !== "ex") return;
+    if(!(Number(x.amount) > 0)) return;
+    const ref = `ho:${h.biz_date}:${i}`;
+    if(!refs.has(ref)) out.push({ ref, biz: h.biz_date, amount: Number(x.amount), memo: x.memo || "", from: x.from || "" });
+  }));
+  return out;
+}
+function cfHtml(){
+  const all = cfRows(), now = all.length ? all[all.length - 1].bal : 0;
+  const before = all.filter(r => r.d < PER.from), open = before.length ? before[before.length - 1].bal : 0;
+  const rows = all.filter(r => inPer(r.d) && r.kind !== "skip");
+  const outS = rows.filter(r => r.kind === "out").reduce((a, r) => a + Number(r.amount), 0), inS = rows.filter(r => r.kind === "in").reduce((a, r) => a + Number(r.amount), 0);
+  const end = open + inS - outS, todo = hoTodo(), ed = KB.CAN_EDIT;
+  // 確認サインは、その前のお金の行の備考につなげる（エクセルと同じ）
+  const money = []; rows.forEach(r => { if(r.kind === "check" && money.length) money[money.length - 1].chk.push(r); else money.push(Object.assign({ chk: r.kind === "check" ? [r] : [] }, r)); });
+  const signOf = r => esc(r.sign || "") + r.chk.map(c => `<b style="color:${c.diff ? "#c0392b" : "#2e8b57"}">${esc(c.memo)}${c.diff ? `（数えた ${num(c.amount)}・${c.diff > 0 ? "多い" : "足りない"} ${num(Math.abs(c.diff))}）` : "✓"}</b>`).join("");
+  return `<div class="sum">
+      <div class="s big">今の残高<b>${yen(now)}</b></div>
+      <div class="s">${md(PER.from)} の前の残高（繰越）<b>${yen(open)}</b></div>
+      <div class="s">この半月に出た<b style="color:#c0392b">${yen(outS)}</b></div>
+      <div class="s">この半月の補充<b style="color:#2e8b57">${yen(inS)}</b></div>
+      <div class="s">${md(PER.to)} の残高<b>${yen(end)}</b></div></div>
+    ${ed ? `<div style="margin-bottom:10px"><button class="btn btn-primary" onclick="cfCheck(${now})">✅ キャッシュフローのお金を数えて確認した（サイン）</button></div>` : ""}
+    ${todo.length && ed ? `<div class="sugg"><h3>📦 回収明細の「キャッシュフロー補充」で、まだここに入っていないもの</h3><div class="leg" style="margin:0">売上金から補充のお金を受け取って、キャッシュフローに入れたら「受け取った」を押してください（押した日の補充になります）。</div>
+      ${todo.map(t => `<div class="it">${md(t.biz)}の売上から ${yen(t.amount)}${t.memo && t.memo !== "キャッシュフロー補充" ? `<small>（${esc(t.memo)}）</small>` : ""}
+        <button class="btn btn-primary btn-sm" onclick="hoTake('${t.ref}')">✅ 受け取った（キャッシュフローに入れた）</button>
+        <button class="btn btn-ghost btn-sm" onclick="hoSkip('${t.ref}')">入れない</button></div>`).join("")}</div>` : ""}
+    ${ed ? cfFormHtml() : `<div class="leg">👀 見るだけです（社長）</div>`}
+    <div class="card"><h2>📒 ${perText()} のキャッシュフロー</h2><div class="tbl"><table>
+      <tr><th>No</th><th class="l">日付</th><th class="l">収支内容</th><th class="l">購入先</th><th>出た（借方）</th><th>補充（貸方）</th><th>残高</th><th class="l">備考（確認サイン）</th>${ed ? "<th></th>" : ""}</tr>
+      <tr class="carry"><td></td><td class="l">${md(PER.from)}</td><td class="l">繰越（前の残高）</td><td></td><td></td><td></td><td class="bal">${num(open)}</td><td></td>${ed ? "<td></td>" : ""}</tr>
+      ${money.map((r, i) => r.kind === "check" ? `<tr class="chk"><td></td><td class="l">${md(r.d)}</td><td class="l" colspan="5">確認サイン</td><td class="l sg">${signOf(r)}</td>${ed ? `<td><button class="ed" title="消す" onclick="cfDel(${r.id})">🗑</button></td>` : ""}</tr>`
+        : `<tr><td>${i + 1}</td><td class="l">${md(r.d)}</td><td class="l w">${esc(r.memo)}</td><td class="l">${esc(r.shop)}</td><td class="out">${r.kind === "out" ? num(r.amount) : ""}</td><td class="in">${r.kind === "in" ? num(r.amount) : ""}</td><td class="bal">${num(r.bal)}</td><td class="l sg">${signOf(r)}</td>
+          ${ed ? `<td><button class="ed" title="直す" onclick="cfEdit(${r.id})">✏️</button>${r.chk.map(c => `<button class="ed" title="サイン ${esc(c.memo)} を消す" onclick="cfDel(${c.id})">🗑✓</button>`).join("")}<button class="ed" title="消す" onclick="cfDel(${r.id})">🗑</button></td>` : ""}</tr>`).join("")}
+      ${!money.length ? `<tr><td class="l" colspan="9" style="color:var(--sub)">この半月はまだありません</td></tr>` : ""}
+    </table></div></div>
+    <div class="leg">半月ごと（1〜15日・16日〜）に社長へ：この画面を見てもらうか、上の「📥 エクセル（CSV）で保存」。</div>`;
+}
+const QUICK = ["交通費", "タクシー", "チャージ", "定期", "駐車場代", "ガソリン代", "備品", "消耗品"];
+function cfFormHtml(){
+  const r = EDIT ? CF.find(x => x.id === EDIT) : null, f = r || { d: KB.startDay(), kind: "out", memo: "", shop: "", amount: "" };
+  const shops = [...new Set(CF.map(x => x.shop).filter(Boolean))].slice(-60);
+  return `<div class="card" id="cfForm" style="${r ? "border:2px solid #2f7fd0" : ""}"><h2>${r ? "✏️ 直す" : "＋ 入れる"}</h2><div class="frm">
+    <label class="k">日付</label><input type="date" id="fD" value="${esc(f.d)}">
+    <label class="k">出た／補充</label><div class="rad"><label><input type="radio" name="fK" value="out" ${f.kind !== "in" ? "checked" : ""}> 🔻 出た（経費・交通費など）</label><label><input type="radio" name="fK" value="in" ${f.kind === "in" ? "checked" : ""}> 🔺 補充（売上から など）</label></div>
+    <label class="k">収支内容</label><div><input id="fM" value="${esc(f.memo)}" maxlength="80" placeholder="例：12/1かんな交通費／ガソリン代／12/7売上から補充"><div class="qk">${QUICK.map(w => `<button type="button" onclick="qk('${w}')">${w}</button>`).join("")}</div></div>
+    <label class="k">購入先</label><div><input id="fS" value="${esc(f.shop)}" maxlength="60" list="shopList" placeholder="例：JR／ドン・キホーテ（補充はなし）"><datalist id="shopList">${shops.map(s => `<option value="${esc(s)}">`).join("")}</datalist></div>
+    <label class="k">金額</label><input type="number" id="fA" value="${esc(f.amount)}" min="0" inputmode="numeric" placeholder="円">
+    <span></span><div><button class="btn btn-primary" onclick="cfSave()">${r ? "💾 直す" : "＋ 入れる"}</button>${r ? ` <button class="btn btn-ghost" onclick="EDIT=null;paint()">やめる</button>` : ""}</div>
+  </div></div>`;
+}
+function qk(w){ const el = $("fM"); if(!el) return; el.value = el.value.includes(w) ? el.value : el.value + w; el.focus(); }
+function cfEdit(id){ EDIT = id; paint(); const f = $("cfForm"); if(f) f.scrollIntoView({ block: "center", behavior: "smooth" }); }
+async function cfSave(){
+  if(!KB.CAN_EDIT) return;
+  const d = $("fD").value, kind = (document.querySelector('input[name="fK"]:checked') || {}).value || "out", memo = $("fM").value.trim(), shop = $("fS").value.trim(), amount = Math.round(Number($("fA").value) || 0);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(d)){ toast("日付を入れてください"); return; }
+  if(!memo){ toast("収支内容を入れてください"); return; }
+  if(!(amount > 0)){ toast("金額を入れてください"); return; }
+  const by = KB.operatorName();
+  try{
+    if(EDIT) q(await sb.from("kb_cash_ledger").update({ d, kind, memo, shop, amount, updated_by: by, updated_at: new Date().toISOString() }).eq("id", EDIT));
+    else q(await sb.from("kb_cash_ledger").insert({ book: "cf", d, kind, memo, shop, amount, created_by: by }));
+    toast(EDIT ? "直しました" : "入れました"); EDIT = null;
+  }catch(e){ toast("保存できませんでした：" + (e.message || e)); return; }
+  load();
+}
+async function cfDel(id){
+  if(!KB.CAN_EDIT) return;
+  const r = CF.find(x => x.id === id); if(!r) return;
+  if(!confirm(r.kind === "check" ? `確認サイン「${r.memo}」を消しますか？` : `「${md(r.d)} ${r.memo} ${num(r.amount)}円」を消しますか？`)) return;
+  try{ q(await sb.from("kb_cash_ledger").delete().eq("id", id)); toast("消しました"); }catch(e){ toast("消せませんでした：" + (e.message || e)); return; }
+  load();
+}
+async function cfCheck(now){ await addCheck("cf", now); }
+async function hoTake(ref){
+  const t = hoTodo().find(x => x.ref === ref); if(!t) return;
+  const d = KB.bizDateOf();
+  if(!confirm(`${md(t.biz)}の売上から ${num(t.amount)}円 を受け取って、キャッシュフローに入れましたか？\n（${md(d)} の補充として入ります）`)) return;
+  try{ q(await sb.from("kb_cash_ledger").insert({ book: "cf", d, kind: "in", memo: `${md(t.biz)}売上から補充`, amount: t.amount, ref, created_by: KB.operatorName() })); toast("補充に入れました"); }
+  catch(e){ toast("保存できませんでした：" + (e.message || e)); return; }
+  load();
+}
+async function hoSkip(ref){
+  const t = hoTodo().find(x => x.ref === ref); if(!t) return;
+  if(!confirm(`${md(t.biz)}の「${t.memo || "補充"} ${num(t.amount)}円」は、キャッシュフローに入れないものですか？（この一覧から消えます）`)) return;
+  try{ q(await sb.from("kb_cash_ledger").insert({ book: "cf", d: t.biz, kind: "skip", memo: `入れない：${md(t.biz)} ${t.memo || ""}`, amount: 0, ref, created_by: KB.operatorName() })); }
+  catch(e){ toast("保存できませんでした：" + (e.message || e)); return; }
+  load();
+}
+// ✅ 数えて確認した（エクセルの備考の「12/9kya」と同じ。数えた額がちがえば赤で残す）
+async function addCheck(book, now){
+  if(!KB.CAN_EDIT) return;
+  const name = KB.operatorName() || "?";
+  const v = prompt(`${book === "cf" ? "💰 キャッシュフロー" : "🪙 キキララ"}のお金を数えた額を入れてください（画面の額：${num(now)}円）`, String(now));
+  if(v === null) return;
+  const n = Math.round(Number(String(v).replace(/[,，円\s]/g, "")));
+  if(!(n >= 0)){ toast("数字で入れてください"); return; }
+  if(n !== now && !confirm(`画面の額（${num(now)}円）と ${num(Math.abs(n - now))}円 ${n > now ? "多い" : "足りない"}です。このまま残しますか？`)) return;
+  const d = KB.bizDateOf();
+  try{ q(await sb.from("kb_cash_ledger").insert({ book, d, kind: "check", memo: `${md(d)}${name}`, amount: n, created_by: name })); toast(n === now ? "✅ 確認しました（ぴったり）" : "残しました（ちがう額）"); }
+  catch(e){ toast("保存できませんでした：" + (e.message || e)); return; }
+  load();
+}
+
+/* ---------- 🪙 キキララ（記録簿・精算・回収明細から自動） ---------- */
+function kikiAmt(x){
+  if(!x) return 0;
+  if(x.pay_source === "kikirara") return Number(x.day_paid) || 0;
+  if(x.pay_source === "split") return Math.max(0, Math.min(Number(x.day_paid) || 0, Number(x.paid_kiki) || 0));
+  return 0;
+}
+const rfOf = c => (c && c.settle_snapshot && c.settle_snapshot.refund) || null;
+async function loadKiki(){
+  const SRC = ["kikirara", "split"];
+  const [open, paid, ret, rf, ho, chk] = await Promise.all([
+    pageAll(() => sb.from("kb_staff_work").select("*").eq("paid", true).in("pay_source", SRC).is("kiki_returned_on", null).order("biz_date")),
+    pageAll(() => sb.from("kb_staff_work").select("*").eq("paid", true).in("pay_source", SRC).gte("biz_date", KIKI_FROM).order("biz_date")),
+    pageAll(() => sb.from("kb_staff_work").select("*").eq("paid", true).in("pay_source", SRC).gte("kiki_returned_on", KIKI_FROM).order("biz_date")),
+    pageAll(() => sb.from("kb_cast_days").select("biz_date,cast_id,settle_snapshot").eq("settle_snapshot->refund->>src", "kiki").order("biz_date")),
+    pageAll(() => sb.from("kb_handovers").select("biz_date,expenses").gte("biz_date", "2026-11-01").order("biz_date")),
+    pageAll(() => sb.from("kb_cash_ledger").select("*").eq("book", "kiki").order("d").order("id")).catch(() => []),   // SQL 1025 の前でも、キキララの計算は出す
+  ]);
+  const staffOpen = open.filter(x => kikiAmt(x) > 0);
+  const rfAll = rf.filter(c => rfOf(c) && rfOf(c).src === "kiki" && Number(rfOf(c).amount) > 0), rfOpen = rfAll.filter(c => !rfOf(c).kiki_returned_on);
+  const adv = []; ho.forEach(h => (Array.isArray(h.expenses) ? h.expenses : []).forEach((x, i) => { if(x.type === "advance" && Number(x.amount) > 0) adv.push(Object.assign({ biz: h.biz_date, i }, x)); }));
+  const advOpen = adv.filter(x => !x.settled);
+  const openOut = staffOpen.reduce((a, x) => a + kikiAmt(x), 0) + rfOpen.reduce((a, c) => a + Number(rfOf(c).amount), 0), advIn = advOpen.reduce((a, x) => a + Number(x.amount), 0);
+  const now = KIKI_BASE - openOut + advIn;
+  // 入出金表（KIKI_FROM から）。o：同じ日の中の順（出た → 入った → 数えた）
+  const sn = x => staffNames[x.staff_id] || x.staff_id, ev = [];
+  paid.filter(x => kikiAmt(x) > 0).forEach(x => ev.push({ d: x.biz_date, t: x.paid_at, o: 1, v: -kikiAmt(x), memo: `${md(x.biz_date)} ${sn(x)}日払い${x.pay_source === "split" ? `（${num(x.day_paid)}のうちキキララの分）` : ""}`, who: x.paid_by || "" }));
+  ret.filter(x => kikiAmt(x) > 0).forEach(x => ev.push({ d: x.kiki_returned_on, o: 2, v: kikiAmt(x), memo: `${md(x.biz_date)} ${sn(x)}日払いの返金完了（売上から補充）`, who: x.kiki_returned_by || "" }));
+  rfAll.filter(c => c.biz_date >= KIKI_FROM).forEach(c => ev.push({ d: c.biz_date, o: 1, v: -Number(rfOf(c).amount), memo: `${md(c.biz_date)} ${names[c.cast_id] || c.cast_id} カード精算分など（お店からキャストへ）`, who: "" }));
+  rfAll.filter(c => rfOf(c).kiki_returned_on && rfOf(c).kiki_returned_on >= KIKI_FROM).forEach(c => ev.push({ d: rfOf(c).kiki_returned_on, o: 2, v: Number(rfOf(c).amount), memo: `${md(c.biz_date)} ${names[c.cast_id] || c.cast_id} カード精算分などの返金完了（売上から補充）`, who: rfOf(c).kiki_returned_by || "" }));
+  adv.filter(x => x.biz >= KIKI_FROM).forEach(x => ev.push({ d: x.biz, o: 0, v: Number(x.amount), memo: `売上金から立て替え（${md(x.biz)}${x.memo ? "・" + x.memo : ""}）`, who: x.from || "" }));
+  adv.filter(x => x.settled && (x.settled_on || x.biz) >= KIKI_FROM).forEach(x => ev.push({ d: x.settled_on || x.biz, t: x.settled_at, o: 3, v: -Number(x.amount), memo: `売上金立替精算（${md(x.biz)}の立て替えを売上金へもどした）`, who: x.settled_by || "" }));
+  chk.filter(c => c.kind === "check").forEach(c => ev.push({ d: c.d, t: c.created_at, o: 9, v: 0, chk: c, memo: c.memo, who: c.created_by }));
+  ev.sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : a.o - b.o || String(a.t || "").localeCompare(String(b.t || "")));
+  // 残高：今の額から、うしろへもどして出す
+  let bal = now; for(let i = ev.length - 1; i >= 0; i--){ ev[i].bal = bal; bal -= ev[i].v; }
+  ev.forEach(e => { if(e.chk) e.diff = Number(e.chk.amount) - e.bal; });
+  K = { now, openOut, advIn, staffOpen, rfOpen, advOpen, ev, startBal: bal };
+}
+function kikiHtml(){
+  const k = K, ed = KB.CAN_EDIT, sn = x => staffNames[x.staff_id] || x.staff_id;
+  const rows = k.ev.filter(e => inPer(e.d)), before = k.ev.filter(e => e.d < PER.from);
+  const open = before.length ? before[before.length - 1].bal : k.startBal;
+  const items = [].concat(
+    k.staffOpen.map(x => ({ d: x.biz_date, t: `${md(x.biz_date)} ${esc(sn(x))}の日払い${x.pay_source === "split" ? `（${num(x.day_paid)}のうちキキララの分）` : ""}`, v: kikiAmt(x), btn: ed ? `<button class="btn btn-primary btn-sm" onclick="kikiRet('st','${x.biz_date}','${esc(x.staff_id)}')">✅ 返金完了</button>` : "" })),
+    k.rfOpen.map(c => ({ d: c.biz_date, t: `${md(c.biz_date)} ${esc(names[c.cast_id] || c.cast_id)}へ渡した（カード精算分など）`, v: Number(rfOf(c).amount), btn: ed ? `<button class="btn btn-primary btn-sm" onclick="kikiRet('rf','${c.biz_date}','${esc(c.cast_id)}')">✅ 返金完了</button>` : "" }))
+  ).sort((a, b) => a.d < b.d ? -1 : 1);
+  return `<div class="sum">
+      <div class="s big">今のキキララ（あるはずの額）<b>${yen(k.now)}</b></div>
+      <div class="s">基本<b>${yen(KIKI_BASE)}</b></div>
+      <div class="s ${k.openOut ? "ng" : ""}">まだ返していない<b>−${yen(k.openOut)}</b></div>
+      ${k.advIn ? `<div class="s">売上金から立て替え中<b>＋${yen(k.advIn)}</b></div>` : ""}</div>
+    <div class="calc">今のキキララ ＝ 基本 ${num(KIKI_BASE)} − まだ返していない ${num(k.openOut)}${k.advIn ? ` ＋ 立て替え中 ${num(k.advIn)}` : ""} ＝ <b>${num(k.now)}円</b>　→ 数えた額とちがうときは、記録簿の日払い（どこから払ったか）・精算の返金を見なおしてください</div>
+    ${ed ? `<div style="margin-bottom:10px"><button class="btn btn-primary" onclick="addCheck('kiki', ${k.now})">✅ キキララを数えて確認した（サイン）</button></div>` : ""}
+    <div class="open"><h3>🪙 キキララから出て、まだ返していない（${items.length}件）</h3>
+      <div class="leg" style="margin:0">売上金からキキララへ返したら「返金完了」（押した日＝今日 ${md(KB.bizDateOf())} の回収金から返したことになります。回収明細の 🪙 キキララと同じ）。</div>
+      ${items.map(x => `<div class="it">${x.t}<span class="v">${yen(x.v)}</span>${x.btn}</div>`).join("") || `<div class="it" style="color:#2e8b57">ありません（全部返してあります）</div>`}
+      ${k.advOpen.length ? k.advOpen.map(x => `<div class="it" style="color:#2f7fd0">売上金から立て替え中：${md(x.biz)} ${esc(x.memo || "")}<span class="v" style="color:#2f7fd0">＋${yen(x.amount)}</span><small>（もどしたら回収明細の ${md(x.biz)} で「立て替え精算した」）</small></div>`).join("") : ""}</div>
+    <div class="card"><h2>📒 ${perText()} のキキララ入出金</h2><div class="tbl"><table>
+      <tr><th class="l">日付</th><th>時間</th><th class="l">理由</th><th>出金</th><th>入金</th><th>現状金額</th><th class="l">だれ・確認サイン</th>${ed ? "<th></th>" : ""}</tr>
+      <tr class="carry"><td class="l">${md(PER.from)}</td><td></td><td class="l">前の残り</td><td></td><td></td><td class="bal">${num(open)}</td><td></td>${ed ? "<td></td>" : ""}</tr>
+      ${rows.map(e => e.chk ? `<tr class="chk ${e.diff ? "ng" : ""}"><td class="l">${md(e.d)}</td><td>${hm(e.t)}</td><td class="l" colspan="3">✅ 数えて確認した${e.diff ? `（数えた ${num(e.chk.amount)}・${e.diff > 0 ? "多い" : "足りない"} ${num(Math.abs(e.diff))}）` : "（ぴったり）"}</td><td class="bal">${num(e.bal)}</td><td class="l sg"><b>${esc(e.memo)}</b></td>${ed ? `<td><button class="ed" title="消す" onclick="kikiDel(${e.chk.id})">🗑</button></td>` : ""}</tr>`
+        : `<tr><td class="l">${md(e.d)}</td><td>${hm(e.t)}</td><td class="l w">${esc(e.memo)}</td><td class="out">${e.v < 0 ? num(-e.v) : ""}</td><td class="in">${e.v > 0 ? num(e.v) : ""}</td><td class="bal">${num(e.bal)}</td><td class="l sg">${esc(e.who)}</td>${ed ? "<td></td>" : ""}</tr>`).join("")}
+      ${!rows.length ? `<tr><td class="l" colspan="8" style="color:var(--sub)">この半月はまだありません${PER.to < KIKI_FROM ? `（${md(KIKI_FROM)}より前はエクセルを見てください）` : ""}</td></tr>` : ""}
+    </table></div></div>
+    <div class="leg">🪙 この表は手で入れません。記録簿の内勤日払い（キキララから払った）・精算の「💴 返金のしかた → 🪙 キキララから立て替えて渡した」（カード払いでお店から渡すとき）・回収明細の立て替えから、自動で入ります。</div>`;
+}
+// ✅ 返金完了（売上金からキキララへ返した）：回収明細と同じ欄に、今日の営業日で入れる
+async function kikiRet(kind, bd, id){
+  if(!KB.CAN_EDIT) return;
+  const d = KB.bizDateOf(), by = KB.operatorName();
+  try{
+    if(kind === "st"){
+      const x = K.staffOpen.find(s => s.biz_date === bd && s.staff_id === id); if(!x) return;
+      if(!confirm(`${md(bd)} の ${staffNames[id] || id} の日払い（キキララ ${num(kikiAmt(x))}円）を、今日（${md(d)}）の回収金からキキララへ返しましたか？\n（今日の回収金から引きます）`)) return;
+      q(await sb.from("kb_staff_work").update({ kiki_returned_on: d, kiki_returned_by: by }).eq("biz_date", bd).eq("staff_id", id));
+    }else{
+      const c = K.rfOpen.find(s => s.biz_date === bd && s.cast_id === id); if(!c) return;
+      if(!confirm(`${md(bd)} の ${names[id] || id} へ渡した ${num(rfOf(c).amount)}円（キキララから立て替え）を、今日（${md(d)}）の回収金からキキララへ返しましたか？\n（今日の回収金から引きます）`)) return;
+      const snap = Object.assign({}, c.settle_snapshot, { refund: Object.assign({}, rfOf(c), { kiki_returned_on: d, kiki_returned_by: by }) });
+      q(await sb.from("kb_cast_days").update({ settle_snapshot: snap }).eq("biz_date", bd).eq("cast_id", id));
+    }
+    toast("返金完了にしました（取り消しは回収明細の 🪙 キキララで）");
+  }catch(e){ toast("保存できませんでした：" + (e.message || e)); return; }
+  load();
+}
+async function kikiDel(id){
+  if(!KB.CAN_EDIT || !confirm("この確認サインを消しますか？")) return;
+  try{ q(await sb.from("kb_cash_ledger").delete().eq("id", id)); toast("消しました"); }catch(e){ toast("消せませんでした：" + (e.message || e)); return; }
+  load();
+}
+
+/* ---------- 📥 CSV（エクセルで開ける。半月ごとに社長へ） ---------- */
+function exportCsv(){
+  const cell = v => { const s = String(v == null ? "" : v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  let lines = [], name = "";
+  if(TAB === "cf"){
+    const all = cfRows(), before = all.filter(r => r.d < PER.from), open = before.length ? before[before.length - 1].bal : 0;
+    const rows = all.filter(r => inPer(r.d) && r.kind !== "skip");
+    lines.push(["NO", "日付", "収支内容", "購入先", "借方（出た）", "貸方（補充）", "残高", "備考（確認サイン）"]);
+    lines.push(["", PER.from, "繰越", "", "", "", open, ""]);
+    let n = 0; const out = [];
+    rows.forEach(r => { if(r.kind === "check" && out.length){ out[out.length - 1][7] += r.memo + (r.diff ? `（数えた${r.amount}）` : ""); return; } out.push([r.kind === "check" ? "" : ++n, r.d, r.kind === "check" ? "確認サイン" : r.memo, r.shop || "", r.kind === "out" ? r.amount : "", r.kind === "in" ? r.amount : "", r.bal, (r.sign || "") + (r.kind === "check" ? r.memo : "")]); });
+    lines = lines.concat(out); name = `キャッシュフロー_${PER.from}_${PER.to}.csv`;
+  }else{
+    const rows = K.ev.filter(e => inPer(e.d)), before = K.ev.filter(e => e.d < PER.from), open = before.length ? before[before.length - 1].bal : K.startBal;
+    lines.push(["日付", "時間", "理由", "出金", "入金", "現状金額", "だれ・確認サイン"]);
+    lines.push([PER.from, "", "前の残り", "", "", open, ""]);
+    rows.forEach(e => lines.push([e.d, hm(e.t), e.chk ? "数えて確認した" + (e.diff ? `（数えた${e.chk.amount}）` : "") : e.memo, e.v < 0 ? -e.v : "", e.v > 0 ? e.v : "", e.bal, e.who || ""]));
+    name = `キキララ_${PER.from}_${PER.to}.csv`;
+  }
+  const blob = new Blob(["﻿" + lines.map(l => l.map(cell).join(",")).join("\r\n")], { type: "text/csv" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+}
+init();
+</script>
+</body>
+</html>

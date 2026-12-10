@@ -140,7 +140,7 @@
      ・回収明細は、店長・社長だけスマホでも開ける
      ・1分さわらないと画面をロック → ロックの合言葉（SQL 189。まだなら端末の合言葉）で解除（ページを開きなおしてもロックのまま） ---------- */
   const IS_PHONE = /iPhone|iPod|Android.+Mobile/i.test(navigator.userAgent) || (matchMedia("(max-width:640px)").matches && matchMedia("(pointer:coarse)").matches);
-  const PHONE_OK = [/^\/portal\/?$/, /^\/portal\/index\.html$/, /^\/portal\/kirokubo\/(kiroku|settle|index|device|customers)\.html$/, /^\/portal\/kirokubo\/?$/, /^\/naikin-shift\//, /^\/sakura-newcast\//];
+  const PHONE_OK = [/^\/portal\/?$/, /^\/portal\/index\.html$/, /^\/portal\/kirokubo\/(kiroku|settle|index|device|customers|cashflow)\.html$/, /^\/portal\/kirokubo\/?$/, /^\/naikin-shift\//, /^\/sakura-newcast\//];
   const LOCK_KEY = "phoneLockAt", LOCK_MIN = 1;
   const BOSS_OK = /^\/portal\/(kirokubo\/kaishu|worklog)\.html$/;   // 店長・社長だけ（店長作業ログもスマホで開ける。2026/11/6）
   const overlay = (html) => {

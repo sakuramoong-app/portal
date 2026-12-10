@@ -133,7 +133,7 @@
   // 🔑 切りかえ（本番）のスイッチ：true にすると、内勤（Googleの内勤・共通アカウントの すや など）も 受付・精算・顧客台帳 を開けて直せる
   //    回収明細・集計・バックアップ・台帳の取りこみ・端末の登録は、ずっと店長・社長だけ
   const STAFF_OPEN = true;
-  const STAFF_PAGES = ["kiroku.html", "settle.html", "customers.html"];
+  const STAFF_PAGES = ["kiroku.html", "settle.html", "customers.html", "cashflow.html"];   // 💰 キャッシュフロー・キキララ（12/10）
   const PAGE = location.pathname.split("/").pop() || "index.html";
   const IS_BOSS = GOOGLE && ["manager", "owner"].includes(CLAIM.staff_role);
   // 🔑 名前で開けるページ（2026/11/19）：極門・五反田の売上は、店長・社長のほかに すや も（すやは極門だけ。ページの中で分ける）
@@ -186,11 +186,11 @@
   function nav(active){
     // 練習モードは、記録簿と精算だけ（練習のまま行き来する）
     if(PRACTICE) return `<nav class="kbnav">${[["kiroku.html","📒 記録簿（練習）"],["settle.html","💴 精算（練習）"]].map(([h,l])=>`<a href="${h}?practice=1" class="${h===active?"on":""}">${l}</a>`).join("")}</nav>`;
-    const all = [["kiroku.html","📒 記録簿"],["settle.html","💴 精算"],["index.html","📒 キャスト台帳"],["customers.html","👥 顧客台帳"],["stats.html","📈 集計・分析"],["substores.html","⛓ 極門・五反田"],["backup.html","💾 バックアップ"]];
+    const all = [["kiroku.html","📒 記録簿"],["settle.html","💴 精算"],["index.html","📒 キャスト台帳"],["customers.html","👥 顧客台帳"],["cashflow.html","💰 キャッシュフロー"],["stats.html","📈 集計・分析"],["substores.html","⛓ 極門・五反田"],["backup.html","💾 バックアップ"]];
     const items = IS_BOSS ? all : all.filter(([h])=>h === "index.html" || (STAFF_OPEN && STAFF_PAGES.includes(h)) || namedOK(h));   // 店長・社長は全部、ほかの内勤はキャスト台帳だけ
     // スマホでは、スマホで開けるページだけ（session_guard.js と同じ：受付・精算・キャスト台帳。回収明細は店長・社長）
     const phone = /iPhone|iPod|Android.+Mobile/i.test(navigator.userAgent) || matchMedia("(max-width:640px)").matches;
-    const shown = phone ? items.filter(([h]) => ["kiroku.html", "settle.html", "index.html", "customers.html"].includes(h) || (h === "kaishu.html" && IS_BOSS)) : items;
+    const shown = phone ? items.filter(([h]) => ["kiroku.html", "settle.html", "index.html", "customers.html", "cashflow.html"].includes(h) || (h === "kaishu.html" && IS_BOSS)) : items;
     return `<nav class="kbnav">${shown.map(([h,l])=>`<a href="${h}" target="_blank" rel="opener" class="${h===active?"on":""}">${l}</a>`).join("")}<a href="kiroku.html?practice=1" target="_blank" rel="opener">🧪 練習</a><a href="../guide.html" target="_blank" rel="opener">📖 使い方</a>${window.KBF && KBF.staffEditor ? `<a href="javascript:void 0" onclick="KBF.staffEditor()">👤 自分のアイコン</a>` : ""}</nav>`;
   }
   // 🚧「作成中です」の帯は、本番で使いはじめたので出さない（2026/11/5 店長の希望）
