@@ -23,12 +23,16 @@ function hkBlockHtml(mk, title, body){
   if(tp && tp.html) return introTplRender(tp, title, body);
   return (String(title || "").trim() ? `<b>${tplEsc(title)}</b><br /><br />\n` : "") + tplBody(body, "", "#ff6699");
 }
+// 12/11 あすか：飾りが公式HPの枠からはみ出して、ページが崩れた → 枠の幅の中に閉じこめる（大きい写真も枠の幅まで縮める）
+function hkSafeBox(h){
+  return `<div style="max-width:100%;overflow:hidden;box-sizing:border-box;">\n<style>.galminicom img{max-width:100%;height:auto;}</style>\n${h}\n</div>`;
+}
 // 新しい緑の欄（どの形で入れるか＋HTML）
 function hkNewGreen(row, title, body){
   const c1a = String((row.hp && row.hp.comm1a) || ""), mk = row.mk, st = tplStoreOf(mk);
   const packed = tplUnpack(c1a), m = packed ? tplUpgrade(packed) : null, card = m && m.blocks.find(b => b.type === "card");
   if(card && !st.generic){ card.title = title; card.body = body; return { how: "card", html: tplSelfHtml(m, st) }; }
-  const blk = "<!--hk-->\n" + hkBlockHtml(mk, title, body) + "\n<!--/hk-->";
+  const blk = "<!--hk-->\n" + hkSafeBox(hkBlockHtml(mk, title, body)) + "\n<!--/hk-->";
   if(HK_RE.test(c1a)) return { how: "mark", html: c1a.replace(HK_RE, () => blk) };
   return { how: "top", html: blk + (row.keep && c1a.trim() ? "\n" + c1a : "") };
 }

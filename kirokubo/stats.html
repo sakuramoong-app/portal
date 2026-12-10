@@ -291,7 +291,7 @@ async function loadLive(){
       const cast = nameOf(id);
       L.days.push({ d, cast, work_hours: absent || !real ? 0 : real.end - real.start,
         plan_shift: p ? hourTxt(p.start) + "-" + hourTxt(p.end) : "", real_shift: real && !absent ? hourTxt(real.start) + "-" + hourTxt(real.end) : "",
-        status: absent ? "欠勤" : (!rs.length ? "お茶" : ""),
+        status: absent ? "欠勤" : (!rs.length ? "お茶" : ""), abs: absent ? absInfo(d, cd.attend_log) : null,
         late_h: p && real && real.start > p.start ? real.start - p.start : null, early_h: p && real && real.end < p.end ? p.end - real.end : null,
         early_in_h: p && real && real.start < p.start ? p.start - real.start : null, ext_h: p && real && real.end > p.end ? real.end - p.end : null,   // 早出・延長（2026/11/20）
         drop_yen: drop, reward: reward + option + bonus, total, zappi,
@@ -792,6 +792,18 @@ function sortCast(f){ castSort = { k: f, dir: castSort.k === f ? -castSort.dir :
 function pickCast(i){ castSel = castNames[i]; castDayYm = ""; renderCastDetail(); $("castDetail").scrollIntoView({ behavior: "smooth", block: "start" }); }
 /* 👤 キャストの日ごと：エクセルの【名前】のシートと同じ形（2026/11/20 店長）
    1日〜月末を全部（出勤のない日も1行）・合計／月・勤怠集計（欠勤・お茶・遅刻・早出・早退・延長の回数と時間）・割合（新規・店リピ・本指名） */
+/* ⑥ 12/11 店長：欠勤が「シフト取り下げ（何日前）」か「当日欠勤」か・理由を見る
+   記録簿の 出勤・欠勤の記録（attend_log）の 欠勤 の行：at＝休みにした時刻（シフトアプリで消した時刻）→ その日の何日前か */
+function absInfo(d, log){
+  const e = (Array.isArray(log) ? log : []).filter(a => a && a.kind === "欠勤").pop();
+  if(!e) return { kind: "当日欠勤", days: 0, reason: "" };
+  const r = String(e.reason || ""), t = e.at ? new Date(e.at) : null;
+  const bd = t && !isNaN(t) ? KB.realBizDateOf(t) : d;
+  const days = Math.max(0, Math.round((Date.parse(d + "T00:00:00Z") - Date.parse(bd + "T00:00:00Z")) / 86400000));
+  const early = days > 0 || /^シフト取り下げ/.test(r);
+  return { kind: early ? "取り下げ" : "当日欠勤", days, reason: r.replace(/^(シフト取り下げ|当日シフトで休みに)：?/, "").trim() };
+}
+const absTxt = a => !a ? "" : (a.kind === "取り下げ" ? (a.days ? a.days + "日前に取り下げ" : "取り下げ") : "当日欠勤") + (a.reason ? "：" + a.reason : "");
 function castDayTable(ym, days){
   const [y, m] = ym.split("-").map(Number), last = new Date(Date.UTC(y, m, 0)).getUTCDate(), DOW = "日月火水木金土";
   const by = {}; days.forEach(x => { by[String(x.d).slice(0, 10)] = x; });
@@ -805,12 +817,13 @@ function castDayTable(ym, days){
     const inZ = x.late_h ? `<span class="late">遅刻${hh(x.late_h)}</span>` : x.early_in_h ? `早出${hh(x.early_in_h)}` : "";
     const outZ = x.early_h ? `<span class="late">早退${hh(x.early_h)}</span>` : x.ext_h ? `延長${hh(x.ext_h)}` : "";
     const moved = x.plan_shift && x.real_shift && x.plan_shift !== x.real_shift;
-    rows.push(`<tr class="${st === "欠勤" ? "absent" : st === "お茶" ? "ocha" : ""}">${lab}<td>${fmtH(x.work_hours)}</td><td>${esc(x.plan_shift || "")}</td><td class="${moved ? "late" : ""}">${esc(x.real_shift || "")}</td><td class="l ${st === "欠勤" ? "late" : ""}">${esc(st)}</td>
+    rows.push(`<tr class="${st === "欠勤" ? "absent" : st === "お茶" ? "ocha" : ""}">${lab}<td>${fmtH(x.work_hours)}</td><td>${esc(x.plan_shift || "")}</td><td class="${moved ? "late" : ""}">${esc(x.real_shift || "")}</td><td class="l ${st === "欠勤" ? "late" : ""}">${esc(st)}${x.abs ? `<div class="absn">${esc(absTxt(x.abs))}</div>` : ""}</td>
       <td>${inZ}</td><td>${outZ}</td><td>${yen0(x.drop_yen)}</td><td>${yen0(x.reward)}</td><td>${n0(x.n_new)}</td><td>${n0(x.n_repeat)}</td><td>${n0(x.n_honshi)}</td><td>${n0(x.cnt)}</td></tr>`);
   }
   const S = f => days.reduce((a, x) => a + n0(x[f]), 0), C = f => days.filter(x => n0(x[f]) > 0).length;
   const cnt = S("cnt"), pct = v => cnt ? (Math.round(v / cnt * 1000) / 10).toFixed(1) + "%" : "−";
-  const kin = [["欠勤（回）", days.filter(x => x.status === "欠勤").length], ["お茶（回）", days.filter(x => x.status === "お茶").length],
+  const absK = k => days.filter(x => x.status === "欠勤" && x.abs && x.abs.kind === k).length;
+  const kin = [["欠勤（回）", days.filter(x => x.status === "欠勤").length], ["└ 当日欠勤", absK("当日欠勤")], ["└ シフト取り下げ", absK("取り下げ")], ["お茶（回）",days.filter(x => x.status === "お茶").length],
     ["遅刻（回）", C("late_h")], ["遅刻（h）", hh(S("late_h"))], ["早出（回）", C("early_in_h")], ["早出（h）", hh(S("early_in_h"))],
     ["早退（回）", C("early_h")], ["早退（h）", hh(S("early_h"))], ["延長（回）", C("ext_h")], ["延長（h）", hh(S("ext_h"))]];
   return `<div class="cdwrap"><div class="tw"><table class="t cday"><tr><th class="l">日付</th><th>出勤時間</th><th>元シフト</th><th>実シフト</th><th class="l">状態</th><th>出勤ずれ</th><th>退勤ずれ</th><th>店落ち</th><th>報酬</th><th>新規</th><th>店リピ</th><th>本指名</th><th>本数</th></tr>
@@ -821,7 +834,7 @@ function castDayTable(ym, days){
     <div class="hint">出勤ずれ＝元のシフトより遅く来た（遅刻）・早く来た（早出）、退勤ずれ＝早く帰った（早退）・遅くまでいた（延長）。過去の日ごとの数字は2026年1月から（エクセルの月は 早出・延長 がありません）</div>`;
 }
 document.head.insertAdjacentHTML("beforeend", `<style>.cdwrap{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}.cdwrap > .tw{flex:1 1 640px;min-width:0}.cdside{flex:0 0 180px}
-  .t.cday td.sun{color:#d9534f}.t.cday td.sat{color:#2f6fd0}.t.cday .late{color:#d9534f;font-weight:800}.t.cday tr.none td{background:#FAF7F8}.t.cday tr.tot td{border-top:2px solid var(--line);font-weight:800}</style>`);
+  .t.cday td.sun{color:#d9534f}.t.cday td.sat{color:#2f6fd0}.t.cday .late{color:#d9534f;font-weight:800}.t.cday tr.none td{background:#FAF7F8}.t.cday tr.tot td{border-top:2px solid var(--line);font-weight:800}.t.cday .absn{font-size:11px;font-weight:700;color:#9B1230;white-space:normal;max-width:220px}</style>`);
 function renderCastDetail(){
   const R = range(), nm = castSel;
   const cm = castMonths(R.months).filter(x=>x.cast_name === nm);
