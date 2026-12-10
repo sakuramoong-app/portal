@@ -603,10 +603,11 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 const MEMO_NOTE = ["※金額は、実際に投函する額をご記入ください", "※精算メモを一番上にして、表向きでお入れください", "※領収書がある場合は必ず同封してください"];
 function settleParts(id){
   const c = calcCast(id), d = new Date(day + "T12:00:00Z");
-  const pay = c.reward + c.option - c.zappi;   // 本日の報酬
+  // 🏠 待機場所ボーナスは「報酬」に出す（プラスには出さない。12/11 店長：プラスは売上に入らないものとみんな思っている）。計算は前と同じ
+  const pay = c.reward + c.option + (c.bonus || 0) - c.zappi;   // 本日の報酬（待機場所ボーナスも報酬）
   const pm = [];
   if(c.transportBack) pm.push(["交通費バック", c.transportBack]);
-  c.plusItems.forEach(x => { if(Number(x.amount)) pm.push([x.label || "プラス", Number(x.amount)]); });
+  c.plusItems.forEach(x => { if(Number(x.amount) && !KBM.KB_BONUS_RX.test(String(x.label || ""))) pm.push([x.label || "プラス", Number(x.amount)]); });
   c.minusItems.forEach(x => { if(Number(x.amount)) pm.push([x.label || "マイナス", -Number(x.amount)]); });
   // いっしょに精算する未精算（精算済なら、そのときのもの）
   const cd = unsCD()[id] || {}, snap = cd.settle_snapshot || {};
@@ -670,7 +671,7 @@ copyDetail = function(id){
     r.ops.forEach(o => lines.push(`　OP：${o[0]}　＋${yen(o[1])}`));
     lines.push(`　▶ この仕事の報酬（OP込み）　${yen(r.total)}`);
   });
-  lines.push("", "――――――――――", `本日の報酬総額　${yen(c.reward)}`, `本日のOP総額　${yen(c.option)}`, `雑費　−${yen(c.zappi)}`);
+  lines.push("", "――――――――――", `本日の報酬総額　${yen(c.reward)}`, `本日のOP総額　${yen(c.option)}`); if(c.bonus) lines.push(`待機場所ボーナス（報酬）　＋${yen(c.bonus)}`); lines.push(`雑費　−${yen(c.zappi)}`);
   P.pm.forEach(([l, v]) => lines.push(`${l}　${pmYen(v)}`));
   lines.push("――――――――――", `▶ 本日の報酬／本日の手取り額　${yen(P.pay)}／${yen(c.takeHome)}`);
   { const dc = dropCalc(c); lines.push("", "【投函額の計算】"); dc.rows.forEach(x => lines.push(`${x[0]}　${x[1]}`)); lines.push(`＝ ${dc.res[0]}　${dc.res[1]}`); if(dc.why) lines.push(dc.why); }
@@ -705,7 +706,7 @@ settleCanvas = function(id, opt){
     r.ops.forEach(o => ops.push(["jrow", "OP：" + o[0], "＋" + yen(o[1]), "op"]));
     ops.push(["jsum", "この仕事の報酬（OP込み）", yen(r.total)]);
   });
-  ops.push(["line"], ["row", "本日の報酬総額", yen(c.reward)], ["row", "本日のOP総額", yen(c.option)], ["row", "雑費", "−" + yen(c.zappi)]);
+  ops.push(["line"], ["row", "本日の報酬総額", yen(c.reward)], ["row", "本日のOP総額", yen(c.option)]); if(c.bonus) ops.push(["row", "待機場所ボーナス（報酬）", "＋" + yen(c.bonus)]); ops.push(["row", "雑費", "−" + yen(c.zappi)]);
   P.pm.forEach(([l, v]) => ops.push(["row", l, pmYen(v)]));
   ops.push(["line"], ["pbox", "本日の報酬 ／ 本日の手取り額", yen(P.pay) + " ／ " + yen(c.takeHome)]);
   { const dc = dropCalc(c); ops.push(["head3", "🧮 投函額の計算"]); dc.rows.forEach(x => ops.push(["jrow", x[0], x[1], x[1][0] === "−" ? "minus" : ""])); ops.push(["jsum", "＝ " + dc.res[0], dc.res[1], c.drop < 0 ? "give" : ""]); if(dc.why) ops.push(["why", dc.why]); }
@@ -859,7 +860,7 @@ function settleViewHtml(id, c){
     if(r.off) return;
     h += R("お客さんの総額" + (r.vk ? "（" + r.vk + "）" : ""), yen(r.guest), "gst") + R("コース報酬", yen(r.courseBack)) + r.ops.map(o => R("OP：" + o[0], "＋" + yen(o[1]), "op")).join("") + R("▶ この仕事の報酬（OP込み）", yen(r.total), "ans");
   });
-  h += `<div class="dl"></div>` + R("本日の報酬総額", yen(c.reward), "big") + R("本日のOP総額", yen(c.option), "big") + R("雑費" + (c.cd && c.cd.zappi_override != null ? "（手で直した" + (c.cd.zappi_note ? "：" + esc(c.cd.zappi_note) : "") + "）" : ""), "−" + yen(c.zappi), "big zp")
+  h += `<div class="dl"></div>` + R("本日の報酬総額", yen(c.reward), "big") + R("本日のOP総額", yen(c.option), "big") + (c.bonus ? R("🏠 待機場所ボーナス（報酬）", "＋" + yen(c.bonus), "big") : "") + R("雑費" + (c.cd && c.cd.zappi_override != null ? "（手で直した" + (c.cd.zappi_note ? "：" + esc(c.cd.zappi_note) : "") + "）" : ""), "−" + yen(c.zappi), "big zp")
     + P.pm.map(([l, v]) => R(l, pmYen(v), "big")).join("") + `<div class="dl"></div>`;
   h += `<div class="pb"><div class="k">本日の報酬 ／ 本日の手取り額</div><div class="v">${yen(P.pay)} ／ ${yen(c.takeHome)}</div></div>`;
   const dc = dropCalc(c);
@@ -920,7 +921,8 @@ cardHtml = function(id, c){
   const cd = c.cd, done = !!cd.settled && !pendAll.length, dis = (!KB.CAN_EDIT || done) ? "disabled" : "";
   // プラスは「交通費／チャージ」から選ぶ（前に手で書いたものは、そのまま選べる）
   const PLUS_KINDS = ["交通費", "チャージ"];
-  const items = (list, kind)=> list.map((x, i)=>`<div class="it">${kind === "plus"
+  const isBon = x => KBM.KB_BONUS_RX.test(String((x && x.label) || ""));
+  const items = (list, kind, only)=> list.map((x, i)=> only && !only(x) ? "" : `<div class="it">${kind === "plus" && !isBon(x)
       ? `<select class="lbl" ${dis} onchange="plusLabel('${id}',${i},this)">${(PLUS_KINDS.includes(x.label) ? PLUS_KINDS : PLUS_KINDS.concat([x.label || ""])).map(l=>`<option value="${esc(l)}" ${l === x.label ? "selected" : ""}>${esc(l || "（選ぶ）")}</option>`).join("")}<option value="__other">✏️ ほかを書く</option></select>`
       : `<input class="lbl" value="${esc(x.label)}" ${dis} onchange="setItem('${id}','${kind}',${i},'label',this.value)">`}
       <input class="amt" type="number" value="${Number(x.amount) || 0}" ${dis} onchange="setItem('${id}','${kind}',${i},'amount',this.value)">
@@ -948,7 +950,8 @@ cardHtml = function(id, c){
     </div><div class="svr ${need ? "need" : ""}">
     ${need ? `<div class="needmsg">👇「精算済にする」か「🏠 直帰」のどちらかを押してください</div>` : ""}
     ${dis ? "" : `<div class="pmz"><div class="pmzh">✏️ プラス・マイナス・雑費を直す</div>
-      <div class="hint2" style="margin-top:6px">② プラス（交通費など）</div><div class="items">${items(c.plusItems, "plus")}</div>
+      ${c.plusItems.some(isBon) ? `<div class="hint2" style="margin-top:6px">🏠 報酬に足すもの（待機場所ボーナス）</div><div class="items">${items(c.plusItems, "plus", isBon)}</div>` : ""}
+      <div class="hint2" style="margin-top:6px">② プラス（交通費など）</div><div class="items">${items(c.plusItems, "plus", x => !isBon(x))}</div>
       <button class="btn btn-ghost btn-sm" onclick="addItem('${id}','plus')">＋ プラスを足す</button>
       <div class="hint2" style="margin-top:8px">マイナス（立て替えなど・雑費以外）</div><div class="items">${items(c.minusItems, "minus")}</div>
       <button class="btn btn-ghost btn-sm" onclick="addItem('${id}','minus')">＋ マイナスを足す</button>
