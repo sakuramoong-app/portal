@@ -43,7 +43,17 @@ function hkSwapOldCard(c1a, blk){
   return t.innerHTML.replace("<!--hkswap-->", () => blk);
 }
 // 新しい緑の欄（どの形で入れるか＋HTML）
+/* 12/11 まほ：サクラムーン以外の公式HPは、白い欄が空だと「本人から一言」の <div class="galminihitokotocom2"> を出さないのに
+   閉じる </div> だけは出す → </div> が1つ多くなり、店長から一言・オプション表が右の列に飛んでページがくずれた
+   → サクラムーン以外は、緑の欄のいちばん前にその <div> を足す（何回入れても1つだけ） */
+const HK_OPEN = '<div class="galminihitokotocom2">';
+const HK_OPEN_RE = /^\s*<div class="galminihitokotocom2">\s*/i;
 function hkNewGreen(row, title, body){
+  const st = tplStoreOf(row.mk), r = hkNewGreen0(Object.assign({}, row, { hp: Object.assign({}, row.hp || {}, { comm1a: String((row.hp && row.hp.comm1a) || "").replace(HK_OPEN_RE, "") }) }), title, body);
+  if(st.generic) r.html = HK_OPEN + "\n" + r.html;
+  return r;
+}
+function hkNewGreen0(row, title, body){
   const c1a = String((row.hp && row.hp.comm1a) || ""), mk = row.mk, st = tplStoreOf(mk);
   const packed = tplUnpack(c1a), m = packed ? tplUpgrade(packed) : null, card = m && m.blocks.find(b => b.type === "card");
   if(card && !st.generic){ card.title = title; card.body = body; return { how: "card", html: tplSelfHtml(m, st) }; }
@@ -57,7 +67,7 @@ const HK_HOW = { card: "花びらカードの本文を入れかえます（写�
 async function hkOpen(){
   if(!hkCanOpen()) return;
   const { a, d, c } = ansCur, saved = (a.review_state || {}).hk || {};
-  const stores = Object.keys(c.stores || {}).map(k => PROF_STORE_OF[k]).filter(Boolean);
+  const stores = Object.keys(c.stores || {}).map(k => PROF_STORE_OF[k]).filter(Boolean).sort((x, y) => FIN_STORE_ORDER.indexOf(x) - FIN_STORE_ORDER.indexOf(y));   // 12/11 在籍店舗の順
   hk = { a, c, title: saved.title || "", body: saved.body != null ? saved.body : String((d.hitokoto || {}).text || ""), tab: "", rows: [], loading: true };
   hk.rows = stores.map(sk => { const { mk, no } = hpNoOf(c, sk); return { sk, mk, no, on: !!(mk && no) && !PROF_DUMMY.includes(sk), hp: null, keep: true, err: "" }; });
   hk.tab = (hk.rows.find(r => r.on) || hk.rows[0] || {}).sk || "";
