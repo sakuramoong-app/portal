@@ -31,7 +31,7 @@
   .frm{display:grid;grid-template-columns:120px 1fr;gap:8px 10px;align-items:center;max-width:640px}
   .frm input,.frm select{font-family:inherit;font-size:15px;padding:6px 10px;border:1.5px solid #E0CCD3;border-radius:10px;width:100%;box-sizing:border-box}
   .frm label.k{font-weight:800;font-size:13px;color:#7a4a5a}
-  .rad{display:flex;gap:14px;flex-wrap:wrap} .rad label{font-weight:800;cursor:pointer}
+  .rad{display:flex;gap:14px;flex-wrap:wrap} .rad label{font-weight:800;cursor:pointer;display:flex;align-items:center;gap:4px} .frm .rad input{width:auto;margin:0}
   .qk{display:flex;gap:5px;flex-wrap:wrap;margin-top:4px} .qk button{font-family:inherit;font-size:12px;font-weight:800;border:1.5px solid #FFC2D1;background:#fff;color:#B0124F;border-radius:99px;padding:2px 10px;cursor:pointer}
   .leg{font-size:12.5px;color:var(--sub);line-height:1.7;margin:0 0 8px}
   .sugg{background:#FFF8E1;border:2px solid #F2C94C;border-radius:14px;padding:10px 12px;margin-bottom:12px}
@@ -196,31 +196,61 @@ function cfHtml(){
     <div class="leg">半月ごと（1〜15日・16日〜）に社長へ：この画面を見てもらうか、上の「📥 エクセル（CSV）で保存」。</div>`;
 }
 const QUICK = ["交通費", "タクシー", "チャージ", "定期", "駐車場代", "ガソリン代", "備品", "消耗品"];
+// ＋ 入れる（12/10 店長）
+//   出た：領収書の日付（空欄＝今日の領収書）＋ キャスト名 ＋ 収支内容 → 「12/5レナタクシー」。日付（表の日付）は入れた日（今日の営業日）
+//   補充：売上の日付を選ぶだけ → 「12/10売上から補充」
+//   ✏️ 直すときは、そのままの文で直す
+let FK = "out";
 function cfFormHtml(){
-  const r = EDIT ? CF.find(x => x.id === EDIT) : null, f = r || { d: KB.startDay(), kind: "out", memo: "", shop: "", amount: "" };
+  const r = EDIT ? CF.find(x => x.id === EDIT) : null;
   const shops = [...new Set(CF.map(x => x.shop).filter(Boolean))].slice(-60);
-  return `<div class="card" id="cfForm" style="${r ? "border:2px solid #2f7fd0" : ""}"><h2>${r ? "✏️ 直す" : "＋ 入れる"}</h2><div class="frm">
-    <label class="k">日付</label><input type="date" id="fD" value="${esc(f.d)}">
-    <label class="k">出た／補充</label><div class="rad"><label><input type="radio" name="fK" value="out" ${f.kind !== "in" ? "checked" : ""}> 🔻 出た（経費・交通費など）</label><label><input type="radio" name="fK" value="in" ${f.kind === "in" ? "checked" : ""}> 🔺 補充（売上から など）</label></div>
-    <label class="k">収支内容</label><div><input id="fM" value="${esc(f.memo)}" maxlength="80" placeholder="例：12/1かんな交通費／ガソリン代／12/7売上から補充"><div class="qk">${QUICK.map(w => `<button type="button" onclick="qk('${w}')">${w}</button>`).join("")}</div></div>
-    <label class="k">購入先</label><div><input id="fS" value="${esc(f.shop)}" maxlength="60" list="shopList" placeholder="例：JR／ドン・キホーテ（補充はなし）"><datalist id="shopList">${shops.map(s => `<option value="${esc(s)}">`).join("")}</datalist></div>
-    <label class="k">金額</label><input type="number" id="fA" value="${esc(f.amount)}" min="0" inputmode="numeric" placeholder="円">
-    <span></span><div><button class="btn btn-primary" onclick="cfSave()">${r ? "💾 直す" : "＋ 入れる"}</button>${r ? ` <button class="btn btn-ghost" onclick="EDIT=null;paint()">やめる</button>` : ""}</div>
+  const shopIn = v => `<input id="fS" value="${esc(v || "")}" maxlength="60" list="shopList" placeholder="購入先（例：JR／ドン・キホーテ）"><datalist id="shopList">${shops.map(s => `<option value="${esc(s)}">`).join("")}</datalist>`;
+  const amtIn = v => `<input type="number" id="fA" value="${esc(v == null ? "" : v)}" min="0" inputmode="numeric" placeholder="金額（円）">`;
+  if(r) return `<div class="card" id="cfForm" style="border:2px solid #2f7fd0"><h2>✏️ 直す</h2><div class="frm">
+    <label class="k">表の日付</label><input type="date" id="fD" value="${esc(r.d)}">
+    <label class="k">出た／補充</label><div class="rad"><label><input type="radio" name="fK" value="out" ${r.kind !== "in" ? "checked" : ""}> 🔻 出た</label><label><input type="radio" name="fK" value="in" ${r.kind === "in" ? "checked" : ""}> 🔺 補充</label></div>
+    <label class="k">収支内容</label><input id="fM" value="${esc(r.memo)}" maxlength="80" placeholder="収支内容">
+    <label class="k">購入先</label><div>${shopIn(r.shop)}</div>
+    <label class="k">金額</label>${amtIn(r.amount)}
+    <span></span><div><button class="btn btn-primary" onclick="cfSave()">💾 直す</button> <button class="btn btn-ghost" onclick="EDIT=null;paint()">やめる</button></div></div></div>`;
+  const out = FK !== "in";
+  return `<div class="card" id="cfForm"><h2>＋ 入れる</h2><div class="frm">
+    <label class="k">出た／補充</label><div class="rad"><label><input type="radio" name="fK" value="out" ${out ? "checked" : ""} onchange="FK='out';paint()"> 🔻 出た（経費・交通費など）</label><label><input type="radio" name="fK" value="in" ${!out ? "checked" : ""} onchange="FK='in';paint()"> 🔺 補充（売上から）</label></div>
+    ${out ? `<label class="k">領収書の日付</label><div><input type="date" id="fR" value="" style="max-width:220px"><div class="leg" style="margin:3px 0 0">領収書の日付です。<b>空欄 ＝ 今日（${md(KB.bizDateOf())}）の領収書</b></div></div>
+    <label class="k">キャスト名・収支内容</label><div><div style="display:flex;gap:6px"><input id="fC" value="" maxlength="20" placeholder="キャスト名" style="max-width:150px"><input id="fM" value="" maxlength="60" placeholder="収支内容"></div>
+      <div class="qk">${QUICK.map(w => `<button type="button" onclick="qk('${w}')">${w}</button>`).join("")}</div>
+      <div class="leg" style="margin:3px 0 0">例：12/5 ＋ レナ ＋ タクシー → 「12/5レナタクシー」（キャストでないときはキャスト名は空欄）</div></div>
+    <label class="k">購入先</label><div>${shopIn("")}</div>`
+    : `<label class="k">売上の日付</label><div><input type="date" id="fR" value="" style="max-width:220px"> <b>売上から補充</b><div class="leg" style="margin:3px 0 0">→ 「12/10売上から補充」と入ります。<b>空欄 ＝ 今日（${md(KB.bizDateOf())}）の売上</b></div></div>`}
+    <label class="k">金額</label>${amtIn("")}
+    <span></span><div><button class="btn btn-primary" onclick="cfSave()">＋ 入れる</button></div>
   </div></div>`;
 }
-function qk(w){ const el = $("fM"); if(!el) return; el.value = el.value.includes(w) ? el.value : el.value + w; el.focus(); }
+function qk(w){ const el = $("fM"); if(!el) return; el.value = w; el.focus(); }
 function cfEdit(id){ EDIT = id; paint(); const f = $("cfForm"); if(f) f.scrollIntoView({ block: "center", behavior: "smooth" }); }
 async function cfSave(){
   if(!KB.CAN_EDIT) return;
-  const d = $("fD").value, kind = (document.querySelector('input[name="fK"]:checked') || {}).value || "out", memo = $("fM").value.trim(), shop = $("fS").value.trim(), amount = Math.round(Number($("fA").value) || 0);
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(d)){ toast("日付を入れてください"); return; }
-  if(!memo){ toast("収支内容を入れてください"); return; }
+  const by = KB.operatorName(), amount = Math.round(Number($("fA").value) || 0);
+  let row;
+  if(EDIT){
+    const d = $("fD").value, kind = (document.querySelector('input[name="fK"]:checked') || {}).value || "out", memo = $("fM").value.trim();
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(d)){ toast("日付を入れてください"); return; }
+    if(!memo){ toast("収支内容を入れてください"); return; }
+    row = { d, kind, memo, shop: $("fS").value.trim(), amount };
+  }else{
+    const rd = $("fR").value, pre = /^\d{4}-\d{2}-\d{2}$/.test(rd) ? md(rd) : "";
+    if(FK === "in") row = { d: KB.bizDateOf(), kind: "in", memo: `${pre || md(KB.bizDateOf())}売上から補充`, shop: "", amount };
+    else{
+      const c = $("fC").value.trim(), m = $("fM").value.trim();
+      if(!m){ toast("収支内容を入れてください（交通費などのボタンでも入ります）"); return; }
+      row = { d: KB.bizDateOf(), kind: "out", memo: `${pre}${c}${m}`, shop: $("fS").value.trim(), amount };
+    }
+  }
   if(!(amount > 0)){ toast("金額を入れてください"); return; }
-  const by = KB.operatorName();
   try{
-    if(EDIT) q(await sb.from("kb_cash_ledger").update({ d, kind, memo, shop, amount, updated_by: by, updated_at: new Date().toISOString() }).eq("id", EDIT));
-    else q(await sb.from("kb_cash_ledger").insert({ book: "cf", d, kind, memo, shop, amount, created_by: by }));
-    toast(EDIT ? "直しました" : "入れました"); EDIT = null;
+    if(EDIT) q(await sb.from("kb_cash_ledger").update(Object.assign(row, { updated_by: by, updated_at: new Date().toISOString() })).eq("id", EDIT));
+    else q(await sb.from("kb_cash_ledger").insert(Object.assign({ book: "cf", created_by: by }, row)));
+    toast(EDIT ? "直しました" : `入れました：${row.memo} ${num(amount)}円`); EDIT = null;
   }catch(e){ toast("保存できませんでした：" + (e.message || e)); return; }
   load();
 }
