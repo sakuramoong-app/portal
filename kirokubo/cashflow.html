@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="kb.css"><link rel="stylesheet" href="kb_theme.css?v=1">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/portal/session_guard.js"></script><!-- 退勤時刻で自動ログアウト -->
-<script src="kb_common.js?v=34"></script>
+<script src="kb_common.js?v=35"></script>
 <style>
   body{font-size:14.5px;}
   .wrap{max-width:1100px;}
@@ -50,10 +50,10 @@
 </head>
 <body>
 <div class="wrap">
-  <header class="kbh"><h1>💰 キャッシュフロー・🪙 キキララ</h1><div id="navArea" class="navinhead"></div></header>
+  <header class="kbh"><h1 id="pgTitle">💰 キャッシュフロー</h1><div id="navArea" class="navinhead"></div></header>
   <div id="gate" class="gate">読み込み中…</div>
   <div id="main" style="display:none">
-    <div class="tabs"><button id="tCf" class="on" onclick="setTab('cf')">💰 キャッシュフロー</button><button id="tKiki" onclick="setTab('kiki')">🪙 キキララ</button></div>
+    <div class="tabs" style="display:none"><button id="tCf" class="on" onclick="setTab('cf')">💰 キャッシュフロー</button><button id="tKiki" onclick="setTab('kiki')">🪙 キキララ</button></div><!-- 12/10 店長：キキララは社長に出さないので別のページ（cashflow.html?kiki）に分けた。タブは出さない -->
     <div class="bar">
       <button class="btn btn-ghost btn-sm" onclick="movePer(-1)">◀</button><span class="per" id="perLabel"></span><button class="btn btn-ghost btn-sm" onclick="movePer(1)">▶</button>
       <span class="seg"><button id="pmHalf" class="on" onclick="setPMode('half')">半月</button><button id="pmMonth" onclick="setPMode('month')">1か月</button></span>
@@ -112,10 +112,10 @@ async function pageAll(mk){
   return out;
 }
 
-let TAB = location.hash === "#kiki" ? "kiki" : "cf", PER = perOf(KB.bizDateOf()), CF = [], MEMO = {}, HO = [], K = null, names = {}, staffNames = {}, EDIT = null, ERR = "";
+let TAB = (location.hash === "#kiki" || /[?&]kiki/.test(location.search)) ? "kiki" : "cf", PER = perOf(KB.bizDateOf()), CF = [], MEMO = {}, HO = [], K = null, names = {}, staffNames = {}, EDIT = null, ERR = "";
 
 async function init(){
-  $("navArea").innerHTML = KB.nav("cashflow.html");
+  $("navArea").innerHTML = KB.nav(TAB === "kiki" ? "cashflow.html?kiki" : "cashflow.html");
   if(!(await KB.staffSession())){ $("gate").innerHTML = `ログインしてください。<br><a class="btn btn-primary" style="display:inline-block;margin-top:12px" href="../index.html">🔑 ポータルへ</a>`; return; }
   $("gate").style.display = "none"; $("main").style.display = "";
   try{ (q(await sb.from("master_casts").select("id,official_name,temp_name")) || []).forEach(c => { names[c.id] = c.official_name || c.temp_name || c.id; }); }catch(e){}
@@ -124,7 +124,9 @@ async function init(){
 }
 function setTab(t){
   TAB = t; $("tCf").classList.toggle("on", t === "cf"); $("tKiki").classList.toggle("on", t === "kiki");
-  try{ history.replaceState(null, "", t === "kiki" ? "#kiki" : location.pathname + location.search); }catch(e){}
+  try{ history.replaceState(null, "", location.pathname + (t === "kiki" ? "?kiki" : "")); }catch(e){}
+  $("pgTitle").textContent = t === "kiki" ? "🪙 キキララ" : "💰 キャッシュフロー"; document.title = (t === "kiki" ? "キキララ" : "キャッシュフロー") + "│サクラG";
+  $("navArea").innerHTML = KB.nav(t === "kiki" ? "cashflow.html?kiki" : "cashflow.html");
   load();
 }
 async function load(){

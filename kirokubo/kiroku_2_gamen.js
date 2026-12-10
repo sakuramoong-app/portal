@@ -241,7 +241,7 @@ async function markDroppedAbsent(){
   if(droppedBusy || !KB.CAN_EDIT || day === KB.PRACTICE_DAY) return;
   const sh = shiftCache[day] || {}, todo = [];
   Object.keys(sh).forEach(name => {
-    if(!sh[name].dropped || sh[name].early) return;   // 前の日までに取り下げたシフトは、欠勤の記録をつけない（2026/11/11）
+    if(!sh[name].dropped) return;   // 12/10 店長：前の日までに取り下げたシフトも欠勤（理由はシフトアプリの理由。前は欠勤にしなかった 11/11）
     const c = M.casts.find(x => x.shift_name === name || x.official_name === name); if(!c) return;
     const cd = castDays[c.id] || {};
     if(cd.status === "欠勤" || (cd.attend_log || []).some(a => a.kind === "欠勤")) return;
@@ -251,7 +251,7 @@ async function markDroppedAbsent(){
   droppedBusy = true;
   try{
     for(const { c, s } of todo){
-      const log = ((castDays[c.id] || {}).attend_log || []).concat([{ kind: "欠勤", reason: "", time: "", at: s.droppedAt || new Date().toISOString(), by: (s.droppedBy || "サクラシフト") + "（シフトで休みに）" }]);
+      const log = ((castDays[c.id] || {}).attend_log || []).concat([{ kind: "欠勤", reason: [s.early ? "シフト取り下げ" : "当日シフトで休みに", s.reason && s.reason !=="内勤による変更" ? s.reason : ""].filter(Boolean).join("：").slice(0, 200), time: "", at: s.droppedAt || new Date().toISOString(), by: (s.droppedBy || "サクラシフト") + "（シフトで休みに）" }]);
       await saveDayPart(c.id, { attend_log: log, status: "欠勤", standby: "" });
     }
   }finally{ droppedBusy = false; }

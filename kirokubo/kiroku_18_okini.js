@@ -6,6 +6,9 @@
    ============================================================ */
 const OKINI_TODO = "📞 電話番号を入れる（ホテル📞までに）";
 let okini = false;
+// 👸 姫予約（媒体 hime）も、電話番号なしで登録できる（オキニトーク本指名と同じ。2026/12/10 店長）
+const himeSel = () => { try{ return typeof mediaSel !== "undefined" && Array.isArray(mediaSel) && mediaSel.includes("hime"); }catch(e){ return false; } };
+const noPhoneOK = () => okini || himeSel();
 function okiniPaint(){
   const box = $("f_visit"); if(!box) return;
   // ボタンは #f_visit のすぐ横に（#f_visit の中だと、もとの setVisit が「何番目のボタンか」で見ているのでずれる）
@@ -15,8 +18,8 @@ function okiniPaint(){
   // 本指名のボタンは、オキニトークのときは光らせない（どちらか1つ）
   const hon = [...box.querySelectorAll(".chip")].find(x => /本指名/.test(x.textContent)); if(hon && okini) hon.classList.remove("on");
   let h = $("okiniHint");
-  const need = okini && digits($("f_phone").value).length < 6;
-  if(need && !h){ h = document.createElement("div"); h.id = "okiniHint"; h.textContent = "💬 オキニトーク本指名：電話番号はあとでOK。ホテル📞までに電話番号を入れてください"; const ph = $("f_phone"); (ph.closest(".f") || ph).appendChild(h); }
+  const need = noPhoneOK() && digits($("f_phone").value).length < 6;
+  if(need && !h){ h = document.createElement("div"); h.id = "okiniHint"; h.textContent = (okini ? "💬 オキニトーク本指名" : "👸 姫予約") + "：電話番号はあとでOK。ホテル📞までに電話番号を入れてください"; const ph = $("f_phone"); (ph.closest(".f") || ph).appendChild(h); }
   if(!need && h) h.remove();
 }
 function okiniOn(){ setVisit("honshi"); okini = true; okiniPaint(); try{ refreshNeed(); }catch(e){} }
@@ -27,18 +30,18 @@ function okiniOn(){ setVisit("honshi"); okini = true; okiniPaint(); try{ refresh
 { const __ofOk = openForm; openForm = function(id){
   okini = false;
   const r = __ofOk.apply(this, arguments);
-  try{ const e = typeof editing !== "undefined" && editing; okini = !!(e && (e.todos || []).some(t => t.text === OKINI_TODO && !t.done_at)); }catch(e){}
+  try{ const e = typeof editing !== "undefined" && editing; okini = !!(e && (e.todos || []).some(t => t.text === OKINI_TODO && !t.done_at)) && !himeSel(); }catch(e){}
   try{ okiniPaint(); }catch(e){}
   return r;
 }; }
 // 必須：オキニトーク本指名なら、電話番号はなくてもよい
-{ const __mrOk = missingRequired; missingRequired = function(){ const a = __mrOk.apply(this, arguments); return okini ? a.filter(x => x[1] !== "f_phone" && x[2] !== "f_phone") : a; }; }
+{ const __mrOk = missingRequired; missingRequired = function(){ const a = __mrOk.apply(this, arguments); return noPhoneOK() ? a.filter(x => x[1] !== "f_phone" && x[2] !== "f_phone") : a; }; }
 // 保存：番号がまだなら、やることに「📞 電話番号を入れる」。番号を入れたら消す
 { const __cfsOk = checksForSave; checksForSave = function(){
   const o = __cfsOk.apply(this, arguments);
   const has = digits($("f_phone").value).length >= 6;
   o.todos = (o.todos || []).filter(t => t.text !== OKINI_TODO);
-  if(okini && !has){ const prev = typeof editing !== "undefined" && editing && (editing.todos || []).find(t => t.text === OKINI_TODO); o.todos.push(prev && !prev.done_at ? prev : { text: OKINI_TODO, done_at: null, done_by: "" }); }
+  if(noPhoneOK() && !has){ const prev = typeof editing !== "undefined" && editing && (editing.todos || []).find(t => t.text === OKINI_TODO); o.todos.push(prev && !prev.done_at ? prev : { text: OKINI_TODO, done_at: null, done_by: "" }); }
   return o;
 }; checksForSave.__orig = __cfsOk; }   // もとの中身（テストで見る）
 $("f_phone").addEventListener("input", () => { try{ okiniPaint(); }catch(e){} });
@@ -49,4 +52,6 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 // 種別のボタンが描きなおされても、オキニトークのボタンを足しなおす
 new MutationObserver(() => { try{ okiniPaint(); }catch(e){} }).observe($("f_visit"), { childList: true });
 // オキニトークのときは、電話番号の欄を赤くしない（必須ではないので）
-{ const __rnOk = refreshNeed; refreshNeed = function(){ const r = __rnOk.apply(this, arguments); if(okini) $("f_phone").classList.remove("need"); return r; }; }
+{ const __rnOk = refreshNeed; refreshNeed = function(){ const r = __rnOk.apply(this, arguments); if(noPhoneOK()) $("f_phone").classList.remove("need"); return r; }; }
+// 媒体を押したら（姫予約のON/OFF）ヒント・赤い枠をかきなおす
+if(typeof toggleMedia === "function"){ const __tmOk = toggleMedia; toggleMedia = function(){ const r = __tmOk.apply(this, arguments); try{ okiniPaint(); refreshNeed(); }catch(e){} return r; }; }

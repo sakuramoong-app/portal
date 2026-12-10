@@ -576,7 +576,7 @@ function trRow(r, ed){   // 振込にしたときだけ、カードの行の下�
   const lock = !ed || st === "done";
   return `<div class="rc-tr">🏦 振込（${(TR_ST.find(x=>x[0] === st) || [])[1] || ""}）
     <span>額 ${lock ? `<b>${yen(r.transfer_amount)}</b>` : `<input type="number" min="0" class="rc-num" style="width:84px" value="${r.transfer_amount || ""}" placeholder="振込の額" onchange="trSet(${r.id},'transfer_amount',this.value)">`}</span>
-    <span>キャストバック ${lock ? `<b>${yen(r.transfer_back)}</b>` : `<input type="number" min="0" class="rc-num" style="width:84px" value="${r.transfer_back || ""}" placeholder="0" onchange="trSet(${r.id},'transfer_back',this.value)">`}</span>
+    ${!["cancel", "tobi", "flowed"].includes(r.status) ? `<span style="font-size:12px;color:#777">キャストバックは、もとの予約のバックで精算（ここでは入れない）</span>` : `<span>キャストバック ${lock ? `<b>${yen(r.transfer_back)}</b>` : `<input type="number" min="0" class="rc-num" style="width:84px" value="${r.transfer_back || ""}" placeholder="0" onchange="trSet(${r.id},'transfer_back',this.value)">`}</span>`}
     ${!lock && ["cancel", "tobi", "flowed"].includes(r.status) ? `<small style="font-weight:700;color:#777">額を入れるとバックは自動（通常料金 ${yen(r.total)} 全額→通常バック ${yen(backOf(r))}／減額→半額）</small>` : ""}</div>`;
 }
 // キャンセル料のキャストバック：通常料金を全額 → 通常バック／減額 → 通常バックの半額／0円 → なし。もらい忘れ（キャンセルでない）は、もとの予約にバックが入っているので 0
@@ -615,8 +615,10 @@ async function trStatus(id, st){
       const settledWithout = live && cd.settled && !(((cd.settle_snapshot || {}).trIds) || []).includes(r.id);
       // 🏦 振込待ちのまま精算した予約は、バックを渡していない → 振込が来たので、ここでバックを渡す（2026/12/10 店長）
       const pendBack = live && cd.settled && ((((cd.settle_snapshot || {}).trPendIds) || []).includes(r.id)) ? (Number(backOf(r)) || 0) : 0;
-      const refund = (Number(r.transfer_back) || 0) + (settledWithout ? Number(r.transfer_amount) : 0) + pendBack;
-      const why = [r.transfer_back ? "キャストバック " + yen(r.transfer_back) : "", settledWithout ? "精算済のあとの振込 " + yen(r.transfer_amount) : "", pendBack ? "振込待ちで渡していなかったバック " + yen(pendBack) : ""].filter(Boolean).join("＋");
+      // もらい忘れ（キャンセルでない）は、もとの予約のバックで精算するので transfer_back は足さない（手で入れても2重にしない。12/4 りん 15,000 が2つになった 12/10）
+      const trBack = live ? 0 : (Number(r.transfer_back) || 0);
+      const refund = trBack + (settledWithout ? Number(r.transfer_amount) : 0) + pendBack;
+      const why = [trBack ? "キャストバック " + yen(trBack) : "", settledWithout ? "精算済のあとの振込 " + yen(r.transfer_amount) : "", pendBack ? "振込待ちで渡していなかったバック " + yen(pendBack) : ""].filter(Boolean).join("＋");
       if(!confirm(`振込処理完了にしますか？（振込 ${yen(r.transfer_amount)}）` + (refund && r.cast_id ? `\n${castName(r.cast_id)} にお釣り ${yen(refund)}（${why}）を未精算に入れます` : ""))){ renderList(); return; }
       let uid = null;
       if(refund && r.cast_id){

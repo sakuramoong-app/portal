@@ -549,7 +549,7 @@ function mailOptList(s){
     o.place = hotel || mailZen(fee).replace(/[￥¥]\s*[\d,]+.*$/, "").replace(/(駅)?周辺.*$/, "").trim();   // 12/5：「池袋 ￥0」もエリアに
     const req = mailBlock(t, "ご連絡希望時間・ご要望").replace(/連絡希望時間：指定なし\s*/g, "").trim();
     o.other = [o.courseText && "コース：" + o.courseText, fee && "交通費：" + fee, req].filter(Boolean).join("\n");
-    o.site = "ヘブン"; return o;
+    return o;   // 12/10 店長：ヘブンネット予約のときは、媒体は「ヘブンネット予約」だけ（「ヘブン」はえらばない）
   }
   // ---------- ぴゅあらば（WEB予約サービス） ----------
   if(/ぴゅあらば/.test(t) && /ご希望日時|予約リクエスト/.test(t)){

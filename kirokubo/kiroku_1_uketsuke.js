@@ -306,7 +306,7 @@ async function loadShifts(ymd){
       const rm = [...h].reverse().find(e => e && e.before && e.before.start != null && !e.after);
       if(rm && last && !last.after){
         const sameDay = !!rm.at && new Date(rm.at) >= new Date(src + "T06:00:00+09:00");
-        out[r.cast_name] = { start: rm.before.start, end: rm.before.end, confirmed: false, kanzen: false, dropped: true, early: !sameDay, droppedAt: rm.at || "", droppedBy: rm.by || "" };
+        out[r.cast_name] = { start: rm.before.start, end: rm.before.end, confirmed: false, kanzen: false, dropped: true, early: !sameDay, droppedAt: rm.at || "", droppedBy: rm.by || "", reason: rm.reason || "" };   // reason：シフトアプリの理由（12/10）
       }
     }
   });
