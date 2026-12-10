@@ -26,9 +26,12 @@ function hkBlockHtml(mk, title, body){
 // 12/11 あすか：飾りが公式HPの枠からはみ出して、ページが崩れた → 枠の幅の中に閉じこめる（大きい写真も枠の幅まで縮める）
 //   12/11 まほ：閉じタグの数が合わない飾り（</div> が多い等）は、公式HPの列をこわす → 入れる前にタグをそろえる
 function hkBalance(h){ const t = document.createElement("template"); t.innerHTML = String(h || ""); return t.innerHTML; }
+//   12/11（4回目・本当の原因）：緑の欄が <!--コメント--> で始まると、公式HPは「本人から一言」の <div> ごと消す（全店）
+//     → 目印（<!--hk-->〜<!--/hk-->）は枠の <div> の内側に入れる。緑の欄はいつも中身のある <div> で始まる
 function hkSafeBox(h){
-  return `<div style="max-width:100%;overflow:hidden;box-sizing:border-box;">\n<style>.galminicom img{max-width:100%;height:auto;}</style>\n${hkBalance(h)}\n</div>`;
+  return `<div data-hk="1" style="max-width:100%;overflow:hidden;box-sizing:border-box;">\n<!--hk-->\n<style>.galminicom img{max-width:100%;height:auto;}</style>\n${hkBalance(h)}\n<!--/hk-->\n</div>`;
 }
+const HK_BOX_RE = /<div data-hk="1"[^>]*>\s*<!--hk-->[\s\S]*?<!--\/hk-->\s*<\/div>/;
 // 12/11 まほ：緑の欄に前からある花びらカード（材料なし）は、残すと2枚になる → その場所で入れかえる
 function hkSwapOldCard(c1a, blk){
   const t = document.createElement("template"); t.innerHTML = String(c1a || "");
@@ -56,8 +59,8 @@ const HK_LEAD_RE = /^\s*(<div class="galminihitokotocom2">\s*|<span class="hk"><
    白い欄が空で緑の欄だけある → 公式HPは <div class="galminihitokotocom2"> を出さない（閉じる </div> は出す）→ くずれる
    白い欄に文がある・両方空 → ちゃんと出る。→ サクラムーン以外は、白い欄を空にせず見えない文字（ゼロ幅スペース）1つにする
    前に足した <div>／<span class="hk"> はとる */
-const HK_WHITE = "\u200B";   // ゼロ幅スペース（見えない）。全角スペースは、ロボットが空白として「同じ」と見て入れなかった
-function hkWhiteOf(mk){ return tplStoreOf(mk).generic ? HK_WHITE : ""; }
+// ↑ これもちがった（4回目）：見えない文字は公式HPに出ず、サクラムーンも同じく崩れた。共通点は「緑の欄が <!--hk--> で始まる」→ hkSafeBox で目印を枠の内側へ。白い欄は空のまま
+function hkWhiteOf(mk){ return ""; }
 function hkNewGreen(row, title, body){
   return hkNewGreen0(Object.assign({}, row, { hp: Object.assign({}, row.hp || {}, { comm1a: String((row.hp && row.hp.comm1a) || "").replace(HK_LEAD_RE, "") }) }), title, body);
 }
@@ -65,8 +68,9 @@ function hkNewGreen0(row, title, body){
   const c1a = String((row.hp && row.hp.comm1a) || ""), mk = row.mk, st = tplStoreOf(mk);
   const packed = tplUnpack(c1a), m = packed ? tplUpgrade(packed) : null, card = m && m.blocks.find(b => b.type === "card");
   if(card && !st.generic){ card.title = title; card.body = body; return { how: "card", html: tplSelfHtml(m, st) }; }
-  const blk = "<!--hk-->\n" + hkSafeBox(hkBlockHtml(mk, title, body)) + "\n<!--/hk-->";
-  if(HK_RE.test(c1a)) return { how: "mark", html: c1a.replace(HK_RE, () => blk) };
+  const blk = hkSafeBox(hkBlockHtml(mk, title, body));
+  if(HK_BOX_RE.test(c1a)) return { how: "mark", html: c1a.replace(HK_BOX_RE, () => blk) };
+  if(HK_RE.test(c1a)) return { how: "mark", html: c1a.replace(HK_RE, () => blk) };   // 4回目より前の形（コメントが外側）
   const sw = hkSwapOldCard(c1a, blk);
   if(sw != null) return { how: "swap", html: sw };
   return { how: "top", html: blk + (row.keep && c1a.trim() ? "\n" + c1a : "") };
