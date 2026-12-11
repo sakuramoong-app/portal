@@ -153,7 +153,7 @@ function resHtml(r){
     ${(r.deleted || []).length ? `<div>50件いっぱいなので消した：${r.deleted.map(h => esc(h.name)).join("、")}</div>` : ""}
     ${(r.noTpl || []).length ? `<div class="ng">テンプレがないので選べない：${r.noTpl.map(esc).join("、")}</div>` : ""}
     ${(r.cands || []).length ? `<details><summary>候補（今日の出勤・${r.cands.length}人）</summary>${r.cands.map(c => `<div>${esc(c.name)}<span class="why">　${esc(c.why)}</span></div>`).join("")}</details>` : ""}
-    ${(r.top || []).length ? `<div class="why">売上トップ：${r.top.map(esc).join("、")}</div>` : ""}
+    ${(r.top || []).length && !DUMMY.includes(r.store) ? `<div class="why">売上トップ5（このお店にいる子）：${r.top.map(esc).join("、")}</div>` : ""}
     ${(r.notes || []).length ? `<div class="ng">${r.notes.map(esc).join("<br>")}</div>` : ""}
     ${r.live ? `<div>${r.published ? "✅ 更新ずみ（公式HPに出ました）" : (r.added || []).length || (r.hidden || []).length ? "⚠️ 更新できたか確かめられませんでした" : ""}</div>` : ""}`;
 }
