@@ -91,13 +91,15 @@ function halfOf(d){
 // 📅 1か月（エクセルの1ページと同じ。月が替わると新しいページ・前の月の残りが「○月繰越金」で自動）／半月（社長に渡す区切り）
 let PMODE = (() => { try{ return localStorage.getItem("cfPMode") || "half"; }catch(e){ return "half"; } })();
 function monthOf(d){ const [y, m] = d.split("-").map(Number), mm = String(m).padStart(2, "0"); return { from: `${y}-${mm}-01`, to: `${y}-${mm}-${lastDay(y, m)}` }; }
-const perOf = d => PMODE === "month" ? monthOf(d) : halfOf(d);
+// 🪙 キキララはいつも1か月（12/11 店長：半月はいらない）
+const pmMonth = () => PMODE === "month" || (typeof TAB !== "undefined" && TAB === "kiki") || /[?&]kiki/.test(location.search) || location.hash === "#kiki";
+const perOf = d => pmMonth() ? monthOf(d) : halfOf(d);
 function setPMode(m){ PMODE = m; try{ localStorage.setItem("cfPMode", m); }catch(e){} PER = perOf(PER.from); paintPMode(); paint(); }
-function paintPMode(){ const a = $("pmHalf"), b = $("pmMonth"); if(a) a.classList.toggle("on", PMODE !== "month"); if(b) b.classList.toggle("on", PMODE === "month"); }
+function paintPMode(){ const a = $("pmHalf"), b = $("pmMonth"); if(a) a.classList.toggle("on", !pmMonth()); if(b) b.classList.toggle("on", pmMonth()); const sg = a && a.parentNode; if(sg) sg.style.display = TAB === "kiki" ? "none" : ""; }
 function movePer(n){
   const [y, m, d] = PER.from.split("-").map(Number);
   let nd;
-  if(PMODE === "month") nd = n > 0 ? (m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, "0")}-01`) : (m === 1 ? `${y - 1}-12-01` : `${y}-${String(m - 1).padStart(2, "0")}-01`);
+  if(pmMonth()) nd = n > 0 ? (m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, "0")}-01`) : (m === 1 ? `${y - 1}-12-01` : `${y}-${String(m - 1).padStart(2, "0")}-01`);
   else if(n > 0) nd = d === 1 ? `${y}-${String(m).padStart(2, "0")}-16` : (m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, "0")}-01`);
   else nd = d === 16 ? `${y}-${String(m).padStart(2, "0")}-01` : (m === 1 ? `${y - 1}-12-16` : `${y}-${String(m - 1).padStart(2, "0")}-16`);
   PER = perOf(nd); paint();
@@ -127,6 +129,7 @@ function setTab(t){
   try{ history.replaceState(null, "", location.pathname + (t === "kiki" ? "?kiki" : "")); }catch(e){}
   $("pgTitle").textContent = t === "kiki" ? "🪙 キキララ" : "💰 キャッシュフロー"; document.title = (t === "kiki" ? "キキララ" : "キャッシュフロー") + "│サクラG";
   $("navArea").innerHTML = KB.nav(t === "kiki" ? "cashflow.html?kiki" : "cashflow.html");
+  PER = perOf(PER.from); paintPMode();   // 🪙 キキララは1か月（12/11）
   load();
 }
 async function load(){
@@ -180,8 +183,6 @@ function cfHtml(){
       <div class="s">この期間に出た<b style="color:#c0392b">${yen(outS)}</b></div>
       <div class="s">この期間の補充<b style="color:#2e8b57">${yen(inS)}</b></div>
       <div class="s">${md(PER.to)} の残高<b>${yen(end)}</b></div></div>
-    ${ed ? `<div style="margin-bottom:10px"><button class="btn btn-primary" onclick="cfCheck(${now})">✅ お金が合っているか確認した（日付サインを足す）</button></div>` : ""}
-    ${memoHtml("cf")}
     ${todo.length && ed ? `<div class="sugg"><h3>📦 回収明細の「キャッシュフロー補充」で、まだここに入っていないもの</h3><div class="leg" style="margin:0">売上金から補充のお金を受け取って、キャッシュフローに入れたら「受け取った」を押してください（押した日の補充になります）。</div>
       ${todo.map(t => `<div class="it">${md(t.biz)}の売上から ${yen(t.amount)}${t.memo && t.memo !== "キャッシュフロー補充" ? `<small>（${esc(t.memo)}）</small>` : ""}
         <button class="btn btn-primary btn-sm" onclick="hoTake('${t.ref}')">✅ 受け取った（キャッシュフローに入れた）</button>
@@ -195,6 +196,8 @@ function cfHtml(){
           ${ed ? `<td><button class="ed" title="直す" onclick="cfEdit(${r.id})">✏️</button>${r.chk.map(c => `<button class="ed" title="サイン ${esc(c.memo)} を消す" onclick="cfDel(${c.id})">🗑✓</button>`).join("")}<button class="ed" title="消す" onclick="cfDel(${r.id})">🗑</button></td>` : ""}</tr>`).join("")}
       ${!money.length ? `<tr><td class="l" colspan="9" style="color:var(--sub)">この期間はまだありません</td></tr>` : ""}
     </table></div></div>
+    ${ed ? `<div style="margin:10px 0"><button class="btn btn-primary" onclick="cfCheck(${now})">✅ お金が合っているか確認した（日付サインを足す）</button></div>` : ""}<!-- 12/11 店長：確認ボタンはいちばん下に -->
+    ${memoHtml("cf")}
     <div class="leg">半月ごと（1〜15日・16日〜）に社長へ：この画面を見てもらうか、上の「📥 エクセル（CSV）で保存」。</div>`;
 }
 const QUICK = ["交通費", "タクシー", "チャージ", "定期", "駐車場代", "ガソリン代", "備品", "消耗品"];
@@ -334,9 +337,9 @@ async function loadKiki(){
   // 入出金表（KIKI_FROM から）。o：同じ日の中の順（出た → 入った → 数えた）
   const sn = x => staffNames[x.staff_id] || x.staff_id, ev = [];
   paid.filter(x => kikiAmt(x) > 0).forEach(x => ev.push({ d: x.biz_date, t: x.paid_at, o: 1, v: -kikiAmt(x), memo: `${md(x.biz_date)} ${sn(x)}日払い${x.pay_source === "split" ? `（${num(x.day_paid)}のうちキキララの分）` : ""}`, who: x.paid_by || "" }));
-  ret.filter(x => kikiAmt(x) > 0).forEach(x => ev.push({ d: x.kiki_returned_on, o: 2, v: kikiAmt(x), memo: `${md(x.biz_date)} ${sn(x)}日払いの返金完了（売上から補充）`, who: x.kiki_returned_by || "" }));
+  ret.filter(x => kikiAmt(x) > 0).forEach(x => ev.push({ d: x.kiki_returned_on, o: 2, v: kikiAmt(x), memo: `${md(x.biz_date)} ${sn(x)}日払いの返金完了（売上から補充）`, who: x.kiki_returned_by ? "💴" + md(x.kiki_returned_on) + x.kiki_returned_by : "" }));
   rfAll.filter(c => c.biz_date >= KIKI_FROM).forEach(c => ev.push({ d: c.biz_date, o: 1, v: -Number(rfOf(c).amount), memo: `${md(c.biz_date)} ${names[c.cast_id] || c.cast_id} カード精算分など（お店からキャストへ）`, who: "" }));
-  rfAll.filter(c => rfOf(c).kiki_returned_on && rfOf(c).kiki_returned_on >= KIKI_FROM).forEach(c => ev.push({ d: rfOf(c).kiki_returned_on, o: 2, v: Number(rfOf(c).amount), memo: `${md(c.biz_date)} ${names[c.cast_id] || c.cast_id} カード精算分などの返金完了（売上から補充）`, who: rfOf(c).kiki_returned_by || "" }));
+  rfAll.filter(c => rfOf(c).kiki_returned_on && rfOf(c).kiki_returned_on >= KIKI_FROM).forEach(c => ev.push({ d: rfOf(c).kiki_returned_on, o: 2, v: Number(rfOf(c).amount), memo: `${md(c.biz_date)} ${names[c.cast_id] || c.cast_id} カード精算分などの返金完了（売上から補充）`, who: rfOf(c).kiki_returned_by ? "💴" + md(rfOf(c).kiki_returned_on) + rfOf(c).kiki_returned_by : "" }));
   adv.filter(x => x.biz >= KIKI_FROM).forEach(x => ev.push({ d: x.biz, o: 0, v: Number(x.amount), memo: `売上金から立て替え（${md(x.biz)}${x.memo ? "・" + x.memo : ""}）`, who: x.from || "" }));
   adv.filter(x => x.settled && (x.settled_on || x.biz) >= KIKI_FROM).forEach(x => ev.push({ d: x.settled_on || x.biz, t: x.settled_at, o: 3, v: -Number(x.amount), memo: `売上金立替精算（${md(x.biz)}の立て替えを売上金へもどした）`, who: x.settled_by || "" }));
   chk.filter(c => c.kind === "check").forEach(c => ev.push({ d: c.d, t: c.created_at, o: 9, v: 0, chk: c, memo: c.memo, who: c.created_by }));
@@ -364,8 +367,6 @@ function kikiHtml(){
       <div class="s ${k.openOut ? "ng" : ""}">まだ返していない<b>−${yen(k.openOut)}</b></div>
       ${k.advIn ? `<div class="s">売上金から立て替え中<b>＋${yen(k.advIn)}</b></div>` : ""}</div>
     <div class="calc">今のキキララ ＝ 基本 ${num(KIKI_BASE)} − まだ返していない ${num(k.openOut)}${k.advIn ? ` ＋ 立て替え中 ${num(k.advIn)}` : ""} ＝ <b>${num(k.now)}円</b>　→ 数えた額とちがうときは、記録簿の日払い（どこから払ったか）・精算の返金を見なおしてください</div>
-    ${ed ? `<div style="margin-bottom:10px"><button class="btn btn-primary" onclick="addCheck('kiki', ${k.now})">✅ お金が合っているか確認した（日付サインを足す）</button></div>` : ""}
-    ${memoHtml("kiki")}
     <div class="open"><h3>🪙 キキララから出て、まだ返していない（${items.length}件）</h3>
       <div class="leg" style="margin:0">売上金からキキララへ返したら「返金完了」（押した日＝今日 ${md(KB.bizDateOf())} の回収金から返したことになります。回収明細の 🪙 キキララと同じ）。</div>
       ${items.map(x => `<div class="it">${x.t}<span class="v">${yen(x.v)}</span>${x.btn}</div>`).join("") || `<div class="it" style="color:#2e8b57">ありません（全部返してあります）</div>`}
@@ -377,6 +378,8 @@ function kikiHtml(){
         : `<tr><td class="l">${md(e.d)}</td><td>${hm(e.t)}</td><td class="l w">${esc(e.memo)}</td><td class="out">${e.v < 0 ? num(-e.v) : ""}</td><td class="in">${e.v > 0 ? num(e.v) : ""}</td><td class="bal">${num(e.bal)}</td><td class="l sg">${sgOf(e)}</td></tr>`).join("")}
       ${!rows.length ? `<tr><td class="l" colspan="7" style="color:var(--sub)">この期間はまだありません${PER.to < KIKI_FROM ? `（${md(KIKI_FROM)}より前はエクセルを見てください）` : ""}</td></tr>` : ""}
     </table></div></div>
+    ${ed ? `<div style="margin:10px 0"><button class="btn btn-primary" onclick="addCheck('kiki', ${k.now})">✅ お金が合っているか確認した（日付サインを足す）</button></div>` : ""}
+    ${memoHtml("kiki")}
     <div class="leg">🪙 この表は手で入れません。記録簿の内勤日払い（キキララから払った）・精算の「💴 返金のしかた → 🪙 キキララから立て替えて渡した」（カード払いでお店から渡すとき）・回収明細の立て替えから、自動で入ります。</div>`;
 }
 // ✅ 返金完了（売上金からキキララへ返した）：回収明細と同じ欄に、今日の営業日で入れる

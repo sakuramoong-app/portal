@@ -2830,7 +2830,7 @@ function pfLogsHtml(){
   return `
       ${pfLogTop()}
       <div class="pfLogTtl">📚 記録タイムライン</div>
-      <div class="pfTabs" style="margin-bottom:8px">${["全て"].concat(PF_LOG_TYPES.map(t => t[0]), ["退店"]).map(k => `<button type="button" class="pfTab ${pfLogFilter === k ? "on" : ""}" onclick="pfLogFilter='${k}';pfCollect();paintProf()">${k === "全て" ? "全て" : esc(PF_LOG_LABEL[k] || k)}</button>`).join("")}</div>
+      <div class="pfTabs" style="margin-bottom:8px">${["全て"].concat(PF_LOG_TYPES.map(t => t[0])).map(k => `<button type="button" class="pfTab ${pfLogFilter === k ? "on" : ""}" onclick="pfLogFilter='${k}';pfCollect();paintProf()">${k === "全て" ? "全て" : esc(PF_LOG_LABEL[k] || k)}</button>`).join("")}</div>
       <div style="max-height:340px;overflow-y:auto;margin-bottom:12px">
       ${pf.logs.map((l, i) => ({ l, i })).filter(x => pfLogFilter === "全て" || x.l.type === pfLogFilter).map(({ l, i }) => { const mk = staffMark(l.author);
         return `<div id="pf_log_${i}" style="background:${mk.bg};border:1px solid rgba(0,0,0,.06);border-left:5px solid ${mk.color};border-radius:10px;padding:9px 12px;margin-bottom:8px">
@@ -3389,7 +3389,7 @@ function paintProf(){
       <div class="hint" style="margin-top:8px;display:flex;align-items:center;gap:6px">店長から一言 <button type="button" class="pfCopy" title="コピー" onclick="pfCopy(this, 'pf_m')">📋 コピー</button>${CAN_EDIT && !ieOn ? tplSnipSelect('pf_m') : ""}</div><textarea id="pf_m" style="width:100%;min-height:110px" oninput="reflPv('pf_m')" ${ieOn ? "readonly" : ro}>${esc(profGet(data, sk, "mgrComment"))}</textarea>${pv("pf_m")}</details>`; })()}</div></details>
     <details ${pfAcc("opts")}><summary class="pfHead">✅ オプション可否◎○△×${CAN_EDIT ? `<button type="button" class="pfEditBtn" onclick="event.preventDefault();pfToggleEdit('opts')">${pfEdit.opts ? "✓ 見る形にもどす" : "✏️ 編集する"}</button>` : ""}</summary>
       <div class="pfBody ${pfEdit.opts ? "" : "pfView"}">
-      <div class="vw pfOptView">${optKeys.map(k => { const m = o.options[k] || "", memo = (o.optMemo || {})[k] || ""; return `<div class="pfOptV"><span class="nm">${esc(PF_OPT_LABEL[k] || k)}${memo ? `<small>${esc(memo)}</small>` : ""}</span><b class="mk mk${{ "◎": 1, "○": 2, "△": 3, "×": 4 }[m] || 0}">${m || "—"}</b></div>`; }).join("")}</div>
+      <div class="vw pfOptView" ${CAN_EDIT ? `onclick="pfToggleEdit('opts')" title="押すと編集できます" style="cursor:pointer"` : ""}>${optKeys.map(k => { const m = o.options[k] || "", memo = (o.optMemo || {})[k] || ""; return `<div class="pfOptV"><span class="nm">${esc(PF_OPT_LABEL[k] || k)}${memo ? `<small>${esc(memo)}</small>` : ""}</span><b class="mk mk${{ "◎": 1, "○": 2, "△": 3, "×": 4 }[m] || 0}">${m || "—"}</b></div>`; }).join("")}</div>
       <div class="ed">
       ${optKeys.map((k, i) => `<div class="pfOpt"><span>${esc(PF_OPT_LABEL[k] || k)}</span>
         <select id="pf_o_${i}" data-k="${esc(k)}" ${ro}>${PF_MARKS.map(m => `<option value="${m}" ${(o.options[k] || "") === m ? "selected" : ""}>${m || "－"}</option>`).join("")}</select>
@@ -3757,8 +3757,8 @@ function staffMark(name){ if(!name) return { emoji: "👤", color: "#B8A9B0", bg
 function logDay(d){ d = String(d || ""); if(!/T/.test(d)) return d.slice(0, 10); const t = new Date(d); if(isNaN(t)) return d.slice(0, 10); return new Date(t.getTime() + 9 * 3600e3).toISOString().slice(0, 10); }
 let pfLogFilter = "全て";
 /* 🗓 記録（キャストプロフの記録と同じ表 prof_logs） */
-const PF_LOG_TYPES = [["ヒアリング", "💬 ヒアリング"], ["面接", "📋 面接"], ["入店", "✅ 入店"], ["クレーム_キャスト", "⚠️ 要望・不満"], ["クレーム_客", "🚨 クレーム（お客様から）"]];
-const PF_LOG_LABEL = Object.assign(Object.fromEntries(PF_LOG_TYPES), { "退店": "🚪 退店" });
+const PF_LOG_TYPES = [["ヒアリング", "💬 ヒアリング"], ["面接", "📋 面接"], ["入店", "✅ 入店"], ["クレーム_キャスト", "⚠️ 要望・不満"], ["クレーム_客", "🚨 クレーム（お客様から）"], ["退店", "🚪 退店"], ["復帰", "🌸 復帰"]];   // 12/11 店長：退店・復帰も手で足せる（ちはる）
+const PF_LOG_LABEL = Object.fromEntries(PF_LOG_TYPES);
 async function pfReloadLogs(){
   pf.logs = q(await sb.from("prof_logs").select("log_id,type,date,content,author,created_at").eq("cast_id", pf.prof.id).order("date", { ascending: false }).order("created_at", { ascending: false }).limit(40)) || [];
   pfCollect(); paintProf();
@@ -3796,7 +3796,7 @@ function pfLogTop(){
   const c = pf.c, left = $("e_status").value === "left", ro = CAN_EDIT ? "" : "disabled";
   const sync = id => `oninput="$('${id}').value=this.value"`;
   return `<div style="display:flex;justify-content:flex-end;margin-bottom:8px">${left
-      ? `<span class="pfLeftTag">退店済み（${esc($("e_leave").value || c.leave_date || "")}）</span>`
+      ? `<span class="pfLeftTag">退店済み（${esc($("e_leave").value || c.leave_date || "")}）</span>${CAN_EDIT ? `<button type="button" class="pfRetire" style="margin-left:8px;background:#E8F6EC;color:#1b5e20;border-color:#9fd3ae" onclick="openReturn()">🌸 復帰にする</button>` : ""}`
       : (CAN_EDIT ? `<button type="button" class="pfRetire" onclick="openRetire()">🚪 退店にする</button>` : "")}</div>
     <div class="pfGrid2">
       <div><label>📋 面接日</label><input type="date" id="pf_iv" value="${esc($("e_interview").value)}" ${sync("e_interview")} ${ro}></div>
@@ -3834,6 +3834,35 @@ async function confirmRetire(){
 }
 // 「名前・状態・日付」で直したら、記録・ログの上の欄にも（同じ欄が2か所にあるので）
 document.addEventListener("input", e => { const m = { e_interview: "pf_iv", e_join: "pf_jd", e_joinReason: "pf_jr" }[e.target.id]; if(m && $(m)) $(m).value = e.target.value; });
+// 🌸 復帰にする（12/11 店長：ちはる）：復帰日・理由を書く → 状態「在籍」、記録に「復帰」（前の退店日・理由も書いて残す）。退店の記録は消さない
+function openReturn(){
+  if(!pf || !CAN_EDIT) return;
+  const bg = document.createElement("div"); bg.id = "returnBg";
+  bg.style.cssText = "position:fixed;inset:0;z-index:320;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:14px";
+  bg.innerHTML = `<div style="background:#fff;border-radius:20px;padding:22px;width:360px;max-width:100%">
+    <div style="font-size:16px;font-weight:800;margin-bottom:6px">🌸 ${esc(nameOf(pf.c))}さんを復帰にする</div>
+    <div class="hint">状態が「在籍」になり、記録・ログに「🌸 復帰」が残ります。前の退店（${esc($("e_leave").value || "日付なし")}）の記録も消えません。</div>
+    <label style="display:block;font-size:12px;font-weight:800;margin:10px 0 4px">復帰日</label>
+    <input type="date" id="returnDate" value="${todayYmd()}" style="width:100%">
+    <label style="display:block;font-size:12px;font-weight:800;margin:10px 0 4px">復帰の理由</label>
+    <textarea id="returnReason" style="width:100%;min-height:80px;border:1.5px solid var(--line);border-radius:10px;padding:9px 11px;font-family:inherit;background:#F3FBF5" placeholder="復帰の理由を入力してください"></textarea>
+    <div style="display:flex;gap:8px;margin-top:14px"><button class="btn btn-primary" style="flex:1" onclick="confirmReturn()">復帰にする</button>
+      <button class="btn btn-ghost" style="flex:1" onclick="document.getElementById('returnBg').remove()">キャンセル</button></div></div>`;
+  document.body.appendChild(bg);
+}
+async function confirmReturn(){
+  const reason = $("returnReason").value.trim(), d = $("returnDate").value || todayYmd();
+  const prevD = $("e_leave").value, prevR = $("e_leaveReason").value.trim();
+  $("returnBg").remove();
+  const content = (reason || "（理由未記入）") + (prevD || prevR ? `\n（前の退店：${prevD || "日付なし"}${prevR ? "・" + prevR : ""}）` : "");
+  try{
+    const logId = "LOG-" + (crypto.randomUUID ? crypto.randomUUID() : Date.now() + "-" + Math.random().toString(36).slice(2));
+    q(await sb.from("prof_logs").insert({ log_id: logId, cast_id: pf.prof.id, cast_name: pf.prof.name, type: "復帰", date: d, reservation_date: "", content: content.slice(0, 10000), author: operatorName().slice(0, 20) }));
+  }catch(e){ toast("復帰の記録を足せませんでした：" + (e.message || e)); return; }
+  $("e_status").value = "active"; $("e_leave").value = ""; $("e_leaveReason").value = "";
+  await saveCast();
+  if(pf) await pfReloadLogs();
+}
 // prof_update_confirmed に送る形（サクラムーンは旧データにも同じものを入れる。キャストプロフの setField・答えの反映 saveReflect と同じ）
 function profPayload(prof, data){
   const saku = (data.storeProfiles || {})["サクラムーン"] || {};

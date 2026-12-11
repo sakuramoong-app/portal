@@ -1300,7 +1300,7 @@ openForm = function(id){ oldNomi = null; custCastNg = null; const r = __openForm
 
 function buildMsgShort(c){
   const cast = M.casts.find(x=>x.id === $("f_cast").value);
-  const d = new Date(day + "T12:00:00Z"), st = $("f_start").value;
+  const d = new Date(((typeof resDayOf === "function" && resDayOf()) || day) + "T12:00:00Z"), st = $("f_start").value;
   $("msg").value = `${cast ? (cast.official_name || cast.temp_name) + "さん" : "おつかれさまです"}
 ご予約いただきましたので、アプリでご確認お願いいたします。
 （${d.getUTCMonth() + 1}/${d.getUTCDate()}(${DOW[d.getUTCDay()]}) ${st || "--:--"}〜）`;

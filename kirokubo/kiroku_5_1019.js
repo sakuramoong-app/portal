@@ -562,14 +562,15 @@ const beeped = new Set();
 /* ---------- 🔔 通知の設定：通知ごとに「表示する文」「音」「🗣 声で読む」
    表示する文・読む文は内勤みんな同じ（kb_settings 'ntf_texts' = { 種類: { text, say } }）
    音・声のオン/オフは、この端末だけ（localStorage kbSounds / kbVoice）
+   12/11 店長：声は「⏰ 状態の時刻になった」以外、はじめから読む（この端末で切りかえたものは、そのまま）
    文の中の {名前} {時間} {状態} {方法} を置きかえる ---------- */
 const NTF_KINDS = {
   outcall: { label: "⏰ 終了時刻（アウトコールの確認）", def: "pipi",  voice: true,  text: "⏰ {名前}　アウトコールの確認（{時間} 終了）", say: "{名前}さん、アウトコールの確認です" },
-  hour:    { label: "🔔 1時間前の確認がまだ",          def: "none",  voice: false, text: "🔔 {名前}　1時間前の確認{方法}がまだ（{時間}〜）", say: "{名前}さん、1時間前の確認です" },
-  pre:     { label: "🔔 前日の確認がまだ",             def: "none",  voice: false, text: "🔔 {名前}　前日の確認{方法}がまだ（{時間}〜）", say: "{名前}さん、前日の確認です" },
+  hour:   { label: "🔔 1時間前の確認がまだ",          def: "none",  voice: true,  text: "🔔 {名前}　1時間前の確認{方法}がまだ（{時間}〜）", say: "{名前}さん、1時間前の確認です" },
+  pre:    { label: "🔔 前日の確認がまだ",             def: "none",  voice: true,  text: "🔔 {名前}　前日の確認{方法}がまだ（{時間}〜）", say: "{名前}さん、前日の確認です" },
   status:  { label: "⏰ 状態の時刻になった",           def: "none",  voice: false, text: "⏰ {名前}　「{状態}」の時刻（{時間}〜の予約）", say: "{名前}さん、{状態}の時刻です" },
-  in:      { label: "🌅 出勤の時間",                   def: "chime", voice: false, text: "🌅 {名前}　出勤の時間（{時間}）", say: "{名前}さん、出勤の時間です" },
-  out:     { label: "🌙 退勤の時間",                   def: "pon",   voice: false, text: "🌙 {名前}　退勤の時間（{時間}）", say: "{名前}さん、退勤の時間です" },
+  in:     { label: "🌅 出勤の時間",                   def: "chime", voice: true,  text: "🌅 {名前}　出勤の時間（{時間}）", say: "{名前}さん、出勤の時間です" },
+  out:    { label: "🌙 退勤の時間",                   def: "pon",   voice: true,  text: "🌙 {名前}　退勤の時間（{時間}）", say: "{名前}さん、退勤の時間です" },
   notice:  { label: "📢 本日のお知らせ（書きかわった・まだ見ていない）", def: "up", voice: true, text: "📢 お知らせ（{名前}）：{内容}", say: "本日のお知らせです。{内容}" },
   uns:     { label: "🧾 未精算・領収書（次の出勤日の出勤／退勤時刻）", def: "triple", voice: true, text: "🧾 {名前}　未精算・領収書の回収（{時間}）：{内容}", say: "{名前}さんの未精算と領収書を回収してください" },
   nevent:  { label: "📅 内勤カレンダーの予定（時刻のあるもの）", def: "chime", voice: true, text: "📅 {時間}　{内容}（{名前}）", say: "{時間}の予定です。{内容}" },

@@ -35,7 +35,8 @@ function hvSkWant(x){
   if(st === "work"){
     const aw = autoWork(x);
     const r = (aw && aw.r) || (x.bks.find(b => b.r.status === "working") || {}).r;
-    const b = r && x.bks.find(z => z.r === r);
+    // 12/11 店長（あすか）：予約の前に手で仕事中にしたときは、次の予約（まだ終わっていない最初の予約）の終わり＋インターバルを次回に
+    const b = (r && x.bks.find(z => z.r === r)) || hvSkLive(x).find(z => z.e > nowHour());
     return b ? { state: "work", end: hvSkEnd(b.e, gap) } : null;   // 予約がわからない（手で仕事中にしただけ）ときは、さわらない
   }
   if(st === "start"){ const b = hvSkLive(x)[0]; return b ? { state: "work", end: hvSkEnd(b.e, gap), why: "予約スタート" } : null; }

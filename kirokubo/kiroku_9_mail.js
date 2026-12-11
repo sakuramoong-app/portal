@@ -682,3 +682,5 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 document.head.insertAdjacentHTML("beforeend", `<style>
   .mailraw{white-space:pre-wrap;font-size:13px;line-height:1.65;background:#FFF5F5;border:1.5px solid #F3B7B9;border-radius:10px;padding:6px 10px;color:#5C3B3F;font-family:inherit}
 </style>`);
+// ✉ メールを貼った予約は「名前を聞いた ✅」を必須にしない（12/11 店長）。名前はメールの名前、なければ台帳（電話番号）のお客さんの名前
+{ const __nan = nameAskNeeded; nameAskNeeded = function(){ return MAIL_LAST ? false : __nan.apply(this, arguments); }; }

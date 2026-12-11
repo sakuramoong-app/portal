@@ -1461,7 +1461,7 @@ function recalc(){
 /* ---------- 予約連絡の文面 ---------- */
 function buildMsg(c){
   const cast = M.casts.find(x=>x.id===$("f_cast").value);
-  const d = new Date(day + "T12:00:00Z");
+  const d = new Date(((typeof resDayOf === "function" && resDayOf()) || day) + "T12:00:00Z");   // 12/11 店長：先の日の予約は、受付の日付で（前は今の画面の日だった）
   // 時刻は 24時より後の書き方（27:00〜28:30）。深夜にかかるときは「※営業日の深夜3:00〜4:30です」と1行足す（2026/11/4）
   let st = $("f_start").value, en = "", lateNote = "";
   if(st){ const [h,m] = st.split(":").map(Number); let s0 = h*60+m; if(s0 < 360) s0 += 1440;
