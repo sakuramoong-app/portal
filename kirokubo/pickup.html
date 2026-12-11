@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<script>try{if(localStorage.getItem("kbDarkMode")==="1"){var kbD=document.documentElement;kbD.classList.add("kb-dark","kb-pending");kbD.style.background="#17171B"}}catch(e){}</script><!-- dark mode early (no white flash) -->
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>公式HPピックアップ│サクラG</title>
+<link rel="icon" type="image/png" href="fav_kiroku.png?v=1">
+<link rel="stylesheet" href="kb.css"><link rel="stylesheet" href="kb_theme.css?v=1">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/portal/session_guard.js"></script><!-- 退勤時刻で自動ログアウト -->
+<script src="kb_common.js?v=35"></script>
+<style>
+  body{font-size:14.5px;}
+  .wrap{max-width:1100px;}
+  .card{margin-bottom:14px;} .card h2{font-size:16px;margin:0 0 8px;}
+  .leg{font-size:12.5px;color:var(--sub);line-height:1.7;margin:0 0 8px}
+  .mode{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-weight:800}
+  .badge{display:inline-block;border-radius:99px;padding:2px 12px;font-weight:900;font-size:13px}
+  .badge.live{background:#E8F7EE;color:#1e7b45;border:1.5px solid #9fd3ae} .badge.try{background:#FFF6E0;color:#8a6300;border:1.5px solid #F2C94C}
+  .stores{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+  .st{background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:10px 12px}
+  .st h3{margin:0 0 6px;font-size:15px;display:flex;align-items:center;gap:6px}
+  .st select{font-family:inherit;font-size:14px;padding:3px 6px;border-radius:8px;border:1.5px solid #E0CCD3}
+  .st .btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .res{margin-top:8px;font-size:13px;line-height:1.7}
+  .res .pk{border:1.5px dashed #F4A3BE;border-radius:10px;padding:6px 8px;margin:4px 0;background:#FFF8FB}
+  .res .pk b{color:#B0124F} .res .pk .bd{white-space:pre-wrap;color:#5C4B4F;font-size:12.5px;margin-top:2px}
+  .res .why{font-size:11.5px;color:#7a6a70}
+  .res .ng{color:#c0392b;font-weight:800}
+  .tbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+  .tbar select{font-family:inherit;font-size:15px;padding:5px 10px;border-radius:10px;border:1.5px solid #E0CCD3}
+  .tp{border-top:1px dashed #EBD9E0;padding:8px 0;display:grid;grid-template-columns:150px 1fr;gap:6px 10px}
+  .tp .nm{font-weight:900} .tp .nm small{display:block;font-weight:700;color:var(--sub);font-size:11.5px}
+  .tp input,.tp textarea{font-family:inherit;font-size:14px;padding:5px 8px;border:1.5px solid #E0CCD3;border-radius:8px;width:100%;box-sizing:border-box}
+  .tp textarea{min-height:76px;resize:vertical}
+  .tp.none .nm{color:#c0392b}
+  .tp .act{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--sub)}
+  table{border-collapse:collapse;width:100%} th,td{border-bottom:1px solid #F0E3E8;padding:6px 8px;text-align:left;font-size:13px;vertical-align:top}
+  th{background:#FBEFF3;font-size:12px;color:#6b3550;white-space:nowrap}
+  .tbl{overflow-x:auto}
+  .k-auto{color:#1e7b45;font-weight:800} .k-replace{color:#b26a00;font-weight:800} .k-seed{color:#8a7f99}
+  @media (max-width:640px){ .tp{grid-template-columns:1fr} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="kbh"><h1>🌟 公式HPピックアップ</h1><div id="navArea" class="navinhead"></div></header>
+  <div id="gate" class="gate">読み込み中…</div>
+  <div id="main" style="display:none">
+    <div class="card">
+      <h2>⚙️ 自動のしかた</h2>
+      <p class="leg">毎朝 <b>9:00</b>（営業日だけ・シフトアプリの休業日はお休み）に、ロボットがお店ごとに「おすすめPICUP」を新しく作ります。1回入れたら<b>3日間</b>出して、4日目の朝に非公開（×）にします。<br>
+        選ぶ順：<b>①新人（入店3か月以内）→ ②お茶が2日続いている子 → ③3日以内にどこにも出ていない子 → ④この1か月で少ない子</b>。人気（売上トップ5）は、画面（3日分）に3人いればいい（1日2人のお店だけ）。<br>
+        9時に入れた子が<b>当日欠勤</b>になったら、30分ごとのチェックで同じ枠をほかの子に入れかえます。50件いっぱいのときは、非公開のいちばん古いのを消します。</p>
+      <div class="mode"><span>今のモード：</span><span id="modeBadge"></span><button id="modeBtn" class="btn btn-sm" onclick="toggleLive()"></button></div>
+    </div>
+
+    <div class="card">
+      <h2>🏪 お店ごと</h2>
+      <p class="leg">「1日の人数」を 0 にすると、そのお店は自動にしません。「🔍 今日だれになるか見る」は見るだけ（公式HPは変わりません）。</p>
+      <div class="stores" id="stores"></div>
+    </div>
+
+    <div class="card">
+      <h2>📝 テンプレ（キャスト × お店）</h2>
+      <p class="leg">タイトルは<b>日付の後ろだけ</b>（「★12/11★」などの日付は自動でつきます）。本文は「コメント かんたん」の欄に入ります（改行そのまま）。テンプレがない子は選ばれません（サクラ系のお店は、ほかのお店のテンプレを借ります。18・極門は借りません）。</p>
+      <div class="tbar"><select id="tplStore" onchange="paintTpl()"></select>
+        <button class="btn btn-sm" id="seedBtn" onclick="seed()">📥 今の公式HPのピックアップからテンプレを作る</button>
+        <span id="seedMsg" class="leg" style="margin:0"></span></div>
+      <div id="tplList"></div>
+    </div>
+
+    <div class="card">
+      <h2>📜 記録（14日分）</h2>
+      <div class="tbl" id="logArea"></div>
+      <h2 style="margin-top:12px">🤖 ロボットが動いた記録</h2>
+      <div class="tbl" id="runArea"></div>
+    </div>
+  </div>
+</div>
+<script>
+/* ============================================================
+   🌟 公式HPピックアップ（2026/12/11 店長）
+   ・設定 hp_pickup_conf／テンプレ hp_pickup_tpl／記録 hp_pickup_log・hp_pickup_runs（SQL 1032）
+   ・ロボット hp-shift-sync：pk_plan（見るだけ）・pk_run（今すぐ入れる）・pk_seed（テンプレを作る）
+   ============================================================ */
+const { sb, q, esc, toast } = KB;
+const $ = id => document.getElementById(id);
+const STORES = [["sakuramoon","サクラムーン池袋","サクラムーン"],["cutie","キューティー","キューティー"],["gyakuanal","逆AF倶楽部","逆AF倶楽部"],["eighteen","エイティーン","18"],["gokumon","極門","極門"],
+  ["lana_uguisu","ラナ鶯谷","ラナ鶯谷"],["lana_kinshi","ラナ錦糸町","ラナ錦糸町"],["dressgarden","ドレスガーデン","ドレスガーデン"],["peachmoon","ピーチムーン","ピーチムーン"]];
+const labelOf = k => (STORES.find(s => s[0] === k) || [k, k])[1];
+const DUMMY = ["eighteen", "gokumon"];
+let CONF = {}, CASTS = [], MASTER = {}, TPL = [], CAN = false;
+const md = s => { const p = String(s).slice(0, 10).split("-"); return `${Number(p[1])}/${Number(p[2])}`; };
+const hm = t => { const d = new Date(new Date(t).getTime() + 9 * 3600000); return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`; };
+async function hpFn(body){
+  const { data, error } = await sb.functions.invoke("hp-shift-sync", { body });
+  let r = data;
+  if(error){ try{ r = await error.context.json(); }catch(e){ r = { ok: false, error: error.message }; } }
+  return r || { ok: false, error: "返事がありません" };
+}
+
+async function init(){
+  $("navArea").innerHTML = KB.nav("pickup.html");
+  if(!(await KB.staffSession())){ $("gate").innerHTML = `ログインしてください。<br><a class="btn btn-primary" style="display:inline-block;margin-top:12px" href="../index.html">🔑 ポータルへ</a>`; return; }
+  if(!KB.IS_BOSS){ $("gate").innerHTML = "このページは店長・社長だけです。"; return; }
+  CAN = !KB.IS_OWNER;
+  $("gate").style.display = "none"; $("main").style.display = "";
+  await loadAll();
+}
+async function loadAll(){
+  CONF = (q(await sb.from("hp_pickup_conf").select("data").eq("id", 1).maybeSingle()) || {}).data || {};
+  CASTS = q(await sb.from("master_casts").select("id,official_name,temp_name,shift_name,status,join_date")) || [];
+  MASTER = (q(await sb.from("shift_master").select("data").eq("id", 1).maybeSingle()) || {}).data || {};
+  TPL = q(await sb.from("hp_pickup_tpl").select("*")) || [];
+  paintMode(); paintStores();
+  if(!$("tplStore").options.length) $("tplStore").innerHTML = STORES.map(s => `<option value="${s[0]}">${esc(s[1])}</option>`).join("");
+  paintTpl(); paintLog();
+}
+async function saveConf(){
+  q(await sb.from("hp_pickup_conf").upsert({ id: 1, data: CONF, updated_at: new Date().toISOString(), updated_by: KB.operatorName() }));
+}
+function paintMode(){
+  const live = !!CONF.live;
+  $("modeBadge").className = "badge " + (live ? "live" : "try");
+  $("modeBadge").textContent = live ? "✅ 本番（公式HPに入れる）" : "🧪 ためし（選ぶだけ・公式HPはさわらない）";
+  $("modeBtn").textContent = live ? "🧪 ためしにもどす" : "✅ 本番にする";
+  $("modeBtn").style.display = CAN ? "" : "none";
+}
+async function toggleLive(){
+  if(!CAN) return;
+  const to = !CONF.live;
+  if(!confirm(to ? "本番にします。明日の朝9:00から、ロボットが公式HPにピックアップを入れます。よいですか？" : "ためしにもどします（ロボットは公式HPをさわりません）")) return;
+  CONF.live = to; await saveConf(); paintMode(); toast(to ? "本番にしました" : "ためしにしました");
+}
+function paintStores(){
+  const st = CONF.stores || {};
+  $("stores").innerHTML = STORES.map(([k, l]) => `<div class="st"><h3>${esc(l)}</h3>
+    <label>1日の人数 <select ${CAN ? "" : "disabled"} onchange="setCount('${k}', this.value)">${[0, 1, 2, 3].map(n => `<option ${Number(st[k] || 0) === n ? "selected" : ""}>${n}</option>`).join("")}</select> 人</label>
+    <div class="btns"><button class="btn btn-sm" onclick="plan('${k}')">🔍 今日だれになるか見る</button>${CAN ? `<button class="btn btn-sm btn-primary" onclick="runNow('${k}')">🌟 今すぐ入れる</button>` : ""}</div>
+    <div class="res" id="res_${k}"></div></div>`).join("");
+}
+async function setCount(k, v){ CONF.stores = CONF.stores || {}; CONF.stores[k] = Number(v) || 0; await saveConf(); toast(`${labelOf(k)}：1日 ${v} 人`); }
+function resHtml(r){
+  if(!r || !r.ok) return `<div class="ng">⚠️ ${esc((r && r.error) || "うまくいきませんでした")}</div>`;
+  if(r.skip) return `<div>${esc(r.skip)}</div>`;
+  const pk = (r.added && r.added.length ? r.added.map(a => ({ name: a.name, title: a.title, why: "入れました" + (a.img === "なし" ? "（⚠️写真が出ていないかも）" : "") })) : (r.picks || []));
+  return `${(r.already || []).length ? `<div>今日もう入っている：${r.already.map(a => esc(a.name)).join("、")}</div>` : ""}
+    ${pk.map(p => `<div class="pk"><b>${esc(p.name)}</b>　${esc(p.title)}<div class="why">${esc(p.why || "")}</div>${p.body ? `<div class="bd">${esc(p.body)}</div>` : ""}</div>`).join("") || "<div>今日入れる子はいません（枠がうまっている・出勤の子がいない）</div>"}
+    ${(r.hide || []).length && !r.live ? `<div>×にする予定：${r.hide.map(h => esc(h.name)).join("、")}</div>` : ""}
+    ${(r.hidden || []).length ? `<div>×にした：${r.hidden.map(h => esc(h.name)).join("、")}</div>` : ""}
+    ${(r.deleted || []).length ? `<div>50件いっぱいなので消した：${r.deleted.map(h => esc(h.name)).join("、")}</div>` : ""}
+    ${(r.noTpl || []).length ? `<div class="ng">テンプレがないので選べない：${r.noTpl.map(esc).join("、")}</div>` : ""}
+    ${(r.cands || []).length ? `<details><summary>候補（今日の出勤・${r.cands.length}人）</summary>${r.cands.map(c => `<div>${esc(c.name)}<span class="why">　${esc(c.why)}</span></div>`).join("")}</details>` : ""}
+    ${(r.top || []).length ? `<div class="why">売上トップ：${r.top.map(esc).join("、")}</div>` : ""}
+    ${(r.notes || []).length ? `<div class="ng">${r.notes.map(esc).join("<br>")}</div>` : ""}
+    ${r.live ? `<div>${r.published ? "✅ 更新ずみ（公式HPに出ました）" : (r.added || []).length || (r.hidden || []).length ? "⚠️ 更新できたか確かめられませんでした" : ""}</div>` : ""}`;
+}
+async function plan(k){
+  $("res_" + k).innerHTML = "⏳ 公式HPの管理画面を見ています…";
+  const r = await hpFn({ action: "pk_plan", store: k, by: KB.operatorName() });
+  $("res_" + k).innerHTML = resHtml(r);
+}
+async function runNow(k){
+  if(!CAN) return;
+  if(!confirm(`${labelOf(k)} の公式HPに、今日のピックアップを今すぐ入れます（3日前の分は×にして「更新」まで押します）。よいですか？`)) return;
+  KB.busy(true, labelOf(k) + " に入れています…");
+  try{ const r = await hpFn({ action: "pk_run", store: k, by: KB.operatorName() }); $("res_" + k).innerHTML = resHtml(r); if(r && r.ok && !r.skip) toast("入れました"); else if(r && !r.ok) toast("入れられませんでした：" + (r.error || "")); }
+  finally{ KB.busy(false); }
+  paintLog();
+}
+// ---------- テンプレ ----------
+function castsOf(k){
+  const shop = (STORES.find(s => s[0] === k) || [])[2], cs = MASTER.castStores || {}, al = MASTER.castAliases || {};
+  return CASTS.filter(c => c.status !== "left" && (cs[c.shift_name || c.official_name] || cs[c.official_name] || []).includes(shop))
+    .map(c => ({ ...c, alias: DUMMY.includes(k) ? ((al[c.shift_name || c.official_name] || {})[shop] || "") : "" }))
+    .sort((a, b) => String(a.official_name || a.temp_name || "").localeCompare(String(b.official_name || b.temp_name || ""), "ja"));
+}
+function paintTpl(){
+  const k = $("tplStore").value || "sakuramoon", list = castsOf(k);
+  const ro = CAN ? "" : "readonly";
+  const none = list.filter(c => !TPL.some(t => t.store_key === k && t.cast_id === c.id && (t.title || t.body)));
+  $("tplList").innerHTML = `<div class="leg">${list.length}人（テンプレなし ${none.length}人）</div>` + list.map(c => {
+    const t = TPL.find(x => x.store_key === k && x.cast_id === c.id) || {}, has = !!(t.title || t.body);
+    const borrow = !has && !DUMMY.includes(k) ? TPL.find(x => x.cast_id === c.id && !DUMMY.includes(x.store_key) && (x.title || x.body)) : null;
+    return `<div class="tp ${has || borrow ? "" : "none"}" data-id="${esc(c.id)}">
+      <div class="nm">${esc(c.official_name || c.temp_name || c.id)}${c.alias ? `<small>${esc(labelOf(k))}では「${esc(c.alias)}」</small>` : ""}<small>${has ? "" : borrow ? `今は ${esc(labelOf(borrow.store_key))} のを借りる` : "テンプレなし（選ばれません）"}</small></div>
+      <div><input placeholder="タイトル（日付の後ろ）例：迫力の20cmサイズ！" value="${esc(t.title || "")}" ${ro}>
+        <textarea placeholder="本文（4行くらい）" ${ro}>${esc(t.body || "")}</textarea>
+        <details ${t.free ? "open" : ""}><summary class="leg" style="margin:0">自由欄（ふだんは空でOK・改行は &lt;br&gt;）</summary><textarea class="free" ${ro}>${esc(t.free || "")}</textarea></details>
+        ${CAN ? `<div class="act"><button class="btn btn-sm" onclick="saveTpl(this)">💾 保存</button>${t.updated_at ? `<span>${esc(hm(t.updated_at))} ${esc(t.updated_by || "")}</span>` : ""}</div>` : ""}</div></div>`;
+  }).join("");
+}
+async function saveTpl(btn){
+  const box = btn.closest(".tp"), id = box.dataset.id, k = $("tplStore").value;
+  const [ti, bd] = [box.querySelector("input").value.trim(), box.querySelector("textarea").value.replace(/\s+$/, "")];
+  const fr = box.querySelector("textarea.free").value.trim();
+  const row = { store_key: k, cast_id: id, title: ti, body: bd, free: fr, updated_at: new Date().toISOString(), updated_by: KB.operatorName() };
+  q(await sb.from("hp_pickup_tpl").upsert(row, { onConflict: "store_key,cast_id" }));
+  TPL = TPL.filter(t => !(t.store_key === k && t.cast_id === id)).concat([row]);
+  toast("テンプレを保存しました"); paintTpl();
+}
+async function seed(){
+  if(!CAN) return;
+  const k = $("tplStore").value;
+  if(!confirm(`${labelOf(k)} の公式HPのピックアップ（今の分ぜんぶ）を読んで、テンプレがない子のテンプレを作ります（公式HPは変わりません・もうあるテンプレはそのまま）。`)) return;
+  $("seedBtn").disabled = true;
+  let from = 0, saved = 0, skipped = [];
+  try{
+    for(let i = 0; i < 10; i++){
+      $("seedMsg").textContent = `⏳ 読んでいます…（${from}件目から）`;
+      const r = await hpFn({ action: "pk_seed", store: k, from, n: 8 });
+      if(!r || !r.ok){ toast("テンプレを作れませんでした：" + ((r && r.error) || "")); break; }
+      saved += (r.saved || []).length; skipped = skipped.concat(r.skipped || []);
+      $("seedMsg").textContent = `${Math.min(from + 8, r.total)} / ${r.total} 件 読みました`;
+      if(r.next == null) break; from = r.next;
+    }
+    $("seedMsg").textContent += skipped.length ? `（だれかわからなかった：${[...new Set(skipped)].join("、")}）` : "";
+  }finally{ $("seedBtn").disabled = false; }
+  TPL = q(await sb.from("hp_pickup_tpl").select("*")) || []; paintTpl(); paintLog();
+}
+// ---------- 記録 ----------
+async function paintLog(){
+  const from = new Date(Date.now() + 9 * 3600000 - 14 * 86400000).toISOString().slice(0, 10);
+  const log = q(await sb.from("hp_pickup_log").select("*").gte("biz_date", from).order("dnum", { ascending: false }).limit(400)) || [];
+  const KIND = { auto: "🤖 自動", replace: "🔁 入れかえ", seed: "手で" };
+  $("logArea").innerHTML = log.length ? `<table><tr><th>日</th><th>お店</th><th>名前</th><th>タイトル</th><th>状態</th><th>だれ</th><th>メモ</th></tr>${log.map(l => `<tr><td>${esc(md(l.biz_date))}</td><td>${esc(labelOf(l.store_key))}</td><td>${esc(l.cast_name)}</td><td>${esc(l.title)}</td><td>${l.on_hp ? "公開" : "×"}</td><td class="k-${esc(l.kind)}">${esc(KIND[l.kind] || l.kind)}</td><td>${esc(l.note || "")}</td></tr>`).join("")}</table>` : `<div class="leg">まだ記録がありません（「🔍 今日だれになるか見る」を押すと、今の公式HPの分が入ります）</div>`;
+  const runs = q(await sb.from("hp_pickup_runs").select("*").order("id", { ascending: false }).limit(30)) || [];
+  $("runArea").innerHTML = runs.length ? `<table><tr><th>いつ</th><th>お店</th><th>しごと</th><th>結果</th></tr>${runs.map(r => { const d = r.detail || {};
+    const txt = d.error ? "⚠️ " + d.error : d.skip ? d.skip : (d.added || []).length || (d.hidden || []).length ? `入れた：${(d.added || []).map(a => a.name).join("、") || "なし"}／×：${(d.hidden || []).map(a => a.name).join("、") || "なし"}` : (d.stores || []).length ? d.stores.map(s => `${s.label}：${(s.swapped || []).map(x => x.from + "→" + x.to).join("、")}${s.error ? " ⚠️" + s.error : ""}${(s.notes || []).join(" ")}`).join(" ／ ") : d.live === false ? "ためし" : "入れる子なし";
+    return `<tr><td>${esc(hm(r.at))}</td><td>${esc(r.store_key ? labelOf(r.store_key) : "全部")}</td><td>${esc({ daily: "毎朝", manual: "今すぐ", check: "欠勤チェック" }[r.kind] || r.kind)}</td><td>${r.ok ? "" : "⚠️ "}${esc(txt)}</td></tr>`; }).join("")}</table>` : `<div class="leg">まだありません</div>`;
+}
+init().catch(e => { $("gate").style.display = ""; $("gate").textContent = "読みこめませんでした：" + (e.message || e) + "（SQL 1032 を実行しましたか？）"; });
+</script>
+</body>
+</html>
