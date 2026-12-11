@@ -189,7 +189,7 @@ function cfHtml(){
         <button class="btn btn-primary btn-sm" onclick="hoTake('${t.ref}')">✅ 受け取った（キャッシュフローに入れた）</button>
         <button class="btn btn-ghost btn-sm" onclick="hoSkip('${t.ref}')">入れない</button></div>`).join("")}</div>` : ""}
     ${ed ? cfFormHtml() : `<div class="leg">👀 見るだけです（社長）</div>`}
-    <div class="card"><h2>📒 ${perText()} のキャッシュフロー</h2><div class="tbl"><table>
+    <div class="card"><h2>📒 ${perText()} のキャッシュフロー</h2><div class="leg" style="margin:0 0 6px">マークの意味：<span class="sgc">12/11 04:30きゃ</span>＝お金を数えて<b>合っていた確認サイン</b>（日時・確認した人）。枠のない文字（OKK12/9kya など）はエクセルから写したサイン</div><div class="tbl"><table>
       <tr><th>No</th><th class="l">日付</th><th class="l">収支内容</th><th class="l">購入先</th><th>出た（借方）</th><th>補充（貸方）</th><th>残高</th><th class="l">備考（確認サイン）</th>${ed ? "<th></th>" : ""}</tr>
       ${open || before.length ? `<tr class="carry"><td></td><td class="l">${md(PER.from)}</td><td class="l">${carryName()}</td><td></td><td></td><td></td><td class="bal">${num(open)}</td><td></td>${ed ? "<td></td>" : ""}</tr>` : ""}
       ${money.map((r, i) => r.kind === "check" ? `<tr class="chk"><td></td><td class="l">${md(r.d)}</td><td class="l" colspan="5">確認サイン</td><td class="l sg">${signOf(r)}</td>${ed ? `<td><button class="ed" title="消す" onclick="cfDel(${r.id})">🗑</button></td>` : ""}</tr>`
@@ -372,7 +372,7 @@ function kikiHtml(){
       <div class="leg" style="margin:0">売上金からキキララへ返したら「返金完了」（押した日＝今日 ${md(KB.bizDateOf())} の回収金から返したことになります。回収明細の 🪙 キキララと同じ）。</div>
       ${items.map(x => `<div class="it">${x.t}<span class="v">${yen(x.v)}</span>${x.btn}</div>`).join("") || `<div class="it" style="color:#2e8b57">ありません（全部返してあります）</div>`}
       ${k.advOpen.length ? k.advOpen.map(x => `<div class="it" style="color:#2f7fd0">売上金から立て替え中：${md(x.biz)} ${esc(x.memo || "")}<span class="v" style="color:#2f7fd0">＋${yen(x.amount)}</span><small>（もどしたら回収明細の ${md(x.biz)} で「立て替え精算した」）</small></div>`).join("") : ""}</div>
-    <div class="card"><h2>📒 ${perText()} のキキララ入出金</h2><div class="tbl"><table>
+    <div class="card"><h2>📒 ${perText()} のキキララ入出金</h2><div class="leg" style="margin:0 0 6px">マークの意味：<span class="sgc rf">💴12/11 04:30きゃ</span>＝キキララへ<b>返金完了</b>（押した日時・押した人）　<span class="sgc">12/11 04:30きゃ</span>＝お金を数えて<b>合っていた確認サイン</b>（日時・確認した人）　何もない名前＝払った人・立て替えた人</div><div class="tbl"><table>
       <tr><th class="l">日付</th><th>時間</th><th class="l">理由</th><th>出金</th><th>入金</th><th>現状金額</th><th class="l">だれ・確認サイン</th></tr>
       <tr class="carry"><td class="l">${md(PER.from)}</td><td></td><td class="l">${PER.from.endsWith("-01") ? carryName().replace("繰越金", "の残り（繰越）") : carryName()}</td><td></td><td></td><td class="bal">${num(open)}</td><td></td></tr>
       ${lines.map(e => e.chk ? `<tr class="chk"><td class="l">${md(e.d)}</td><td></td><td class="l" colspan="3">確認サイン</td><td class="bal">${num(e.bal)}</td><td class="l sg">${sgOf(e)}</td></tr>`
