@@ -593,8 +593,13 @@ function ntfDef(kind){
   const c = customNtfs().find(x=>"c:" + x.id === kind);
   return c ? { label: "➕ " + (c.time || "") + " " + (c.text || ""), def: c.sound || "pipi", voice: !!c.voice, text: c.text || "", say: c.say || c.text || "" } : {};
 }
-function soundOf(kind){ const p = lsGet("kbSounds")[kind]; return SOUNDS[p] ? p : ntfDef(kind).def || "pipi"; }
-function voiceOn(kind){ const p = lsGet("kbVoice")[kind]; return p == null ? !!ntfDef(kind).voice : !!p; }
+// 🔊 音・声の切りかえは、そのログインのあいだだけ（12/11 店長：ログアウトしたら、はじめの設定にもどる。パソコンに残さない）
+//   ログインごとの印（通行証の session_id）といっしょに覚えて、印がちがえば（ログインしなおした）はじめの設定
+function ntfSid(){ try{ const t = JSON.parse(localStorage.getItem("sb-tuxqpqokbvkrckgxcfdn-auth-token") || "null"); let p = String((t && t.access_token) || "").split(".")[1] || ""; p = p.replace(/-/g, "+").replace(/_/g, "/"); while(p.length % 4) p += "="; const c = JSON.parse(decodeURIComponent(escape(atob(p)))) || {}; return String(c.session_id || c.sub || ""); }catch(e){ return ""; } }
+function ntfPrefGet(key){ const o = lsGet(key); return o && o.__sid && o.__sid === ntfSid() && o.v && typeof o.v === "object" ? o.v : {}; }
+function ntfPrefSet(key, v){ lsSet(key, { __sid: ntfSid(), v }); }
+function soundOf(kind){ const p = ntfPrefGet("kbSounds")[kind]; return SOUNDS[p] ? p : ntfDef(kind).def || "pipi"; }
+function voiceOn(kind){ const p = ntfPrefGet("kbVoice")[kind]; return p == null ? !!ntfDef(kind).voice : !!p; }
 function ntfTexts(){ const v = M.set && M.set.ntf_texts; return v && typeof v === "object" ? v : {}; }
 function ntfFill(t, vars){ return String(t || "").replace(/\{(名前|時間|状態|方法|内容)\}/g, (m, k)=>vars && vars[k] != null ? vars[k] : ""); }
 function ntfText(kind, vars){ return ntfFill((ntfTexts()[kind] || {}).text || ntfDef(kind).text || "{名前}", vars); }
@@ -788,8 +793,8 @@ function openSoundSet(){
     ${window.speechSynthesis ? "" : `<p class="warn">この端末のブラウザは、声で読むことができません。</p>`}</div>`;
   bg.classList.add("show");
 }
-function setSound(kind, id){ const p = lsGet("kbSounds"); p[kind] = id; lsSet("kbSounds", p); playSound(id); renderNtfBox(); }
-function setVoice(kind, on){ const p = lsGet("kbVoice"); p[kind] = !!on; lsSet("kbVoice", p); if(on) speak(ntfSay(kind, NTF_SAMPLE)); renderNtfBox(); }
+function setSound(kind, id){ const p = ntfPrefGet("kbSounds"); p[kind] = id; ntfPrefSet("kbSounds", p); playSound(id); renderNtfBox(); }
+function setVoice(kind, on){ const p = ntfPrefGet("kbVoice"); p[kind] = !!on; ntfPrefSet("kbVoice", p); if(on) speak(ntfSay(kind, NTF_SAMPLE)); renderNtfBox(); }
 // ▶ 試す：いま入れている文で（保存前でも）
 function testNtf(kind){
   const box = document.querySelector(`#sndBg .ntfset[data-k="${kind}"]`), v = NTF_KINDS[kind];

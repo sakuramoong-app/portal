@@ -447,7 +447,7 @@ async function rfReturn(bd, cid, on){
   if(!KB.CAN_EDIT) return;
   const c = (D.rfOpen || []).concat(D.rfRet || []).find(x => x.biz_date === bd && x.cast_id === cid); if(!c) return;
   if(on && !confirm(`${md(bd)} の ${names[cid] || cid} への返金（キキララから立て替え ${num(rfAmt(c))}円）を、この日（${md(D.day)}）の回収金からキキララへ返しましたか？`)) return;
-  const snap = Object.assign({}, c.settle_snapshot, { refund: Object.assign({}, rfOf(c), on ? { kiki_returned_on: D.day, kiki_returned_by: KB.operatorName() } : { kiki_returned_on: null, kiki_returned_by: "" }) });
+  const snap = Object.assign({}, c.settle_snapshot, { refund: Object.assign({}, rfOf(c), on ? { kiki_returned_on: D.day, kiki_returned_by: KB.operatorName(), kiki_returned_at: new Date().toISOString() } : { kiki_returned_on: null, kiki_returned_by: "", kiki_returned_at: null }) });
   try{ q(await sb.from("kb_cast_days").update({ settle_snapshot: snap }).eq("biz_date", bd).eq("cast_id", cid)); toast(on ? "返金完了にしました" : "取り消しました"); }
   catch(e){ toast("保存できませんでした：" + (e.message || e)); }
   loadDay(true);
@@ -992,10 +992,17 @@ async function phView(day, cid){
   }catch(e){ box.textContent = "読めませんでした：" + (e.message || e) + "（SQL 196 は実行ずみ？）"; }
 }
 // 🪙 キキララへ返した（この日の回収金から返す）／取り消し（SQL 185）
+// 🪙 返金完了の時刻（SQL 1030 の kiki_returned_at）。まだ SQL をしていないときは、時刻なしで保存（12/11）
+async function swKikiUpd(row, bd, sid){
+  const go = r => sb.from("kb_staff_work").update(r).eq("biz_date", bd).eq("staff_id", sid);
+  let res = await go(row);
+  if(res.error && /kiki_returned_at/.test(res.error.message || "")){ const r2 = Object.assign({}, row); delete r2.kiki_returned_at; res = await go(r2); }
+  return q(res);
+}
 async function kikiReturn(bd, sid, on){
   if(!KB.CAN_EDIT) return;
   if(on && !confirm(`${md(bd)} の ${staffNames[sid] || sid} の日払いを、この日（${md(D.day)}）の回収金からキキララへ返しましたか？\n（この日の回収金から引きます）`)) return;
-  try{ q(await sb.from("kb_staff_work").update(on ? { kiki_returned_on: D.day, kiki_returned_by: KB.operatorName() } : { kiki_returned_on: null, kiki_returned_by: "" }).eq("biz_date", bd).eq("staff_id", sid)); toast(on ? "返金完了にしました" : "取り消しました"); }
+  try{ await swKikiUpd(on ? { kiki_returned_on: D.day, kiki_returned_by: KB.operatorName(), kiki_returned_at: new Date().toISOString() } : { kiki_returned_on: null, kiki_returned_by: "", kiki_returned_at: null }, bd, sid); toast(on ? "返金完了にしました" : "取り消しました"); }
   catch(e){ toast("保存できませんでした：" + (e.message || e)); }
   loadDay(true);   // 保存のあと：画面を消さずに、今の場所のまま描きなおす
 }

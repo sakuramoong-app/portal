@@ -27,7 +27,8 @@
   th{background:#FBEFF3;font-size:12px;color:#6b3550;} td.l,th.l{text-align:left;} td.w{white-space:normal;min-width:160px}
   td.out{color:#c0392b;font-weight:800} td.in{color:#2e8b57;font-weight:800} td.bal{font-weight:900}
   tr.carry td{background:#F7F7F7;font-weight:800} tr.chk td{background:#F3FAF5;color:#2e8b57;font-size:12.5px} tr.chk.ng td{background:#FFF1F1;color:#c0392b}
-  .sg{font-size:12px;color:#6b5a5f;white-space:normal;max-width:200px}
+  .sg{font-size:12px;color:#6b5a5f;white-space:normal;max-width:340px}
+  .sgc{display:inline-block;margin:1px 3px 1px 0;padding:0 6px;border:1px solid #9fd3ae;border-radius:8px;background:#f1f8f1;color:#2e7d32;font-weight:800;white-space:nowrap;line-height:1.6} .sgc.rf{border-color:#f2c38b;background:#fff6ea;color:#b26a00}
   .frm{display:grid;grid-template-columns:120px 1fr;gap:8px 10px;align-items:center;max-width:640px}
   .frm input,.frm select{font-family:inherit;font-size:15px;padding:6px 10px;border:1.5px solid #E0CCD3;border-radius:10px;width:100%;box-sizing:border-box}
   .frm label.k{font-weight:800;font-size:13px;color:#7a4a5a}
@@ -176,7 +177,7 @@ function cfHtml(){
   const end = open + inS - outS, todo = hoTodo(), ed = KB.CAN_EDIT;
   // 確認サインは、その前のお金の行の備考につなげる（エクセルと同じ）
   const money = []; rows.forEach(r => { if(r.kind === "check" && money.length) money[money.length - 1].chk.push(r); else money.push(Object.assign({ chk: r.kind === "check" ? [r] : [] }, r)); });
-  const signOf = r => esc(r.sign || "") + r.chk.map(c => `<b style="color:#2e8b57">${esc(c.memo)}</b>`).join("");   // 確認サイン：合っていたら日付＋名前をつなげる（エクセルと同じ。合っていないときは下のメモへ）
+  const signOf = r => esc(r.sign || "") + r.chk.map(c => `<span class="sgc">${esc(c.memo)}</span>`).join("");   // 確認サイン（12/11：1つずつ枠で区切る）：合っていたら日付＋名前をつなげる（エクセルと同じ。合っていないときは下のメモへ）
   return `<div class="sum">
       <div class="s big">今の残高<b>${yen(now)}</b></div>
       <div class="s">${md(PER.from)} の前の残高（繰越）<b>${yen(open)}</b></div>
@@ -287,9 +288,9 @@ async function hoSkip(ref){
 //   合っていなかったときはサインを足さない → 下の 📝 メモに書く（ただのメモ。記録・計算には入らない）2026/12/10 店長
 async function addCheck(book, now){
   if(!KB.CAN_EDIT) return;
-  const name = KB.operatorName() || "?", d = KB.bizDateOf();
-  if(!confirm(`${book === "cf" ? "💰 キャッシュフロー" : "🪙 キキララ"}のお金を数えて、画面の額（${num(now)}円）と合っていましたか？\n\nOK → 「${md(d)}${name}」のサインを足します\n合っていなかったら キャンセル → 下の 📝 メモに書いてください`)) return;
-  try{ q(await sb.from("kb_cash_ledger").insert({ book, d, kind: "check", memo: `${md(d)}${name}`, amount: now, created_by: name })); toast(`✅ サイン「${md(d)}${name}」を足しました`); }
+  const name = KB.operatorName() || "?", d = KB.bizDateOf(), sg = `${md(d)} ${hm(new Date())}${name}`;   // 12/11 店長：日時サイン（時刻も）
+  if(!confirm(`${book === "cf" ? "💰 キャッシュフロー" : "🪙 キキララ"}のお金を数えて、画面の額（${num(now)}円）と合っていましたか？\n\nOK → 「${sg}」のサインを足します\n合っていなかったら キャンセル → 下の 📝 メモに書いてください`)) return;
+  try{ q(await sb.from("kb_cash_ledger").insert({ book, d, kind: "check", memo: `${sg}`, amount: now, created_by: name })); toast(`✅ サイン「${sg}」を足しました`); }
   catch(e){ toast("保存できませんでした：" + (e.message || e)); return; }
   load();
 }
@@ -337,9 +338,9 @@ async function loadKiki(){
   // 入出金表（KIKI_FROM から）。o：同じ日の中の順（出た → 入った → 数えた）
   const sn = x => staffNames[x.staff_id] || x.staff_id, ev = [];
   paid.filter(x => kikiAmt(x) > 0).forEach(x => ev.push({ d: x.biz_date, t: x.paid_at, o: 1, v: -kikiAmt(x), memo: `${md(x.biz_date)} ${sn(x)}日払い${x.pay_source === "split" ? `（${num(x.day_paid)}のうちキキララの分）` : ""}`, who: x.paid_by || "" }));
-  ret.filter(x => kikiAmt(x) > 0).forEach(x => ev.push({ d: x.kiki_returned_on, o: 2, v: kikiAmt(x), memo: `${md(x.biz_date)} ${sn(x)}日払いの返金完了（売上から補充）`, who: x.kiki_returned_by ? "💴" + md(x.kiki_returned_on) + x.kiki_returned_by : "" }));
+  ret.filter(x => kikiAmt(x) > 0).forEach(x => ev.push({ d: x.kiki_returned_on, o: 2, v: kikiAmt(x), memo: `${md(x.biz_date)} ${sn(x)}日払いの返金完了（売上から補充）`, who: x.kiki_returned_by ? "💴" + md(x.kiki_returned_on) + (x.kiki_returned_at ? " " + hm(x.kiki_returned_at) : "") + x.kiki_returned_by : "" }));
   rfAll.filter(c => c.biz_date >= KIKI_FROM).forEach(c => ev.push({ d: c.biz_date, o: 1, v: -Number(rfOf(c).amount), memo: `${md(c.biz_date)} ${names[c.cast_id] || c.cast_id} カード精算分など（お店からキャストへ）`, who: "" }));
-  rfAll.filter(c => rfOf(c).kiki_returned_on && rfOf(c).kiki_returned_on >= KIKI_FROM).forEach(c => ev.push({ d: rfOf(c).kiki_returned_on, o: 2, v: Number(rfOf(c).amount), memo: `${md(c.biz_date)} ${names[c.cast_id] || c.cast_id} カード精算分などの返金完了（売上から補充）`, who: rfOf(c).kiki_returned_by ? "💴" + md(rfOf(c).kiki_returned_on) + rfOf(c).kiki_returned_by : "" }));
+  rfAll.filter(c => rfOf(c).kiki_returned_on && rfOf(c).kiki_returned_on >= KIKI_FROM).forEach(c => ev.push({ d: rfOf(c).kiki_returned_on, o: 2, v: Number(rfOf(c).amount), memo: `${md(c.biz_date)} ${names[c.cast_id] || c.cast_id} カード精算分などの返金完了（売上から補充）`, who: rfOf(c).kiki_returned_by ? "💴" + md(rfOf(c).kiki_returned_on) + (rfOf(c).kiki_returned_at ? " " + hm(rfOf(c).kiki_returned_at) : "") + rfOf(c).kiki_returned_by : "" }));
   adv.filter(x => x.biz >= KIKI_FROM).forEach(x => ev.push({ d: x.biz, o: 0, v: Number(x.amount), memo: `売上金から立て替え（${md(x.biz)}${x.memo ? "・" + x.memo : ""}）`, who: x.from || "" }));
   adv.filter(x => x.settled && (x.settled_on || x.biz) >= KIKI_FROM).forEach(x => ev.push({ d: x.settled_on || x.biz, t: x.settled_at, o: 3, v: -Number(x.amount), memo: `売上金立替精算（${md(x.biz)}の立て替えを売上金へもどした）`, who: x.settled_by || "" }));
   chk.filter(c => c.kind === "check").forEach(c => ev.push({ d: c.d, t: c.created_at, o: 9, v: 0, chk: c, memo: c.memo, who: c.created_by }));
@@ -356,7 +357,7 @@ function kikiHtml(){
   const open = before.length ? before[before.length - 1].bal : k.startBal;
   // 確認サインは、その前の行の「だれ・確認サイン」につなげる（キャッシュフローと同じ）
   const lines = []; rows.forEach(e => { if(e.chk && lines.length) lines[lines.length - 1].sg.push(e); else lines.push(Object.assign({ sg: e.chk ? [e] : [] }, e)); });
-  const sgOf = e => (e.chk ? "" : esc(e.who || "")) + e.sg.map(c => ` <b style="color:#2e8b57">${esc(c.memo)}</b>${ed ? `<button class="ed" title="サイン ${esc(c.memo)} を消す" onclick="kikiDel(${c.chk.id})">🗑</button>` : ""}`).join("");
+  const sgOf = e => (e.chk ? "" : /^💴/.test(e.who || "") ? `<span class="sgc rf">${esc(e.who)}</span>` : esc(e.who || "")) + e.sg.map(c => `<span class="sgc">${esc(c.memo)}</span>${ed ? `<button class="ed" title="サイン ${esc(c.memo)} を消す" onclick="kikiDel(${c.chk.id})">🗑</button>` : ""}`).join("");
   const items = [].concat(
     k.staffOpen.map(x => ({ d: x.biz_date, t: `${md(x.biz_date)} ${esc(sn(x))}の日払い${x.pay_source === "split" ? `（${num(x.day_paid)}のうちキキララの分）` : ""}`, v: kikiAmt(x), btn: ed ? `<button class="btn btn-primary btn-sm" onclick="kikiRet('st','${x.biz_date}','${esc(x.staff_id)}')">✅ 返金完了</button>` : "" })),
     k.rfOpen.map(c => ({ d: c.biz_date, t: `${md(c.biz_date)} ${esc(names[c.cast_id] || c.cast_id)}へ渡した（カード精算分など）`, v: Number(rfOf(c).amount), btn: ed ? `<button class="btn btn-primary btn-sm" onclick="kikiRet('rf','${c.biz_date}','${esc(c.cast_id)}')">✅ 返金完了</button>` : "" }))
@@ -390,11 +391,13 @@ async function kikiRet(kind, bd, id){
     if(kind === "st"){
       const x = K.staffOpen.find(s => s.biz_date === bd && s.staff_id === id); if(!x) return;
       if(!confirm(`${md(bd)} の ${staffNames[id] || id} の日払い（キキララ ${num(kikiAmt(x))}円）を、今日（${md(d)}）の回収金からキキララへ返しましたか？\n（今日の回収金から引きます）`)) return;
-      q(await sb.from("kb_staff_work").update({ kiki_returned_on: d, kiki_returned_by: by }).eq("biz_date", bd).eq("staff_id", id));
+      { const go = r => sb.from("kb_staff_work").update(r).eq("biz_date", bd).eq("staff_id", id); let res = await go({ kiki_returned_on: d, kiki_returned_by: by, kiki_returned_at: new Date().toISOString() });
+        if(res.error && /kiki_returned_at/.test(res.error.message || "")) res = await go({ kiki_returned_on: d, kiki_returned_by: by });   // SQL 1030 の前は時刻なし
+        q(res); }
     }else{
       const c = K.rfOpen.find(s => s.biz_date === bd && s.cast_id === id); if(!c) return;
       if(!confirm(`${md(bd)} の ${names[id] || id} へ渡した ${num(rfOf(c).amount)}円（キキララから立て替え）を、今日（${md(d)}）の回収金からキキララへ返しましたか？\n（今日の回収金から引きます）`)) return;
-      const snap = Object.assign({}, c.settle_snapshot, { refund: Object.assign({}, rfOf(c), { kiki_returned_on: d, kiki_returned_by: by }) });
+      const snap = Object.assign({}, c.settle_snapshot, { refund: Object.assign({}, rfOf(c), { kiki_returned_on: d, kiki_returned_by: by, kiki_returned_at: new Date().toISOString() }) });
       q(await sb.from("kb_cast_days").update({ settle_snapshot: snap }).eq("biz_date", bd).eq("cast_id", id));
     }
     toast("返金完了にしました（取り消しは回収明細の 🪙 キキララで）");
