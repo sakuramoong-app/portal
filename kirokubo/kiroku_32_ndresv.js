@@ -52,7 +52,7 @@ fsNoDatePaint = async function(){
     return { c, ds, sc: fsScore(c) };
   }).filter(x => x.ds.length).sort((a, b) => (b.sc.rate ?? 0) - (a.sc.rate ?? 0) || a.ds[0].d.localeCompare(b.ds[0].d));
   ND_L = L; ND_DATES = dates;
-  const cf = $("fs_castChips") && $("fs_castChips").closest("details"); if(cf) cf.style.display = "none";   // 日にち未定では「キャストで絞る」は出さない（見比べは ☆キープ で）
+  fsCasts.clear();
   const pick = null;
   const L2 = pick || (has ? L.filter(x => x.sc.rate > 0) : L);
   const top = (FS_KANA && !pick ? L2.filter(x => fsKanaRow(x.c) === FS_KANA) : L2).slice(0, FS_KANA || pick ? 200 : 30);
@@ -125,5 +125,8 @@ function ndCmpPaint(){
         return `<td><button type="button" class="ndcell ${o.info.tone}" onclick="ndOpen('${id}','${d}')"><small>${fmtHour(o.s.start).replace(":00", "")}-${fmtHour(o.s.end).replace(":00", "")}</small>${ndBar(o.info.segs)}<b>予約${o.info.n}</b></button></td>`; }).join("")}</tr>`; }).join("") + `</table></div></div>`;
 }
 { const __kp = fsKeepPaint; fsKeepPaint = function(){ const r = __kp.apply(this, arguments); try{ if($("fs_nodate") && $("fs_nodate").checked) ndCmpPaint(); }catch(e){} return r; }; }
-// 日付で探すにもどったら「キャストで絞る」を出す
-{ const __fp = fsPaint; fsPaint = async function(){ try{ const cf = $("fs_castChips") && $("fs_castChips").closest("details"); if(cf && !($("fs_nodate") && $("fs_nodate").checked)) cf.style.display = ""; }catch(e){} return __fp.apply(this, arguments); }; }
+// 12/12 店長：「キャストで絞る（文字だけ）」はなくす。選ぶのは写真つきの札の ☆キープ
+//   日にち未定から「＋ この日で予約」：その子はキープにして（光る）、その日の全員を出す（前は その子だけに絞っていた・外すボタンがなくなるので）
+fsNdGo = function(d, cid){ if($("fs_nodate")) $("fs_nodate").checked = false; fsCasts.clear(); if(cid && !FS_KEEP.includes(cid)) FS_KEEP.push(cid); fsGoDay(d); };
+document.head.insertAdjacentHTML("beforeend", `<style>details.fssub:has(#fs_castChips){display:none!important}</style>`);
+{ const __fpc = fsPaint; fsPaint = async function(){ try{ fsCasts.clear(); }catch(e){} return __fpc.apply(this, arguments); }; }   // 絞りの文字の札はもうないので、絞りは残さない
