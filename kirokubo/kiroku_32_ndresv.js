@@ -132,7 +132,7 @@ function ndCmpPaint(){
   box.innerHTML = `<div class="ndcmp"><div class="ndcmp-h">👀 キープ中の子を見比べ（${ids.length}人・${ND_SPAN === 30 ? "1か月" : "2週間"}）<small>マスを押すと、その日の予約と空き</small></div><div class="ndcmp-w"><table><tr><th></th>${dates.map(d => { const w = new Date(d + "T12:00:00Z").getUTCDay(); return `<th class="${w === 0 ? "sun" : w === 6 ? "sat" : ""}">${Number(d.slice(5, 7))}/${Number(d.slice(8))}<br><small>${DOW[w]}</small></th>`; }).join("")}</tr>`
     + ids.map(id => { const x = ND_L.find(y => y.c.id === id) || { ds: [] };
       const c = M.casts.find(y => y.id === id), sc = c && (FS_CONDS.length || fsPlay.size) ? fsScore(c) : null;
-      return `<tr><th class="nm">${esc(castName(id))}${sc && sc.rate != null ? `<br><span class="fsrate2 ${sc.rate >= 80 ? "hi" : sc.rate < 50 ? "lo" : ""}">マッチ ${sc.rate}%</span>` : ""}</th>${dates.map(d => { const o = x.ds.find(y => y.d === d); if(!o) return `<td><div class="ndoff">休</div></td>`;
+      return `<tr><th class="nm">${esc(castName(id))}${sc && sc.rate != null ? `<br><span class="fsrate2 ${sc.rate >= 80 ? "hi" : sc.rate < 50 ? "lo" : ""}">マッチ ${sc.rate}%</span>${ndParts(sc)}` : ""}</th>${dates.map(d => { const o = x.ds.find(y => y.d === d); if(!o) return `<td><div class="ndoff">休</div></td>`;
         return `<td><button type="button" class="ndcell ${o.info.tone}" onclick="ndOpen('${id}','${d}')"><small>${fmtHour(o.s.start).replace(":00", "")}-${fmtHour(o.s.end).replace(":00", "")}</small>${ndBar(o.info.segs)}<b>予約${o.info.n}</b></button></td>`; }).join("")}</tr>`; }).join("") + `</table></div></div>`;
 }
 { const __kp = fsKeepPaint; fsKeepPaint = function(){ const r = __kp.apply(this, arguments); try{ if($("fs_nodate") && $("fs_nodate").checked) ndCmpPaint(); else ndCmpDate(); }catch(e){} return r; }; }
@@ -165,7 +165,7 @@ async function ndCmpDate(){
   const ticks = []; for(let h = Math.ceil(t0); h <= t1; h += 2) ticks.push(h);
   box.innerHTML = `<div class="ndcmp"><div class="ndcmp-h">👀 キープ中の子を見比べ（${x.getUTCMonth() + 1}/${x.getUTCDate()}(${DOW[x.getUTCDay()]})・${ids.length}人）<small>行を押すと、その日の予約と空き</small></div>${ND_LEGEND}
     <div class="ndday">${rows.map(r => `<button type="button" class="ndrow ${r.info ? r.info.tone : "off"}" ${r.s ? `onclick="ndOpen('${r.id}','${d}')"` : "disabled"}>
-      <span class="ndrow-n"><b>${esc(castName(r.id))}</b>${r.sc && r.sc.rate != null ? `<span class="fsrate2 ${r.sc.rate >= 80 ? "hi" : r.sc.rate < 50 ? "lo" : ""}">マッチ ${r.sc.rate}%</span>` : ""}</span>
+      <span class="ndrow-n"><b>${esc(castName(r.id))}</b>${r.sc && r.sc.rate != null ? `<span class="fsrate2 ${r.sc.rate >= 80 ? "hi" : r.sc.rate < 50 ? "lo" : ""}">マッチ ${r.sc.rate}%</span>${ndParts(r.sc)}` : ""}</span>
       ${r.s ? `<span class="ndrow-t">${fmtHour(r.s.start)}〜${fmtHour(r.s.end)}</span>
       <span class="ndrow-b"><span class="ndtrack"><span class="ndshift" style="left:${((r.s.start - t0) / w * 100).toFixed(1)}%;width:${((r.s.end - r.s.start) / w * 100).toFixed(1)}%">${ndBar(r.info.segs, 12)}</span></span></span>
       <span class="ndrow-s">予約${r.info.n}・空き${ndH(r.info.free)}<small>${r.info.gaps.length ? "空き " + r.info.gaps.map(g => `${fmtHour(g[0])}〜${fmtHour(g[1])}`).join("／") : "空きなし"}</small></span>`
@@ -176,7 +176,7 @@ const ND_LEGEND = `<div class="ndleg"><span><i class="ndk bk"></i>予約</span><
 { const __fpd = fsPaint; fsPaint = async function(){ const r = await __fpd.apply(this, arguments); try{ if(!($("fs_nodate") && $("fs_nodate").checked)) ndCmpDate(); }catch(e){} return r; }; }
 document.head.insertAdjacentHTML("beforeend", `<style>
   .ndday{display:flex;flex-direction:column;gap:5px;border:1px solid var(--line,#e5e0e3);border-radius:12px;padding:8px}
-  .ndrow{display:grid;grid-template-columns:150px 120px minmax(160px,1fr) 210px;gap:10px;align-items:center;border:2px solid;border-radius:10px;background:transparent;color:inherit;font:inherit;text-align:left;padding:6px 10px;cursor:pointer}
+  .ndrow{display:grid;grid-template-columns:minmax(150px,1.2fr) 110px minmax(160px,1.6fr) 200px;gap:10px;align-items:center;border:2px solid;border-radius:10px;background:transparent;color:inherit;font:inherit;text-align:left;padding:6px 10px;cursor:pointer}
   .ndrow.g{border-color:#3E9E78}.ndrow.y{border-color:#D99A2B}.ndrow.r{border:2px dashed #D9534F}.ndrow.off{border:1px dashed var(--line,#ddd);cursor:default;opacity:.7}
   .ndrow.ax{border:0;padding:0 12px;cursor:default}
   .ndrow-n{display:flex;flex-direction:column;gap:2px}.ndrow-t{font-size:13px;color:var(--sub)}
@@ -193,6 +193,9 @@ document.head.insertAdjacentHTML("beforeend", `<style>
     return fsNoDatePaint();
   }
   const r = __aa.apply(this, arguments);
-  try{ if(!profById && (FS_CONDS.length || fsPlay.size)) loadProfs().then(ndCmpDate).catch(() => {}); else ndCmpDate(); }catch(e){}
+  try{ if(!profById && (FS_CONDS.length || fsPlay.size)) loadProfs().then(() => fsKeepPaint()).catch(() => {}); else fsKeepPaint(); }catch(e){}   // キープの「くらべる」も、その日の見比べも作りなおす
   return r;
 }; }
+// 12/12 店長：見比べにも、えらんだ希望の中身（○📐16cm ×👗ニューハーフ など）を出す（キープの「くらべる」と同じ印）
+function ndParts(sc){ return sc && sc.parts && sc.parts.length ? `<span class="fsres ndres">${sc.parts.map(p => `<i class="${p.mark === "ok" ? "ok" : p.mark === "tri" ? "num" : p.mark === "unk" ? "unk" : "ng"}">${fsMarkIcon(p.mark)}${esc(p.t)}</i>`).join("")}</span>` : ""; }
+document.head.insertAdjacentHTML("beforeend", `<style>.ndres{display:flex;flex-wrap:wrap;gap:3px;margin-top:3px;font-size:11.5px}.ndcmp th.nm .ndres{max-width:160px}</style>`);
