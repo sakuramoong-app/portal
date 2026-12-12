@@ -1,13 +1,12 @@
 /* 📅 探す → 日にち未定に「予約状況」（2026/12/12 店長：画面イメージ CC4JD7… でOK）
    ① 出勤日の札に、出勤時間のバー（赤＝予約）と「予約○・空き○h」。枠の色：緑＝空き多い／黄＝少し／赤の点線＝うまり
-   ② 「キャストで絞る」で2人以上 → 上に見比べ表（縦＝キャスト・横＝日にち）
+   ② ☆キープ中の子 → 上に見比べ表（縦＝キャスト・横＝日にち）。日にち未定では「キャストで絞る」は出さない
    ③ 札・マスを押す → その日の予約と空き時間の小窓（「＋ この日で予約」で、前と同じくその日・その子で探す）
    ・見る先：2週間／1か月（えらんだほうを覚える）
-   ・日にち未定のときの「キャストで絞る」は、この先に出勤がある子ぜんぶ（前はその日の子だけ）
    ・予約はキャンセル・トビ・流れたをのぞく。1000件ずつ全部読む */
 const ND_OFF = ["cancel", "tobi", "flowed"];
 let ND_SPAN = 14; try{ ND_SPAN = Number(localStorage.getItem("fsNdSpan")) === 30 ? 30 : 14; }catch(e){}
-let ND_BK = {}, ND_SH = {};   // ND_BK["cid|日"]＝予約、ND_SH["cid|日"]＝シフト
+let ND_BK = {}, ND_SH = {}, ND_L = [], ND_DATES = [];   // ND_BK["cid|日"]＝予約、ND_SH["cid|日"]＝シフト
 function ndSpanSet(n){ ND_SPAN = n === 30 ? 30 : 14; try{ localStorage.setItem("fsNdSpan", String(ND_SPAN)); }catch(e){} fsNoDatePaint(); }
 // 予約の時刻 → 営業日の時（朝6時前は 24〜29）
 function ndHour(t){ if(!t) return null; const d = new Date(new Date(t).getTime() + 9 * 36e5); let h = d.getUTCHours() + d.getUTCMinutes() / 60; if(h < 6) h += 24; return h; }
@@ -52,22 +51,15 @@ fsNoDatePaint = async function(){
     ds.forEach(x => { ND_SH[c.id + "|" + x.d] = x.s; x.info = ndInfo(x.s, bk[c.id + "|" + x.d] || []); });
     return { c, ds, sc: fsScore(c) };
   }).filter(x => x.ds.length).sort((a, b) => (b.sc.rate ?? 0) - (a.sc.rate ?? 0) || a.ds[0].d.localeCompare(b.ds[0].d));
-  // キャストで絞る：この先に出勤がある子ぜんぶから選べる
-  if($("fs_castChips")){
-    $("fs_castChips").innerHTML = L.slice().sort((a, b) => String(a.c.kana || castName(a.c.id)).localeCompare(String(b.c.kana || castName(b.c.id)), "ja"))
-      .map(x => `<button type="button" class="chip ${fsCasts.has(x.c.id) ? "on" : ""}" onclick="fsToggleCast('${x.c.id}')">${esc(castName(x.c.id))}</button>`).join("") || `<span class="hint2">出勤がある子がいません</span>`;
-    if($("fs_castN")) $("fs_castN").textContent = fsCasts.size ? `（${fsCasts.size}人）` : "";
-  }
-  const pick = fsCasts.size ? L.filter(x => fsCasts.has(x.c.id)) : null;
+  ND_L = L; ND_DATES = dates;
+  const cf = $("fs_castChips") && $("fs_castChips").closest("details"); if(cf) cf.style.display = "none";   // 日にち未定では「キャストで絞る」は出さない（見比べは ☆キープ で）
+  const pick = null;
   const L2 = pick || (has ? L.filter(x => x.sc.rate > 0) : L);
   const top = (FS_KANA && !pick ? L2.filter(x => fsKanaRow(x.c) === FS_KANA) : L2).slice(0, FS_KANA || pick ? 200 : 30);
   const rowsN = r => L2.filter(x => fsKanaRow(x.c) === r).length;
   const span = `<span class="ndspan">見る先 <button type="button" class="${ND_SPAN === 14 ? "on" : ""}" onclick="ndSpanSet(14)">2週間</button><button type="button" class="${ND_SPAN === 30 ? "on" : ""}" onclick="ndSpanSet(30)">1か月</button></span>`;
   const legend = `<div class="ndleg"><span><i class="ndk bk"></i>予約</span><span><i class="ndk fr"></i>空き（出勤中）</span><span><i class="ndb g"></i>空き多い</span><span><i class="ndb y"></i>空き少し</span><span><i class="ndb r"></i>うまり</span></div>`;
-  // ② 見比べ表
-  const cmp = pick && pick.length >= 2 ? `<div class="ndcmp"><div class="ndcmp-h">👀 見比べ（${pick.length}人・${ND_SPAN === 30 ? "1か月" : "2週間"}）<small>マスを押すと、その日の予約と空き</small></div><div class="ndcmp-w"><table><tr><th></th>${dates.map(d => { const w = new Date(d + "T12:00:00Z").getUTCDay(); return `<th class="${w === 0 ? "sun" : w === 6 ? "sat" : ""}">${Number(d.slice(5, 7))}/${Number(d.slice(8))}<br><small>${DOW[w]}</small></th>`; }).join("")}</tr>`
-    + pick.map(x => `<tr><th class="nm">${esc(castName(x.c.id))}</th>${dates.map(d => { const o = x.ds.find(y => y.d === d); if(!o) return `<td><div class="ndoff">休</div></td>`;
-      return `<td><button type="button" class="ndcell ${o.info.tone}" onclick="ndOpen('${x.c.id}','${d}')"><small>${fmtHour(o.s.start).replace(":00", "")}-${fmtHour(o.s.end).replace(":00", "")}</small>${ndBar(o.info.segs)}<b>予約${o.info.n}</b></button></td>`; }).join("")}</tr>`).join("") + `</table></div></div>` : "";
+  const cmp = `<div id="ndCmp"></div>`;
   out.innerHTML = `<div class="fshead">📅 日にち未定：${pick ? "えらんだ子" : has ? "希望に合う子" : `この先${ND_SPAN === 30 ? "1か月" : "2週間"}に出勤がある子`} <b>${top.length}人</b>${has && !pick ? ` <span class="fsask-n">条件 ${FS_CONDS.length + fsPlay.size}こ・マッチ率の高い順</span>` : pick ? `<span class="hint2">（キャストで絞るを外すと、ぜんぶ出ます）</span>` : `<span class="hint2">（上でお客様の希望を足すと、合う子にしぼれます）</span>`}${span}</div>`
     + legend + cmp
     + (pick ? "" : `<div class="fskana"><button type="button" class="${FS_KANA ? "" : "on"}" onclick="fsKanaSet('')">ぜんぶ</button>${FS_KANA_ROWS.map(([r]) => { const n = rowsN(r); return `<button type="button" class="${FS_KANA === r ? "on" : ""}" ${n ? "" : "disabled"} onclick="fsKanaSet('${r}')">${r}${n ? `<small>${n}</small>` : ""}</button>`; }).join("")}</div>`)
@@ -121,3 +113,17 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .ndbk{display:flex;flex-wrap:wrap;gap:10px;align-items:center;border:1px solid var(--line,#e5e0e3);border-radius:10px;padding:6px 10px;margin-bottom:5px;font-size:13.5px}
   .ndbk em{margin-left:auto;font-style:normal;color:var(--sub);font-size:12px}
 </style>`);
+// ② 見比べ表：☆キープ中の子（12/12 店長：キャストで絞るではなく、キープで見比べる）
+function ndCmpPaint(){
+  const box = $("ndCmp"); if(!box) return;
+  const ids = (typeof FS_KEEP !== "undefined" ? FS_KEEP : []);
+  if(!ids.length){ box.innerHTML = `<div class="hint2" style="margin:4px 0 8px">☆ キープを押した子は、ここで出勤日と予約を見比べられます</div>`; return; }
+  const dates = ND_DATES;
+  box.innerHTML = `<div class="ndcmp"><div class="ndcmp-h">👀 キープ中の子を見比べ（${ids.length}人・${ND_SPAN === 30 ? "1か月" : "2週間"}）<small>マスを押すと、その日の予約と空き</small></div><div class="ndcmp-w"><table><tr><th></th>${dates.map(d => { const w = new Date(d + "T12:00:00Z").getUTCDay(); return `<th class="${w === 0 ? "sun" : w === 6 ? "sat" : ""}">${Number(d.slice(5, 7))}/${Number(d.slice(8))}<br><small>${DOW[w]}</small></th>`; }).join("")}</tr>`
+    + ids.map(id => { const x = ND_L.find(y => y.c.id === id) || { ds: [] };
+      return `<tr><th class="nm">${esc(castName(id))}</th>${dates.map(d => { const o = x.ds.find(y => y.d === d); if(!o) return `<td><div class="ndoff">休</div></td>`;
+        return `<td><button type="button" class="ndcell ${o.info.tone}" onclick="ndOpen('${id}','${d}')"><small>${fmtHour(o.s.start).replace(":00", "")}-${fmtHour(o.s.end).replace(":00", "")}</small>${ndBar(o.info.segs)}<b>予約${o.info.n}</b></button></td>`; }).join("")}</tr>`; }).join("") + `</table></div></div>`;
+}
+{ const __kp = fsKeepPaint; fsKeepPaint = function(){ const r = __kp.apply(this, arguments); try{ if($("fs_nodate") && $("fs_nodate").checked) ndCmpPaint(); }catch(e){} return r; }; }
+// 日付で探すにもどったら「キャストで絞る」を出す
+{ const __fp = fsPaint; fsPaint = async function(){ try{ const cf = $("fs_castChips") && $("fs_castChips").closest("details"); if(cf && !($("fs_nodate") && $("fs_nodate").checked)) cf.style.display = ""; }catch(e){} return __fp.apply(this, arguments); }; }
