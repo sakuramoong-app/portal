@@ -221,15 +221,28 @@ async function seed(){
   TPL = q(await sb.from("hp_pickup_tpl").select("*")) || []; paintTpl(); paintLog();
 }
 // ---------- 記録 ----------
+// 今、公式HPに出ている分（今日から2日前まで）
+const keepDay = () => new Date(Date.now() + 9 * 3600000 - 2 * 86400000).toISOString().slice(0, 10);
+// 12/12：もう入っているピックアップを、今のテンプレで書きなおす
+async function redo(k, dnum, name, btn){
+  if(!CAN) return;
+  if(!confirm(`${labelOf(k)} の ${name} のピックアップを、今のテンプレの文に書きなおして公式HPを更新します。`)) return;
+  btn.disabled = true; btn.textContent = "⏳ 書きなおし中…";
+  try{
+    const r = await hpFn({ action: "pk_redo", store: k, dnum, by: KB.operatorName() });
+    if(r && r.ok) toast(`${name} を書きなおしました${r.published === false ? "（更新は確かめられませんでした）" : ""}`);
+    else toast("書きなおせませんでした：" + ((r && r.error) || ""));
+  }finally{ await paintLog(); }
+}
 async function paintLog(){
   const from = new Date(Date.now() + 9 * 3600000 - 14 * 86400000).toISOString().slice(0, 10);
   const log = q(await sb.from("hp_pickup_log").select("*").gte("biz_date", from).order("dnum", { ascending: false }).limit(400)) || [];
   const KIND = { auto: "🤖 自動", replace: "🔁 入れかえ", seed: "手で" };
-  $("logArea").innerHTML = log.length ? `<table><tr><th>日</th><th>お店</th><th>名前</th><th>タイトル</th><th>状態</th><th>だれ</th><th>メモ</th></tr>${log.map(l => `<tr><td>${esc(md(l.biz_date))}</td><td>${esc(labelOf(l.store_key))}</td><td>${esc(l.cast_name)}</td><td>${esc(l.title)}</td><td>${l.on_hp ? "公開" : "×"}</td><td class="k-${esc(l.kind)}">${esc(KIND[l.kind] || l.kind)}</td><td>${esc(l.note || "")}</td></tr>`).join("")}</table>` : `<div class="leg">まだ記録がありません（「🔍 今日だれになるか見る」を押すと、今の公式HPの分が入ります）</div>`;
+  $("logArea").innerHTML = log.length ? `<table><tr><th>日</th><th>お店</th><th>名前</th><th>タイトル</th><th>状態</th><th>だれ</th><th>メモ</th></tr>${log.map(l => `<tr><td>${esc(md(l.biz_date))}</td><td>${esc(labelOf(l.store_key))}</td><td>${esc(l.cast_name)}</td><td>${esc(l.title)}</td><td>${l.on_hp ? "公開" : "×"}${CAN && l.on_hp && l.biz_date >= keepDay() ? `<br><button class="btn btn-sm" onclick="redo('${esc(l.store_key)}','${esc(l.dnum)}','${esc(l.cast_name)}',this)">📝 テンプレで書きなおす</button>` : ""}</td><td class="k-${esc(l.kind)}">${esc(KIND[l.kind] || l.kind)}</td><td>${esc(l.note || "")}</td></tr>`).join("")}</table>` : `<div class="leg">まだ記録がありません（「🔍 今日だれになるか見る」を押すと、今の公式HPの分が入ります）</div>`;
   const runs = q(await sb.from("hp_pickup_runs").select("*").order("id", { ascending: false }).limit(30)) || [];
   $("runArea").innerHTML = runs.length ? `<table><tr><th>いつ</th><th>お店</th><th>しごと</th><th>結果</th></tr>${runs.map(r => { const d = r.detail || {};
-    const txt = d.error ? "⚠️ " + d.error : d.skip ? d.skip : (d.added || []).length || (d.hidden || []).length ? `入れた：${(d.added || []).map(a => a.name).join("、") || "なし"}／×：${(d.hidden || []).map(a => a.name).join("、") || "なし"}` : (d.stores || []).length ? d.stores.map(s => `${s.label}：${(s.swapped || []).map(x => x.from + "→" + x.to).join("、")}${s.error ? " ⚠️" + s.error : ""}${(s.notes || []).join(" ")}`).join(" ／ ") : d.live === false ? "ためし" : "入れる子なし";
-    return `<tr><td>${esc(hm(r.at))}</td><td>${esc(r.store_key ? labelOf(r.store_key) : "全部")}</td><td>${esc({ daily: "毎朝", manual: "今すぐ", check: "欠勤チェック" }[r.kind] || r.kind)}</td><td>${r.ok ? "" : "⚠️ "}${esc(txt)}</td></tr>`; }).join("")}</table>` : `<div class="leg">まだありません</div>`;
+    const txt = d.error ? "⚠️ " + d.error : d.skip ? d.skip : r.kind === "redo" ? `書きなおし：${d.name || ""}「${d.title || ""}」` : (d.added || []).length || (d.hidden || []).length ? `入れた：${(d.added || []).map(a => a.name).join("、") || "なし"}／×：${(d.hidden || []).map(a => a.name).join("、") || "なし"}` : (d.stores || []).length ? d.stores.map(s => `${s.label}：${(s.swapped || []).map(x => x.from + "→" + x.to).join("、")}${s.error ? " ⚠️" + s.error : ""}${(s.notes || []).join(" ")}`).join(" ／ ") : d.live === false ? "ためし" : "入れる子なし";
+    return `<tr><td>${esc(hm(r.at))}</td><td>${esc(r.store_key ? labelOf(r.store_key) : "全部")}</td><td>${esc({ daily: "毎朝", manual: "今すぐ", check: "欠勤チェック", redo: "書きなおし" }[r.kind] || r.kind)}</td><td>${r.ok ? "" : "⚠️ "}${esc(txt)}</td></tr>`; }).join("")}</table>` : `<div class="leg">まだありません</div>`;
 }
 init().catch(e => { $("gate").style.display = ""; $("gate").textContent = "読みこめませんでした：" + (e.message || e) + "（SQL 1032 を実行しましたか？）"; });
 </script>
