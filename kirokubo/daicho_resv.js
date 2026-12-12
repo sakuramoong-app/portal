@@ -12,25 +12,28 @@ function rvToday(){ return new Date(Date.now() + 9 * 36e5 - 6 * 36e5).toISOStrin
 function rvAddM(ymd, m){ const d = new Date(ymd + "T00:00:00Z"); d.setUTCMonth(d.getUTCMonth() + m); return d.toISOString().slice(0, 10); }
 function rvHM(t){ if(!t) return ""; const d = new Date(new Date(t).getTime() + 9 * 36e5); return `${d.getUTCHours()}:${String(d.getUTCMinutes()).padStart(2, "0")}`; }
 function rvDay(ymd){ const d = new Date(ymd + "T00:00:00Z"); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}（${RV_DOW[d.getUTCDay()]}）`; }
-function rvStore(k){ const s = (typeof stores !== "undefined" && Array.isArray(stores) ? stores : []).find(x => x.key === k); return s ? (s.label || k) : k; }
+function rvStore(k){ if(typeof storeLabel === "function") return storeLabel(k); const s = (typeof stores !== "undefined" && Array.isArray(stores) ? stores : []).find(x => x.key === k); return s ? (s.label || k) : k; }
+const rvOffSt = s => s === "cancel" || s === "tobi" || s === "flowed";
+const rvStName = s => (typeof STATUS !== "undefined" && STATUS[s]) || RV_ST[s] || s || "";   // 記録簿では記録簿の状態の名前
+const rvYen = n => typeof showMoney !== "undefined" && !showMoney ? "••••" : Number(n || 0).toLocaleString();   // 記録簿で金額をかくしているときはかくす
 function rvRow(r){
-  const off = r.status === "cancel" || r.status === "tobi";
+  const off = rvOffSt(r.status);
   const course = [r.course, r.extension_count ? `延長${r.extension_count * 30}分` : ""].filter(Boolean).join("＋");
   const c = rvCust[r.customer_id], cust = c ? `<a href="customers.html?id=${r.customer_id}" target="_blank" rel="noopener">${esc(c.name || "名前なし")}</a>` : "";
   return `<tr class="${off ? "rvOff" : ""}"><td>${esc(rvDay(r.biz_date))}</td><td>${esc(rvHM(r.start_at))}${r.end_at ? "〜" + esc(rvHM(r.end_at)) : ""}</td>`
     + `<td>${esc(rvStore(r.store_key))}${r.dummy_name ? `<small>（${esc(r.dummy_name)}）</small>` : ""}</td><td>${cust}<small>${esc(RV_KIND[r.visit_kind] || "")}</small></td>`
-    + `<td>${esc(course)}</td><td>${esc([r.area, r.address].filter(Boolean).join(" "))}</td><td>${esc(RV_ST[r.status] || r.status || "")}</td><td style="text-align:right">${Number(r.total || 0).toLocaleString()}</td></tr>`;
+    + `<td>${esc(course)}</td><td>${esc([r.area, r.address].filter(Boolean).join(" "))}</td><td>${esc(rvStName(r.status))}</td><td style="text-align:right">${rvYen(r.total)}</td></tr>`;
 }
 function rvTable(rows){
   if(!rows.length) return `<div class="hint">ありません</div>`;
   return `<div style="overflow-x:auto"><table class="rvTbl"><tr><th>日</th><th>時間</th><th>お店</th><th>お客さん</th><th>コース</th><th>場所</th><th>状態</th><th>総額</th></tr>${rows.map(rvRow).join("")}</table></div>`;
 }
-const rvCount = rows => rows.filter(r => r.status !== "cancel" && r.status !== "tobi").length;
+const rvCount = rows => rows.filter(r => !rvOffSt(r.status)).length;
 function rvHtml(rows, today, from){
   const fut = rows.filter(r => r.biz_date >= today).sort((a, b) => (a.biz_date + (a.start_at || "")).localeCompare(b.biz_date + (b.start_at || "")));
   const past = rows.filter(r => r.biz_date < today).sort((a, b) => (b.biz_date + (b.start_at || "")).localeCompare(a.biz_date + (a.start_at || "")));
   return `<div class="rvH">🔜 今日・これからの予約 <small>${rvCount(fut)}件</small></div>${rvTable(fut)}`
-    + `<div class="rvH">🕘 過去の予約 <small>${esc(rvDay(from))}から ${rvCount(past)}件（キャンセル・トビはのぞく）</small></div>${rvTable(past)}`
+    + `<div class="rvH">🕘 過去の予約 <small>${esc(rvDay(from))}から ${rvCount(past)}件（キャンセル・トビ・流れたはのぞく）</small></div>${rvTable(past)}`
     + `<button type="button" class="btn btn-ghost btn-sm" style="margin-top:6px" onclick="rvMore()">⏪ もっと前を見る（3か月）</button>`;
 }
 async function rvReadAll(mk){
@@ -57,7 +60,7 @@ async function rvLoad(){
 }
 function rvMore(){ rvMonths += 3; rvLoad(); }
 // キャストを開いたとき：閉じた状態にもどす（開いたら読む）
-{ const __p = renderPops; renderPops = async function(id){
+if(typeof renderPops === "function"){ const __p = renderPops; renderPops = async function(id){
   rvCastId = id || null; rvMonths = 3;
   const box = $("e_resv"); if(box) box.innerHTML = "";
   const pn = document.querySelector('details[data-p="resv"]');
@@ -65,3 +68,15 @@ function rvMore(){ rvMonths += 3; rvLoad(); }
   return __p.apply(this, arguments);
 }; }
 document.addEventListener("toggle", e => { const t = e.target; if(t && t.matches && t.matches('details[data-p="resv"]') && t.open) rvLoad(); }, true);
+// 📒 12/12：記録簿でも見る（キャストの小窓の「📅 予約一覧」→ その下に出す）
+function rvOpenIn(castId, btn){
+  rvCastId = castId || null; rvMonths = 3;
+  let box = $("e_resv");
+  if(!box){ (btn && btn.parentNode ? btn.parentNode : document.body).insertAdjacentHTML("afterend", `<div id="e_resv" style="margin-top:10px"></div>`); box = $("e_resv"); }
+  if(btn) btn.style.display = "none";
+  rvLoad();
+}
+if(!document.getElementById("rvCss")) document.head.insertAdjacentHTML("beforeend", `<style id="rvCss">
+  .rvH{font-weight:800;font-size:13px;margin:10px 0 4px}.rvH small{font-weight:400;color:#9C8B8F;margin-left:6px}
+  .rvTbl{border-collapse:collapse;font-size:12.5px;width:100%}.rvTbl th,.rvTbl td{border-bottom:1px solid #eee;padding:4px 6px;text-align:left;white-space:nowrap}
+  .rvTbl th{color:#9C8B8F;font-weight:700}.rvTbl small{color:#9C8B8F;margin-left:4px}.rvTbl tr.rvOff td{color:#aaa;text-decoration:line-through}</style>`);

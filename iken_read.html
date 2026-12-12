@@ -130,8 +130,10 @@ async function act(id, action, memo){
   if(action !== "memo") load();
   else { const p = posts.find(x=>x.id === id); if(p) p.memo = memo; }
 }
-document.getElementById("open").addEventListener("click", ()=>{ pass = document.getElementById("pass").value; document.getElementById("msg").textContent = ""; load(); });
-document.getElementById("pass").addEventListener("keydown", e=>{ if(e.key === "Enter") document.getElementById("open").click(); });
+if(!OWNER){   // 12/12：社長のときは「開く」と合言葉の欄がない（あると思って止まっていた）
+  document.getElementById("open").addEventListener("click", ()=>{ pass = document.getElementById("pass").value; document.getElementById("msg").textContent = ""; load(); });
+  document.getElementById("pass").addEventListener("keydown", e=>{ if(e.key === "Enter") document.getElementById("open").click(); });
+}
 if(pass || OWNER) load();
 </script>
 </body>

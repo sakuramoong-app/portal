@@ -52,7 +52,8 @@
       <h2>⚙️ 自動のしかた</h2>
       <p class="leg">毎朝 <b>9:00</b>（営業日だけ・シフトアプリの休業日はお休み）に、ロボットがお店ごとに「おすすめPICUP」を新しく作ります。1回入れたら<b>3日間</b>出して、4日目の朝に非公開（×）にします。<br>
         選ぶ順：<b>①新人（入店3か月以内）→ ②お茶が2日続いている子 → ③3日以内にどこにも出ていない子 → ④この1か月で少ない子</b>。人気（売上トップ5）は、画面（3日分）に3人いればいい（1日2人のお店だけ）。<br>
-        9時に入れた子が<b>当日欠勤</b>になったら、30分ごとのチェックで同じ枠をほかの子に入れかえます。50件いっぱいのときは、非公開のいちばん古いのを消します。</p>
+        9時に入れた子が<b>当日欠勤</b>になったら、30分ごとのチェックで同じ枠をほかの子に入れかえます。50件いっぱいのときは、まず今いない子（退店など）の分、なければ非公開のいちばん古いのを消します。表示は、タイトルの日付で3日分（今日が12/12なら 12/10〜12/12）。</p>
+      <div class="mode"><span>新人の印（入店3か月まで・タイトルのお尻）：</span><input id="newMark" style="width:90px" onchange="setMark(this.value)"><small style="color:#9C8B8F;margin-left:6px">空にすると付けません</small></div>
       <div class="mode"><span>今のモード：</span><span id="modeBadge"></span><button id="modeBtn" class="btn btn-sm" onclick="toggleLive()"></button></div>
     </div>
 
@@ -127,7 +128,9 @@ function paintMode(){
   $("modeBadge").textContent = live ? "✅ 本番（公式HPに入れる）" : "🧪 ためし（選ぶだけ・公式HPはさわらない）";
   $("modeBtn").textContent = live ? "🧪 ためしにもどす" : "✅ 本番にする";
   $("modeBtn").style.display = CAN ? "" : "none";
+  $("newMark").value = typeof CONF.new_mark === "string" ? CONF.new_mark : "🔰"; $("newMark").disabled = !CAN;
 }
+async function setMark(v){ if(!CAN) return; CONF.new_mark = String(v || "").trim(); await saveConf(); toast(CONF.new_mark ? `新人の印：${CONF.new_mark}` : "新人の印は付けません"); }
 async function toggleLive(){
   if(!CAN) return;
   const to = !CONF.live;

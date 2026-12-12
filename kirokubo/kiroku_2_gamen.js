@@ -558,6 +558,7 @@ function openCast(castId, name){
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
       ${x.c && KB.CAN_EDIT ? `<button class="btn btn-primary" onclick="closeCast();newBookingFor('${x.c.id}', $('s_time').value)">＋ この人で予約</button>` : ""}
       <button class="btn btn-ghost" onclick="closeCast();showView('tl');$('s_cast').value='${esc(nm)}';renderTL()">⏱ タイムラインで見る</button>
+      ${x.c ? `<button class="btn btn-ghost" onclick="rvOpenIn('${x.c.id}', this)">📅 予約一覧（これから・過去）</button>` : ""}
       ${x.c ? `<button class="btn btn-ghost" onclick="callCast('${x.c.id}', this)">📞 電話（LINEがつながらないとき）</button>` : ""}
     </div>`;
   // 💴 精算（この日のこのキャスト）
