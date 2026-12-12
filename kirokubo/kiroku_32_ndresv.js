@@ -7,7 +7,7 @@
 const ND_OFF = ["cancel", "tobi", "flowed"];
 let ND_SPAN = 14; try{ ND_SPAN = Number(localStorage.getItem("fsNdSpan")) === 30 ? 30 : 14; }catch(e){}
 let ND_BK = {}, ND_SH = {}, ND_L = [], ND_DATES = [];   // ND_BK["cid|日"]＝予約、ND_SH["cid|日"]＝シフト
-function ndSpanSet(n){ ND_SPAN = n === 30 ? 30 : 14; try{ localStorage.setItem("fsNdSpan", String(ND_SPAN)); }catch(e){} fsNoDatePaint(); }
+function ndSpanSet(n){ ND_SPAN = n === 30 ? 30 : 14; try{ localStorage.setItem("fsNdSpan", String(ND_SPAN)); }catch(e){} if($("fs_nodate") && $("fs_nodate").checked) fsNoDatePaint(); else ndCmpDate(); }
 // 予約の時刻 → 営業日の時（朝6時前は 24〜29）
 function ndHour(t){ if(!t) return null; const d = new Date(new Date(t).getTime() + 9 * 36e5); let h = d.getUTCHours() + d.getUTCMinutes() / 60; if(h < 6) h += 24; return h; }
 // その日の予約状況：バー・予約数・空き時間
@@ -33,24 +33,34 @@ async function ndLoadBk(from, to){
   const map = {}; out.filter(r => !ND_OFF.includes(r.status)).forEach(r => { (map[r.cast_id + "|" + r.biz_date] = map[r.cast_id + "|" + r.biz_date] || []).push(r); });
   return map;
 }
+// この先 ND_SPAN 日の、出勤（受付ずみのシフト）と予約状況をまとめて読む（予約は1分だけ覚えておく）
+let ND_BKC = { k: "", at: 0, map: {} };
+async function ndLoadAll(){
+  const from = KB.bizDateOf(), dates = []; for(let i = 0; i < ND_SPAN; i++) dates.push(addDays(from, i));
+  const shs = await Promise.all(dates.map(d => loadShifts(d).catch(() => ({}))));
+  const k = from + "|" + ND_SPAN;
+  let bk = ND_BKC.k === k && Date.now() - ND_BKC.at < 60000 ? ND_BKC.map : null;
+  if(!bk){ try{ bk = await ndLoadBk(from, dates[dates.length - 1]); ND_BKC = { k, at: Date.now(), map: bk }; }catch(e){ bk = {}; } }
+  const sh = {};
+  const L = M.casts.filter(c => c.status !== "left").map(c => {
+    const ds = dates.map((d, i) => ({ d, s: (shs[i] || {})[c.shift_name] || (shs[i] || {})[c.official_name] })).filter(x => x.s && !x.s.dropped);
+    ds.forEach(x => { sh[c.id + "|" + x.d] = x.s; x.info = ndInfo(x.s, bk[c.id + "|" + x.d] || []); });
+    return { c, ds };
+  }).filter(x => x.ds.length);
+  return { L, dates, bk, sh };
+}
 fsNoDatePaint = async function(){
   const out = $("fsOut"); if(!out) return;
   const seq = ++fsNdSeq;
   out.innerHTML = `<div class="hint2" style="font-size:12.5px;color:var(--sub);margin-top:6px">好みに合う子と、この先${ND_SPAN === 30 ? "1か月" : "2週間"}の出勤・予約を探しています…</div>`;
   if(!profById) await loadProfs().catch(() => {});
-  const from = KB.bizDateOf(), dates = []; for(let i = 0; i < ND_SPAN; i++) dates.push(addDays(from, i));
-  const shs = await Promise.all(dates.map(d => loadShifts(d).catch(() => ({}))));
-  let bk = {}; try{ bk = await ndLoadBk(from, dates[dates.length - 1]); }catch(e){}
+  const A = await ndLoadAll();
   if(seq !== fsNdSeq) return;
-  ND_BK = bk; ND_SH = {};
+  ND_BK = A.bk; ND_SH = A.sh; const dates = A.dates;
   const has = FS_CONDS.length || fsPlay.size;
   const dl = d => { const x = new Date(d + "T12:00:00Z"); return `${x.getUTCMonth() + 1}/${x.getUTCDate()}(${DOW[x.getUTCDay()]})`; };
   const store = $("f_store") ? $("f_store").value : "";
-  const L = M.casts.filter(c => c.status !== "left").map(c => {
-    const ds = dates.map((d, i) => ({ d, s: (shs[i] || {})[c.shift_name] || (shs[i] || {})[c.official_name] })).filter(x => x.s && !x.s.dropped);
-    ds.forEach(x => { ND_SH[c.id + "|" + x.d] = x.s; x.info = ndInfo(x.s, bk[c.id + "|" + x.d] || []); });
-    return { c, ds, sc: fsScore(c) };
-  }).filter(x => x.ds.length).sort((a, b) => (b.sc.rate ?? 0) - (a.sc.rate ?? 0) || a.ds[0].d.localeCompare(b.ds[0].d));
+  const L = A.L.map(x => Object.assign({}, x, { sc: fsScore(x.c) })).sort((a, b) => (b.sc.rate ?? 0) - (a.sc.rate ?? 0) || a.ds[0].d.localeCompare(b.ds[0].d));
   ND_L = L; ND_DATES = dates;
   fsCasts.clear();
   const pick = null;
@@ -121,12 +131,57 @@ function ndCmpPaint(){
   const dates = ND_DATES;
   box.innerHTML = `<div class="ndcmp"><div class="ndcmp-h">👀 キープ中の子を見比べ（${ids.length}人・${ND_SPAN === 30 ? "1か月" : "2週間"}）<small>マスを押すと、その日の予約と空き</small></div><div class="ndcmp-w"><table><tr><th></th>${dates.map(d => { const w = new Date(d + "T12:00:00Z").getUTCDay(); return `<th class="${w === 0 ? "sun" : w === 6 ? "sat" : ""}">${Number(d.slice(5, 7))}/${Number(d.slice(8))}<br><small>${DOW[w]}</small></th>`; }).join("")}</tr>`
     + ids.map(id => { const x = ND_L.find(y => y.c.id === id) || { ds: [] };
-      return `<tr><th class="nm">${esc(castName(id))}</th>${dates.map(d => { const o = x.ds.find(y => y.d === d); if(!o) return `<td><div class="ndoff">休</div></td>`;
+      const c = M.casts.find(y => y.id === id), sc = c && (FS_CONDS.length || fsPlay.size) ? fsScore(c) : null;
+      return `<tr><th class="nm">${esc(castName(id))}${sc && sc.rate != null ? `<br><span class="fsrate2 ${sc.rate >= 80 ? "hi" : sc.rate < 50 ? "lo" : ""}">マッチ ${sc.rate}%</span>` : ""}</th>${dates.map(d => { const o = x.ds.find(y => y.d === d); if(!o) return `<td><div class="ndoff">休</div></td>`;
         return `<td><button type="button" class="ndcell ${o.info.tone}" onclick="ndOpen('${id}','${d}')"><small>${fmtHour(o.s.start).replace(":00", "")}-${fmtHour(o.s.end).replace(":00", "")}</small>${ndBar(o.info.segs)}<b>予約${o.info.n}</b></button></td>`; }).join("")}</tr>`; }).join("") + `</table></div></div>`;
 }
-{ const __kp = fsKeepPaint; fsKeepPaint = function(){ const r = __kp.apply(this, arguments); try{ if($("fs_nodate") && $("fs_nodate").checked) ndCmpPaint(); }catch(e){} return r; }; }
+{ const __kp = fsKeepPaint; fsKeepPaint = function(){ const r = __kp.apply(this, arguments); try{ if($("fs_nodate") && $("fs_nodate").checked) ndCmpPaint(); else ndCmpDate(); }catch(e){} return r; }; }
 // 12/12 店長：「キャストで絞る（文字だけ）」はなくす。選ぶのは写真つきの札の ☆キープ
 //   日にち未定から「＋ この日で予約」：その子はキープにして（光る）、その日の全員を出す（前は その子だけに絞っていた・外すボタンがなくなるので）
 fsNdGo = function(d, cid){ if($("fs_nodate")) $("fs_nodate").checked = false; fsCasts.clear(); if(cid && !FS_KEEP.includes(cid)) FS_KEEP.push(cid); fsGoDay(d); };
 document.head.insertAdjacentHTML("beforeend", `<style>details.fssub:has(#fs_castChips){display:none!important}</style>`);
 { const __fpc = fsPaint; fsPaint = async function(){ try{ fsCasts.clear(); }catch(e){} return __fpc.apply(this, arguments); }; }   // 絞りの文字の札はもうないので、絞りは残さない
+// 12/12 店長：日付で探すとき（当日・日付指定）は、☆キープした子の「その日だけ」の見比べ表（出勤・予約のバー・空き・マッチ率）
+//   明日以降で日にちが決まっていないときは「日にち未定」（この先の見比べ表）を使う
+let ndDmSeq = 0;
+async function ndCmpDate(){
+  const out = $("fsOut"); if(!out || ($("fs_nodate") && $("fs_nodate").checked)) return;
+  const ids = typeof FS_KEEP !== "undefined" ? FS_KEEP : [];
+  let box = $("ndCmp");
+  if(!ids.length){ if(box) box.remove(); return; }
+  if(!box){ const kp = $("fsKeep"), head = out.querySelector(".fshead"); const at = kp || head; (at || out).insertAdjacentHTML(at ? "afterend" : "afterbegin", `<div id="ndCmp"></div>`); box = $("ndCmp"); }
+  const d = ($("fs_date") && $("fs_date").value) || ($("f_day") && $("f_day").value) || day;
+  const seq = ++ndDmSeq;
+  if(!profById && (FS_CONDS.length || fsPlay.size)) await loadProfs().catch(() => {});
+  let sh = {}, bk = {};
+  try{ [sh, bk] = await Promise.all([loadShifts(d), ndLoadBk(d, d)]); }catch(e){}
+  if(seq !== ndDmSeq || !$("ndCmp")) return;
+  const has = FS_CONDS.length || fsPlay.size, x = new Date(d + "T12:00:00Z");
+  const rows = ids.map(id => { const c = M.casts.find(y => y.id === id); const s = c && ((sh || {})[c.shift_name] || (sh || {})[c.official_name]);
+    const ok = s && !s.dropped; if(ok){ ND_SH[id + "|" + d] = s; ND_BK[id + "|" + d] = bk[id + "|" + d] || []; }
+    return { id, c, s: ok ? s : null, info: ok ? ndInfo(s, bk[id + "|" + d] || []) : null, sc: c && has ? fsScore(c) : null }; });
+  // 時刻の目もり：キープした子の出勤のいちばん早い〜いちばん遅い
+  const on = rows.filter(r => r.s), t0 = on.length ? Math.min(...on.map(r => Number(r.s.start))) : 12, t1 = on.length ? Math.max(...on.map(r => Number(r.s.end))) : 29, w = Math.max(1, t1 - t0);
+  const ticks = []; for(let h = Math.ceil(t0); h <= t1; h += 2) ticks.push(h);
+  box.innerHTML = `<div class="ndcmp"><div class="ndcmp-h">👀 キープ中の子を見比べ（${x.getUTCMonth() + 1}/${x.getUTCDate()}(${DOW[x.getUTCDay()]})・${ids.length}人）<small>行を押すと、その日の予約と空き</small></div>${ND_LEGEND}
+    <div class="ndday">${rows.map(r => `<button type="button" class="ndrow ${r.info ? r.info.tone : "off"}" ${r.s ? `onclick="ndOpen('${r.id}','${d}')"` : "disabled"}>
+      <span class="ndrow-n"><b>${esc(castName(r.id))}</b>${r.sc && r.sc.rate != null ? `<span class="fsrate2 ${r.sc.rate >= 80 ? "hi" : r.sc.rate < 50 ? "lo" : ""}">マッチ ${r.sc.rate}%</span>` : ""}</span>
+      ${r.s ? `<span class="ndrow-t">${fmtHour(r.s.start)}〜${fmtHour(r.s.end)}</span>
+      <span class="ndrow-b"><span class="ndtrack"><span class="ndshift" style="left:${((r.s.start - t0) / w * 100).toFixed(1)}%;width:${((r.s.end - r.s.start) / w * 100).toFixed(1)}%">${ndBar(r.info.segs, 12)}</span></span></span>
+      <span class="ndrow-s">予約${r.info.n}・空き${ndH(r.info.free)}<small>${r.info.gaps.length ? "空き " + r.info.gaps.map(g => `${fmtHour(g[0])}〜${fmtHour(g[1])}`).join("／") : "空きなし"}</small></span>`
+      : `<span class="ndrow-t">この日は出勤なし</span><span></span><span></span>`}</button>`).join("")}
+      <div class="ndrow ax"><span></span><span></span><span class="ndrow-b"><span class="ndtrack ax">${ticks.map(h => `<i style="left:${((h - t0) / w * 100).toFixed(1)}%">${fmtHour(h).replace(":00", "")}</i>`).join("")}</span></span><span></span></div></div></div>`;
+}
+const ND_LEGEND = `<div class="ndleg"><span><i class="ndk bk"></i>予約</span><span><i class="ndk fr"></i>空き（出勤中）</span><span><i class="ndb g"></i>空き多い</span><span><i class="ndb y"></i>空き少し</span><span><i class="ndb r"></i>うまり</span></div>`;
+{ const __fpd = fsPaint; fsPaint = async function(){ const r = await __fpd.apply(this, arguments); try{ if(!($("fs_nodate") && $("fs_nodate").checked)) ndCmpDate(); }catch(e){} return r; }; }
+document.head.insertAdjacentHTML("beforeend", `<style>
+  .ndday{display:flex;flex-direction:column;gap:5px;border:1px solid var(--line,#e5e0e3);border-radius:12px;padding:8px}
+  .ndrow{display:grid;grid-template-columns:150px 120px minmax(160px,1fr) 210px;gap:10px;align-items:center;border:2px solid;border-radius:10px;background:transparent;color:inherit;font:inherit;text-align:left;padding:6px 10px;cursor:pointer}
+  .ndrow.g{border-color:#3E9E78}.ndrow.y{border-color:#D99A2B}.ndrow.r{border:2px dashed #D9534F}.ndrow.off{border:1px dashed var(--line,#ddd);cursor:default;opacity:.7}
+  .ndrow.ax{border:0;padding:0 12px;cursor:default}
+  .ndrow-n{display:flex;flex-direction:column;gap:2px}.ndrow-t{font-size:13px;color:var(--sub)}
+  .ndrow-s{font-weight:800;font-size:13px;display:flex;flex-direction:column}.ndrow-s small{font-weight:400;color:var(--sub);font-size:11.5px}
+  .ndtrack{position:relative;display:block;height:14px}.ndtrack.ax{height:14px;font-size:10.5px;color:var(--sub)}.ndtrack.ax i{position:absolute;transform:translateX(-50%);font-style:normal}
+  .ndshift{position:absolute;top:0;bottom:0}.ndshift .ndbar{margin:0}
+  @media (max-width:700px){ .ndrow{grid-template-columns:1fr 1fr} .ndrow-b{grid-column:1/-1} .ndrow.ax{display:none} }
+</style>`);
