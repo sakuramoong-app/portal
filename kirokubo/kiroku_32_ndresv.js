@@ -185,3 +185,14 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .ndshift{position:absolute;top:0;bottom:0}.ndshift .ndbar{margin:0}
   @media (max-width:700px){ .ndrow{grid-template-columns:1fr 1fr} .ndrow-b{grid-column:1/-1} .ndrow.ax{display:none} }
 </style>`);
+// 12/12 店長：キープしてからお客様の希望（タイプ・Pサイズなど）を押しても、見比べのマッチ率が出るように（どちらの順でも）
+//   希望を変えたとき：日付で探す → 札のマッチ率をつけたあと、その日の見比べも作りなおす／日にち未定 → 一覧と見比べを作りなおす
+{ const __aa = fsAskApply; fsAskApply = function(){
+  if($("fs_nodate") && $("fs_nodate").checked){
+    if(!profById && (FS_CONDS.length || fsPlay.size)){ loadProfs().then(() => fsNoDatePaint()).catch(() => {}); return; }
+    return fsNoDatePaint();
+  }
+  const r = __aa.apply(this, arguments);
+  try{ if(!profById && (FS_CONDS.length || fsPlay.size)) loadProfs().then(ndCmpDate).catch(() => {}); else ndCmpDate(); }catch(e){}
+  return r;
+}; }
