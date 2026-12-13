@@ -5,6 +5,7 @@
 const DPK_STORES = [["sakuramoon", "サクラムーン池袋"], ["cutie", "キューティー"], ["gyakuanal", "逆AF倶楽部"], ["lana_uguisu", "ラナ鶯谷"], ["lana_kinshi", "ラナ錦糸町"],
   ["dressgarden", "ドレスガーデン"], ["peachmoon", "ピーチムーン"], ["eighteen", "エイティーン"], ["gokumon", "極門"]];
 const DPK_DUMMY = ["eighteen", "gokumon"];
+const DPK_SAKURA_G = ["sakuramoon", "lana_uguisu", "lana_kinshi", "dressgarden", "peachmoon"];
 let dpkCast = null, dpkRows = [], dpkSeq = 0;
 function dpkStoresOf(c){
   const mine = Object.keys((c && c.stores) || {});
@@ -17,9 +18,9 @@ function dpkHtml(){
   return `<div class="hint" style="margin-bottom:8px">公式HPの「おすすめPICKUP」に毎朝ロボットが入れる文です。日付と新人の印（🔰）はロボットがつけるので、書かなくてOK。🌟 HPピックアップのページのテンプレと同じです（どちらで直しても同じ）。</div>`
     + dpkStoresOf(c).map(([k, label]) => {
       const t = dpkRows.find(r => r.store_key === k) || {}, has = !!(t.title || t.body);
-      const borrow = !has && !DPK_DUMMY.includes(k) ? dpkRows.find(r => !DPK_DUMMY.includes(r.store_key) && (r.title || r.body)) : null;
+      const borrow = !has && DPK_SAKURA_G.includes(k) ? dpkRows.find(r => DPK_SAKURA_G.includes(r.store_key) && (r.title || r.body)) : null;   // 12/14：サクラGの中だけで借りる
       const note = has ? (t.updated_at ? `${esc(String(t.updated_by || ""))} ${esc(new Date(t.updated_at).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }))}` : "")
-        : borrow ? `空なので ${esc((DPK_STORES.find(s => s[0] === borrow.store_key) || ["", borrow.store_key])[1])} の文を借ります` : DPK_DUMMY.includes(k) ? "空だとこのお店では選ばれません（ほかのお店の文は借りません）" : "空だと選ばれません";
+        : borrow ? `空なので ${esc((DPK_STORES.find(s => s[0] === borrow.store_key) || ["", borrow.store_key])[1])} の文を借ります` : !DPK_SAKURA_G.includes(k) ? "空だとこのお店では選ばれません（このお店だけの文にします・ほかのお店の文は借りません）" : "空だと選ばれません";
       return `<div class="dpk" data-k="${k}"><div class="dpk-h"><b>${esc(label)}</b><small>${note}</small></div>
         <input class="dpk-t" placeholder="タイトル（日付の後ろ）例：迫力の20cmサイズ！" value="${esc(t.title || "")}" ${ed ? "" : "readonly"}>
         <textarea class="dpk-b" rows="4" placeholder="本文（4行くらい）" ${ed ? "" : "readonly"}>${esc(t.body || "")}</textarea>

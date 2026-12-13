@@ -41,6 +41,9 @@
   .tbl{overflow-x:auto}
   .k-auto{color:#1e7b45;font-weight:800} .k-replace{color:#b26a00;font-weight:800} .k-seed{color:#8a7f99}
   @media (max-width:640px){ .tp{grid-template-columns:1fr} }
+.tchk{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
+table.aud{border-collapse:collapse;width:100%;font-size:13px;margin:6px 0 10px}table.aud td,table.aud th{border:1px solid #ddd;padding:4px 6px;text-align:left}table.aud tr.lv1 td{background:#fff4f4}table.aud tr.lv2 td{background:#fff0e0}table.aud tr.lv3 td{background:#fffbe6}
+.tp.hl{outline:3px solid #f39;transition:outline .3s}
 </style>
 </head>
 <body>
@@ -65,10 +68,12 @@
 
     <div class="card">
       <h2>📝 テンプレ（キャスト × お店）</h2>
-      <p class="leg">タイトルは<b>日付の後ろだけ</b>（「★12/11★」などの日付は自動でつきます）。本文は「コメント かんたん」の欄に入ります（改行そのまま）。テンプレがない子は選ばれません（サクラ系のお店は、ほかのお店のテンプレを借ります。18・極門は借りません）。</p>
+      <p class="leg">タイトルは<b>日付の後ろだけ</b>（「★12/11★」などの日付は自動でつきます）。本文は「コメント かんたん」の欄に入ります（改行そのまま）。テンプレがない子は選ばれません（サクラG＝池袋・ラナ鶯谷・ラナ錦糸町・ドレス・ピーチは、サクラGの中で借ります。逆AF・キューティー・18・極門は、それぞれのお店だけの文にするので借りません）。</p>
       <div class="tbar"><select id="tplStore" onchange="paintTpl()"></select>
         <button class="btn btn-sm" id="seedBtn" onclick="seed()">📥 今の公式HPのピックアップからテンプレを作る</button>
         <span id="seedMsg" class="leg" style="margin:0"></span></div>
+      <div class="tchk"><button class="btn btn-sm" onclick="paintAudit()">🔍 文章チェック（逆AF・キューティー・18・極門）</button><span class="leg" style="margin:0">この4店は、それぞれちがう文にします。テンプレがない子・ほかのお店と同じ文の子を出します。</span></div>
+      <div id="auditArea"></div>
       <div id="tplList"></div>
     </div>
 
@@ -92,6 +97,8 @@ const STORES = [["sakuramoon","サクラムーン池袋","サクラムーン"],[
   ["lana_uguisu","ラナ鶯谷","ラナ鶯谷"],["lana_kinshi","ラナ錦糸町","ラナ錦糸町"],["dressgarden","ドレスガーデン","ドレスガーデン"],["peachmoon","ピーチムーン","ピーチムーン"]];
 const labelOf = k => (STORES.find(s => s[0] === k) || [k, k])[1];
 const DUMMY = ["eighteen", "gokumon"];
+const SAKURA_G = ["sakuramoon", "lana_uguisu", "lana_kinshi", "dressgarden", "peachmoon"];   // 同じ文でOKのお店（12/14）。逆AF・キューティー・18・極門は、それぞれちがう文
+const OWN_TXT = ["gyakuanal", "cutie", "gokumon", "eighteen"];
 let CONF = {}, CASTS = [], MASTER = {}, TPL = [], CAN = false, SET = false;   // CAN＝テンプレ・書きなおし（内勤みんな）／SET＝本番／ためしの切りかえだけ（店長だけ・12/13）
 const md = s => { const p = String(s).slice(0, 10).split("-"); return `${Number(p[1])}/${Number(p[2])}`; };
 const hm = t => { const d = new Date(new Date(t).getTime() + 9 * 3600000); return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`; };
@@ -186,7 +193,7 @@ function paintTpl(){
   const none = list.filter(c => !TPL.some(t => t.store_key === k && t.cast_id === c.id && (t.title || t.body)));
   $("tplList").innerHTML = `<div class="leg">${list.length}人（テンプレなし ${none.length}人）</div>` + list.map(c => {
     const t = TPL.find(x => x.store_key === k && x.cast_id === c.id) || {}, has = !!(t.title || t.body);
-    const borrow = !has && !DUMMY.includes(k) ? TPL.find(x => x.cast_id === c.id && !DUMMY.includes(x.store_key) && (x.title || x.body)) : null;
+    const borrow = !has && SAKURA_G.includes(k) ? TPL.find(x => x.cast_id === c.id && SAKURA_G.includes(x.store_key) && (x.title || x.body)) : null;   // 12/14：サクラGの中だけで借りる
     return `<div class="tp ${has || borrow ? "" : "none"}" data-id="${esc(c.id)}">
       <div class="nm">${esc(c.official_name || c.temp_name || c.id)}${c.alias ? `<small>${esc(labelOf(k))}では「${esc(c.alias)}」</small>` : ""}<small>${has ? "" : borrow ? `今は ${esc(labelOf(borrow.store_key))} のを借りる` : "テンプレなし（選ばれません）"}</small></div>
       <div><input placeholder="タイトル（日付の後ろ）例：迫力の20cmサイズ！" value="${esc(t.title || "")}" ${ro}>
@@ -222,6 +229,39 @@ async function seed(){
     $("seedMsg").textContent += skipped.length ? `（だれかわからなかった：${[...new Set(skipped)].join("、")}）` : "";
   }finally{ $("seedBtn").disabled = false; }
   TPL = q(await sb.from("hp_pickup_tpl").select("*")) || []; paintTpl(); paintLog();
+}
+// ---------- 🔍 文章チェック（12/14 店長）：逆AF・キューティー・18・極門は、それぞれちがう文 ----------
+//   テンプレがない・ほかのお店とタイトルか本文が同じ（空白は無視）・本文の1行目が同じ（一部だけ同じ） を出す
+const nrm = s => String(s || "").replace(/[\s　]+/g, "").normalize("NFKC");
+const line1 = s => nrm(String(s || "").split(/\n/).find(l => l.trim()) || "");
+function auditRows(){
+  const out = [];
+  OWN_TXT.forEach(k => castsOf(k).forEach(c => {
+    const t = TPL.find(x => x.store_key === k && x.cast_id === c.id && (x.title || x.body));
+    const nm = c.official_name || c.temp_name || c.id;
+    if(!t){ out.push({ k, c, nm, why: "テンプレなし（このお店では選ばれません）", lv: 1 }); return; }
+    const others = TPL.filter(x => x.cast_id === c.id && x.store_key !== k && (x.title || x.body));
+    const sameB = others.filter(x => nrm(x.body) && nrm(x.body) === nrm(t.body)).map(x => labelOf(x.store_key));
+    const sameT = others.filter(x => nrm(x.title) && nrm(x.title) === nrm(t.title)).map(x => labelOf(x.store_key));
+    const sameL = others.filter(x => line1(x.body) && line1(x.body) === line1(t.body) && nrm(x.body) !== nrm(t.body)).map(x => labelOf(x.store_key));
+    const w = [];
+    if(sameB.length) w.push("本文が同じ：" + sameB.join("・"));
+    if(sameT.length) w.push("タイトルが同じ：" + sameT.join("・"));
+    if(sameL.length) w.push("本文の1行目が同じ（一部同じ）：" + sameL.join("・"));
+    if(w.length) out.push({ k, c, nm, why: w.join("／"), lv: sameB.length ? 2 : 3 });
+  }));
+  return out;
+}
+function paintAudit(){
+  const rows = auditRows();
+  const n = new Set(rows.map(r => r.c.id)).size;
+  $("auditArea").innerHTML = rows.length ? `<div class="leg">直したほうがいい子 ${n}人（${rows.length}件）。名前を押すと、そのお店のテンプレへ。</div><table class="aud"><tr><th>お店</th><th>名前</th><th>どこがだめ</th></tr>${rows.sort((a, b) => a.nm.localeCompare(b.nm, "ja") || OWN_TXT.indexOf(a.k) - OWN_TXT.indexOf(b.k)).map(r => `<tr class="lv${r.lv}"><td>${esc(labelOf(r.k))}</td><td><a href="#" onclick="auditGo('${r.k}','${esc(r.c.id)}');return false">${esc(r.nm)}${r.c.alias ? `（${esc(r.c.alias)}）` : ""}</a></td><td>${esc(r.why)}</td></tr>`).join("")}</table>`
+    : `<div class="leg">✅ 4店とも、みんなちがう文になっています</div>`;
+}
+function auditGo(k, id){
+  $("tplStore").value = k; paintTpl();
+  const el = document.querySelector(`#tplList .tp[data-id="${CSS.escape(id)}"]`);
+  if(el){ el.scrollIntoView({ behavior: "smooth", block: "center" }); el.classList.add("hl"); setTimeout(() => el.classList.remove("hl"), 2500); }
 }
 // ---------- 記録 ----------
 // 今、公式HPに出ている分（今日から2日前まで）
