@@ -4353,14 +4353,16 @@ function fuPaintDone(){
    材料は「本人から一言」の中に <!--tplmat:…--> で入れておく（公式HPにも残るので、どのパソコンからでも読みもどせる）
    お店ごとのテンプレは TPL_STORES に足す（いまはサクラムーンだけ） */
 const TPL_STORES = {
-  sakuramoon: { label: "サクラムーン", site: "https://www.sakura-moon.com", heavenShopId: "1210007164", heavenPath: "tokyo/A1305/A130506/sakura_moon",
+  sakuramoon: { key: "sakuramoon", label: "サクラムーン", site: "https://www.sakura-moon.com", heavenShopId: "1210007164", heavenPath: "tokyo/A1305/A130506/sakura_moon",
     btn: { x: 203, review: 205, youtube: 204 }, heavenBtnGif: 27 }
 };
 // サクラムーンのほかのお店も「テンプレで作る」を開ける（2026/11/12 店長）：画像・動画・リンク・説明文だけ（花びらカード・Xなどのボタン・写メ日記は、お店ごとの番号がないので出さない）
-function tplStoreOf(mk){ if(TPL_STORES[mk]) return TPL_STORES[mk]; const d = (typeof KBF !== "undefined" && KBF.SITE && KBF.SITE[mk]) ? "https://www." + KBF.SITE[mk] + ".com" : ""; return { label: (typeof KBF !== "undefined" && KBF.STORE_SHORT && KBF.STORE_SHORT[mk]) || mk, site: d, heavenShopId: (TPL_HEAVEN_SHOP[mk] || ""), heavenPath: "", btn: {}, generic: true }; }
+function tplStoreOf(mk){ if(TPL_STORES[mk]) return TPL_STORES[mk]; const d = (typeof KBF !== "undefined" && KBF.SITE && KBF.SITE[mk]) ? "https://www." + KBF.SITE[mk] + ".com" : ""; return { label: (typeof KBF !== "undefined" && KBF.STORE_SHORT && KBF.STORE_SHORT[mk]) || mk, site: d, heavenShopId: (TPL_HEAVEN_SHOP[mk] || ""), heavenPath: "", btn: {}, generic: true, key: mk }; }
 // 📷 サクラムーン以外のお店の、ヘブンの写メ日記ウィジェットのお店番号（ウィジェットのアドレスの「shopId=」のあとの数字）2026/11/17 店長：鶯谷にも
 //   番号が入っているお店は、テンプレで作るに「ヘブンの女の子番号」の欄と「📷 写メ日記」のブロックが出る
-const TPL_HEAVEN_SHOP = { lana_uguisu: "1200004722" };
+//   12/14 店長：ラナ錦糸町もラナ鶯谷ヘブン。ドレス・ピーチ・逆AF・キューティー・極門・18は口コミ情報局（"joho"＝目印。中身は daicho_widget.js の WG）
+//   女の子の番号はキャストに入れる（daicho_widget.js）。テンプレの「ヘブンの女の子番号」の欄はなくした
+const TPL_HEAVEN_SHOP = { lana_uguisu: "1200004722", lana_kinshi: "1200004722", dressgarden: "joho", peachmoon: "joho", gyakuanal: "joho", cutie: "joho", gokumon: "joho", eighteen: "joho" };
 const TPL_GENERIC_TYPES = ["video", "image", "link", "text", "html"];
 const TPL_PLACES = [["town", "🎬 デリヘルタウン欄（いちばん上）"], ["self", "💗 本人から一言"], ["mgr", "✍️ 店長から一言の下"]];
 const TPL_TYPES = {
@@ -4370,7 +4372,7 @@ const TPL_TYPES = {
   link:   { label: "🔗 リンク文字", place: "town" },
   text:   { label: "📝 説明文", place: "town" },
   sns:    { label: "📱 X・口コミ・YouTube のボタン", place: "town" },
-  heaven: { label: "📷 写メ日記ウィジェット（ヘブン）", place: "self" },
+  heaven: { label: "📷 写メ日記ウィジェット", place: "self" },
   banner: { label: "🎉 イベントバナー（押すとヘブンへ）", place: "self" },
   html:   { label: "🧩 HTMLを自由に（よく使うHTMLも入れられる）", place: "town" },
 };
@@ -4414,7 +4416,8 @@ const hasEmoji = s => /[\u{1F000}-\u{1FFFF}]|[\u{2190}-\u{2BFF}]\u{FE0F}/u.test(
 const tplEsc = s => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const tplNums = s => String(s || "").normalize("NFKC").split(/[^\d]+/).map(Number).filter(n => n > 0 && n <= 800);
 const tplUrl = s => { s = String(s || "").trim(); return /^https?:\/\/[^\s"'<>]+$/.test(s) ? s : ""; };
-const tplGid = m => String(m.girlId || "").replace(/\D/g, "");
+// ヘブンの女の子番号：12/14 からはキャストに入っている番号（daicho_widget.js）が先。なければ、前のテンプレに入っていた番号
+const tplGid = m => (typeof wgGid === "function" && typeof tplCur !== "undefined" && tplCur && WG[tplCur.mk] && WG[tplCur.mk].kind === "hv" && wgGid(tplCur.mk)) || String(m.girlId || "").replace(/\D/g, "");
 const TPL_BTN_STYLE = `<!-- 共通ボタンスタイル -->
 <style>
 .button {
@@ -4514,17 +4517,7 @@ function tplBlockHtml(b, m, st){
     return out.join("\n");
   }
   if(b.type === "html") return String(b.html || "").replace(/<\/?script\b[^>]*>/gi, "").trim();
-  if(b.type === "heaven"){
-    if(!gid) return "";
-    return `<iframe id="preview" width="100%" style="border:none;" src="https://blogparts.cityheaven.net/widget/?shopId=${st.heavenShopId}&mode=3&type=21&girlId=${gid}&limitedKind=0&num=8&color=2&width=1130 " scrolling="no"></iframe>
-<script>
-window.addEventListener('message', function(e){
-if(e.origin=="https://blogparts.cityheaven.net"){
-document.getElementById('preview').height = e.data;
-}
-}, false);<\/script><br />
-<br />`;
-  }
+  if(b.type === "heaven") return wgBlockHtml(b, m, st);   // 12/14：お店ごとに ヘブン／口コミ情報局（daicho_widget.js）。番号はキャストに入っているもの
   if(b.type === "banner"){   // 🎉 イベントバナー（FreeGIF）。リンクが空なら、ヘブンのその子のページ
     const n = tplNums(b.no)[0] || st.heavenBtnGif, u = tplUrl(b.url) || (gid ? `https://www.cityheaven.net/${st.heavenPath}/girlid-${gid}/` : "");
     return u ? `<a href="${u}" target="_blank" class="button">%MGIFFREE${n}-W%</a>` : `%MGIFFREE${n}-W%`;
@@ -4627,7 +4620,8 @@ function tplParse(html, place, st){
     if(tag === "div" && /linear-gradient\(30deg/.test(n.getAttribute("style") || "")){
       flush(); const r = tplReadBack(hs); out.push({ type: "card", place, title: r.title || "", body: r.body || "" }); continue;
     }
-    if(tag === "iframe" && /blogparts\.cityheaven/.test(n.getAttribute("src") || "")){ flush(); out.push({ type: "heaven", place }); continue; }
+    if(tag === "iframe" && /blogparts\.cityheaven/.test(n.getAttribute("src") || "")){ flush(); out.push(Object.assign({ type: "heaven", place }, wgReadNode(n) || {})); continue; }
+    if(tag === "div" && /fujoho_custom_banner/.test(n.getAttribute("class") || "")){ flush(); out.push(Object.assign({ type: "heaven", place }, wgReadNode(n) || {})); continue; }   // 12/14 口コミ情報局のウィジェット
     if(tag === "a"){
       const href = n.getAttribute("href") || "", inner = n.innerHTML.trim();
       const btn = inner.match(/^%MDISPFREE(\d+)%$/);
@@ -4694,9 +4688,7 @@ async function tplOpen(){
     <div class="tpLegend"><span class="tpS same">✅ いま入っている</span><span class="tpS new">🆕 これから足す</span><span class="tpS edit">✏️ 直した</span><span class="tpS moved">↕ 動かした</span><span class="tpS del">🗑 消す</span>
       <span class="hint">… 公式HPと同じ並びで、上から出しています。ブロックはつかんで上下にドラッグ（または ↑↓）で動かせます。</span></div>
     ${note ? `<div class="hint" style="color:#B7791F;margin-top:4px">⚠ ${esc(note)}</div>` : `<div class="hint" style="margin-top:4px">✅ 公式HPのいまの中身を読みました（${esc(st.label)} ${no}番）</div>`}
-    <label style="display:${st.generic && !st.heavenShopId ? "none" : "flex"};gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap"><span style="font-weight:800;font-size:13px">ヘブンの女の子番号</span>
-      <input id="tp_girlId" value="${esc(m.girlId || "")}" placeholder="例：47694060" oninput="tplCur.m.girlId=this.value;tplPaint(true)" style="width:140px">
-      <span class="hint">口コミのボタン・写メ日記・イベントバナーのリンクに使う（ヘブンのその子のページのアドレスの「girlid-」のあとの数字）</span></label>
+    ${typeof wgLine === "function" ? wgLine(mk) : ""}
     <div id="tp_list" style="margin-top:6px"></div>
     <details style="margin-top:10px"><summary class="hint" style="cursor:pointer">できたHTMLを見る・コピーする</summary>
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:6px" class="tplGrid">
@@ -4752,8 +4744,8 @@ function tplBlockForm(b){
   if(b.type === "link") return f("text", "見える文字", "例：　‹　2025/05/13　最新作発売！") + f("url", "URL", "https://…");
   if(b.type === "text") return t("text", "説明文（行の頭に「＊」でピンクの行）", "", 70);
   if(b.type === "html") return t("html", "HTML（そのまま入ります）", "例：<a href=\"https://…\" target=\"_blank\">リンク</a>", 90);
-  if(b.type === "sns") return f("x", "X（旧Twitter）のURL", "https://x.com/…") + f("youtube", "YouTubeのURL", "https://www.youtube.com/@…") + `<div class="hint">口コミのボタンは、上の「ヘブンの女の子番号」から自動。</div>`;
-  if(b.type === "heaven") return `<div class="hint">上の「ヘブンの女の子番号」から、写メ日記のウィジェットを自動で作ります。</div>`;
+  if(b.type === "sns") return f("x", "X（旧Twitter）のURL", "https://x.com/…") + f("youtube", "YouTubeのURL", "https://www.youtube.com/@…") + `<div class="hint">口コミのボタンは、キャストのヘブンの女の子番号（📷 写メ日記ウィジェットの番号）から自動。</div>`;
+  if(b.type === "heaven") return `<div class="hint">お店に合う写メ日記ウィジェット（池袋・ラナはヘブン、ほかは口コミ情報局）を、キャストの女の子番号から自動で作ります。</div>${typeof wgLine === "function" && tplCur ? wgLine(tplCur.mk) : ""}`;
   return "";
 }
 function tplBlockCard(b){
@@ -4949,7 +4941,7 @@ function tplApply(){
   if(pf.sk !== tplCur.sk){ toast("お店のタブが変わりました。もう一度開いてください"); return; }
   const card = m.blocks.find(b => b.type === "card");
   if(card && (!String(card.title || "").trim() || !String(card.body || "").trim())){ toast("花びらカードのタイトルと本文を書いてください（使わないなら ✕ で消す）"); tplCur.open.add(card.id); tplPaint(); tplScrollTo(card.id); return; }
-  if(m.blocks.some(b => b.type === "heaven" || b.type === "sns" || (b.type === "banner" && !tplUrl(b.url))) && !tplGid(m) && !confirm("ヘブンの女の子番号が空なので、写メ日記・口コミのボタン・バナーのリンクは入りません。このまま入れますか？")) return;
+  if((m.blocks.some(b => b.type === "heaven" && !wgBlockHtml(b, m, st)) || (m.blocks.some(b => b.type === "sns" || (b.type === "banner" && !tplUrl(b.url))) && !tplGid(m))) && !confirm("写メ日記ウィジェットの女の子番号がないので、ウィジェット・口コミのボタン・バナーのリンクは入りません。\n（先に「🔍 番号を自動でとってくる」を押すのがおすすめ）\nこのまま入れますか？")) return;
   m.v = 3;
   const a = tplPlaceHtml(m, st, "town");
   $("pf_c").value = tplSelfHtml(m, st); reflPv("pf_c");
@@ -5069,7 +5061,7 @@ function iePaint(){
       <button type="button" class="btn btn-ghost btn-sm" onclick="ieReload()">🔄 公式HPから読みなおす</button>
       ${st.generic ? `<button type="button" class="btn btn-ghost btn-sm" onclick="openIntroTplEditor('${skKeyOf(t.sk)}')">🎀 このお店の飾りテンプレを直す</button>` : `<button type="button" class="btn btn-ghost btn-sm" onclick="openIntroTplEditor('${t.mk}')">🎀 花びらカードのデザイン</button>`}</div>
     ${t.note ? `<div class="hint" style="color:#B7791F">⚠ ${esc(t.note)}</div>` : `<div class="hint">✅ 公式HPのいまの中身を読みました（${esc(st.label)} ${esc(t.no)}番）。ブロックは ⠿ をつかんで上下に動かせます。文はそのまま押して書けます。</div>`}
-    ${st.generic && !st.heavenShopId ? "" : `<label class="hint" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:4px">ヘブンの女の子番号 <input value="${esc(t.m.girlId || "")}" placeholder="例：47694060" style="width:130px" ${ed ? "" : "disabled"} oninput="tplCur.m.girlId=this.value;tplPaint(true);ieSync()"> （口コミ・写メ日記・バナーに使う）</label>`}
+    ${typeof wgLine === "function" && (!st.generic || st.heavenShopId) ? wgLine(t.mk) : ""}
     <div id="tp_list"></div>
     <div id="ie_sum" class="ieSum"></div>`;
   if(!box.style.getPropertyValue("--iez")) box.style.setProperty("--iez", "0.8");
@@ -5746,6 +5738,7 @@ function ncPaint(){
   bg.innerHTML = `<div style="background:#fff;border-radius:16px;padding:16px;max-width:900px;width:100%;max-height:90vh;overflow:auto;font-size:14px">
     <div style="display:flex;align-items:center;gap:8px"><b style="font-size:17px">🩷 ヘブン 同時投稿先 1〜10（${esc(x.names[0] || "")}）</b><span style="margin-left:auto"></span><button class="btn btn-ghost btn-sm" onclick="if(!NC_CUR.busy) document.getElementById('ncBg').remove()">閉じる</button></div>
     ${ncFlowHtml()}
+    ${typeof wgFlowHtml === "function" ? wgFlowHtml(x.cid) : ""}
     ${x.msg ? `<div class="ncmsg">${x.msg}</div>` : ""}
     <div class="nccheck"><div class="nccheck-h">🔎 確認用：今の同時投稿先 1〜10 を見る（読むだけ）</div>
     <div class="hint" style="margin:4px 0 8px">各媒体の管理画面から、この子の写メ日記の投稿用アドレスを集めて、ヘブン（サクラムーン池袋）の「他サイトへの同時投稿」の今の中身とくらべます。「🔎 集める」は<b>読むだけ</b>（どこも変えません）。2分くらいかかります。番号ごとの「媒体を変える」もここです。</div>
@@ -5792,9 +5785,17 @@ async function ncAuto(){
   }
   x.busy = false; ncPaint();   // ここで「🆕 入れる予定」（x.newRows）が決まる
   const pre = issued.length ? `発行・取得：<br>${issued.map(esc).join("<br>")}<br>` : "";
-  if(!(x.newRows || []).length){ x.msg = pre + "ヘブンに入れる番号はありません（もう入っている・アドレスがない・手で入れる番号だけです）。"; ncPaint(); return; }
+  if(!(x.newRows || []).length){ x.msg = pre + "ヘブンに入れる番号はありません（もう入っている・アドレスがない・手で入れる番号だけです）。"; ncPaint(); await ncWidgetIds(x); return; }
   await ncWrite(true);
   x.msg = pre + (x.msg || ""); ncPaint();
+  await ncWidgetIds(x);
+}
+// 📷 12/14 店長：全部自動のあと、写メ日記ウィジェットの女の子番号（まだないものだけ）もとってきてキャストに入れる
+async function ncWidgetIds(x){
+  if(typeof wgAuto !== "function") return;
+  const keep = x.msg || ""; x.busy = true; x.msg = keep + "<br>⏳ 写メ日記ウィジェットの番号をとってきています…"; ncPaint();
+  const r = await wgAuto(x.cid);
+  x.busy = false; x.msg = keep + (r.rs.length ? "<br>📷 ウィジェットの番号：<br>" + esc(wgMsg(r.rs)).replace(/\n/g, "<br>") : ""); ncPaint();
 }
 // 🆕 の番号だけ、ヘブン（サクラ）に入れる
 async function ncWrite(auto){
@@ -6404,7 +6405,7 @@ async function removeCast(){
 
 load();
 </script>
-<script src="daicho_notify.js?v=2"></script><script src="daicho_room.js?v=4"></script><script src="daicho_terms_inline.js?v=5"></script><script src="daicho_layout.js?v=2"></script><script src="kb_backtable.js?v=3"></script><script src="daicho_dummy.js?v=7"></script><script src="daicho_dummy_week.js?v=2"></script><script src="daicho_menu.js?v=5"></script><script src="daicho_pffmt.js?v=4"></script><script src="daicho_retire.js?v=3"></script><script src="daicho_mediadel.js?v=1"></script><script src="daicho_mediabulk.js?v=1"></script><script src="daicho_agefix.js?v=3"></script><script src="daicho_emojifix.js?v=1"></script><script src="daicho_cfhist.js?v=4"></script><script src="daicho_star.js?v=1"></script><script src="daicho_hitokoto.js?v=8"></script><script src="daicho_resv.js?v=2"></script><script src="daicho_pickup.js?v=2"></script><!-- 📝 台帳を更新したら内勤に通知（記録簿の 🔔） -->
+<script src="daicho_notify.js?v=2"></script><script src="daicho_room.js?v=4"></script><script src="daicho_terms_inline.js?v=5"></script><script src="daicho_layout.js?v=2"></script><script src="kb_backtable.js?v=3"></script><script src="daicho_dummy.js?v=7"></script><script src="daicho_dummy_week.js?v=2"></script><script src="daicho_menu.js?v=5"></script><script src="daicho_pffmt.js?v=4"></script><script src="daicho_retire.js?v=3"></script><script src="daicho_mediadel.js?v=1"></script><script src="daicho_mediabulk.js?v=1"></script><script src="daicho_agefix.js?v=3"></script><script src="daicho_emojifix.js?v=1"></script><script src="daicho_cfhist.js?v=4"></script><script src="daicho_star.js?v=1"></script><script src="daicho_hitokoto.js?v=8"></script><script src="daicho_resv.js?v=2"></script><script src="daicho_pickup.js?v=2"></script><script src="daicho_widget.js?v=1"></script><!-- 📝 台帳を更新したら内勤に通知（記録簿の 🔔） -->
 <!-- ポータルに戻るボタン（全アプリ共通） --><a href="https://sakuramoong-app.github.io/portal/" title="ポータルに戻る" style="position:fixed;left:12px;bottom:12px;z-index:950;background:#fff;color:#e5638c;border:1.5px solid #ffc2d1;border-radius:99px;padding:8px 14px;font-size:13px;font-weight:800;text-decoration:none;box-shadow:0 4px 14px rgba(229,99,140,.2);font-family:inherit;">🏠 ポータル</a>
 </body>
 </html>
