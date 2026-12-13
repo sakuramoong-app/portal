@@ -92,7 +92,7 @@ const STORES = [["sakuramoon","サクラムーン池袋","サクラムーン"],[
   ["lana_uguisu","ラナ鶯谷","ラナ鶯谷"],["lana_kinshi","ラナ錦糸町","ラナ錦糸町"],["dressgarden","ドレスガーデン","ドレスガーデン"],["peachmoon","ピーチムーン","ピーチムーン"]];
 const labelOf = k => (STORES.find(s => s[0] === k) || [k, k])[1];
 const DUMMY = ["eighteen", "gokumon"];
-let CONF = {}, CASTS = [], MASTER = {}, TPL = [], CAN = false;
+let CONF = {}, CASTS = [], MASTER = {}, TPL = [], CAN = false, SET = false;   // CAN＝テンプレ・書きなおし（内勤みんな）／SET＝本番・人数・新人の印・今すぐ入れる（店長だけ）
 const md = s => { const p = String(s).slice(0, 10).split("-"); return `${Number(p[1])}/${Number(p[2])}`; };
 const hm = t => { const d = new Date(new Date(t).getTime() + 9 * 3600000); return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`; };
 async function hpFn(body){
@@ -105,8 +105,8 @@ async function hpFn(body){
 async function init(){
   $("navArea").innerHTML = KB.nav("pickup.html");
   if(!(await KB.staffSession())){ $("gate").innerHTML = `ログインしてください。<br><a class="btn btn-primary" style="display:inline-block;margin-top:12px" href="../index.html">🔑 ポータルへ</a>`; return; }
-  if(!KB.IS_BOSS){ $("gate").innerHTML = "このページは店長・社長だけです。"; return; }
-  CAN = !KB.IS_OWNER;
+  // 12/13 店長：内勤みんなが使える（テンプレを書く・書きなおす）。設定（本番・人数・新人の印・今すぐ入れる）は店長だけ
+  CAN = !!KB.CAN_EDIT; SET = KB.IS_BOSS && !KB.IS_OWNER;
   $("gate").style.display = "none"; $("main").style.display = "";
   await loadAll();
 }
@@ -127,12 +127,12 @@ function paintMode(){
   $("modeBadge").className = "badge " + (live ? "live" : "try");
   $("modeBadge").textContent = live ? "✅ 本番（公式HPに入れる）" : "🧪 ためし（選ぶだけ・公式HPはさわらない）";
   $("modeBtn").textContent = live ? "🧪 ためしにもどす" : "✅ 本番にする";
-  $("modeBtn").style.display = CAN ? "" : "none";
-  $("newMark").value = typeof CONF.new_mark === "string" ? CONF.new_mark : "🔰"; $("newMark").disabled = !CAN;
+  $("modeBtn").style.display = SET ? "" : "none";
+  $("newMark").value = typeof CONF.new_mark === "string" ? CONF.new_mark : "🔰"; $("newMark").disabled = !SET;
 }
-async function setMark(v){ if(!CAN) return; CONF.new_mark = String(v || "").trim(); await saveConf(); toast(CONF.new_mark ? `新人の印：${CONF.new_mark}` : "新人の印は付けません"); }
+async function setMark(v){ if(!SET) return; CONF.new_mark = String(v || "").trim(); await saveConf(); toast(CONF.new_mark ? `新人の印：${CONF.new_mark}` : "新人の印は付けません"); }
 async function toggleLive(){
-  if(!CAN) return;
+  if(!SET) return;
   const to = !CONF.live;
   if(!confirm(to ? "本番にします。明日の朝9:00から、ロボットが公式HPにピックアップを入れます。よいですか？" : "ためしにもどします（ロボットは公式HPをさわりません）")) return;
   CONF.live = to; await saveConf(); paintMode(); toast(to ? "本番にしました" : "ためしにしました");
@@ -140,8 +140,8 @@ async function toggleLive(){
 function paintStores(){
   const st = CONF.stores || {};
   $("stores").innerHTML = STORES.map(([k, l]) => `<div class="st"><h3>${esc(l)}</h3>
-    <label>1日の人数 <select ${CAN ? "" : "disabled"} onchange="setCount('${k}', this.value)">${[0, 1, 2, 3].map(n => `<option ${Number(st[k] || 0) === n ? "selected" : ""}>${n}</option>`).join("")}</select> 人</label>
-    <div class="btns"><button class="btn btn-sm" onclick="plan('${k}')">🔍 今日だれになるか見る</button>${CAN ? `<button class="btn btn-sm btn-primary" onclick="runNow('${k}')">🌟 今すぐ入れる</button>` : ""}</div>
+    <label>1日の人数 <select ${SET ? "" : "disabled"} onchange="setCount('${k}', this.value)">${[0, 1, 2, 3].map(n => `<option ${Number(st[k] || 0) === n ? "selected" : ""}>${n}</option>`).join("")}</select> 人</label>
+    <div class="btns"><button class="btn btn-sm" onclick="plan('${k}')">🔍 今日だれになるか見る</button>${SET ? `<button class="btn btn-sm btn-primary" onclick="runNow('${k}')">🌟 今すぐ入れる</button>` : ""}</div>
     <div class="res" id="res_${k}"></div></div>`).join("");
 }
 async function setCount(k, v){ CONF.stores = CONF.stores || {}; CONF.stores[k] = Number(v) || 0; await saveConf(); toast(`${labelOf(k)}：1日 ${v} 人`); }
@@ -166,7 +166,7 @@ async function plan(k){
   $("res_" + k).innerHTML = resHtml(r);
 }
 async function runNow(k){
-  if(!CAN) return;
+  if(!SET) return;
   if(!confirm(`${labelOf(k)} の公式HPに、今日のピックアップを今すぐ入れます（3日前の分は×にして「更新」まで押します）。よいですか？`)) return;
   KB.busy(true, labelOf(k) + " に入れています…");
   try{ const r = await hpFn({ action: "pk_run", store: k, by: KB.operatorName() }); $("res_" + k).innerHTML = resHtml(r); if(r && r.ok && !r.skip) toast("入れました"); else if(r && !r.ok) toast("入れられませんでした：" + (r.error || "")); }
