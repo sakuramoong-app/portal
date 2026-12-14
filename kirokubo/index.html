@@ -4043,7 +4043,7 @@ let FU_KIND = "jpg";
 const FU_K = {
   jpg: { label: "FreeJPG画像", ext: ".jpg", code: n => `%MJPGFREE${n}-W%`, hint: "ふつうの写真" },
   gif: { label: "FreeGIF画像", ext: ".gif", code: n => `%MGIFFREE${n}-W%`, hint: "動くGIF・バナー" },
-  pic: { label: "Free画像", ext: "", code: n => `%MDISPFREE${n}%`, hint: "ボタンなど" },
+  pic: { label: "Free画像", ext: "", code: n => `%MDISPFREE${n}-W%`, hint: "ボタンなど" },   // 12/15 店長：Free画像も -W つき
 };
 const fuK = () => FU_K[FU_KIND] || FU_K.jpg;
 function fuKindSet(k){ if(fuBusy || !FU_K[k]) return; FU_KIND = k; fuFile = null; const b = document.getElementById("freeUpBg"); if(b) b.remove(); openFreeUp(null, fuStoreKeep); }
@@ -4123,7 +4123,7 @@ async function fuUpload(){
   try{
     const r = await hpFn({ action: "free_jpg_upload", kind: FU_KIND, store, file: { b64: await fuB64(fuFile), type: fuFile.type, name: fuFile.name || "" } });
     if(r && r.no && r.tags && (r.ok || /確かめられません/.test(r.error || ""))){
-      fuDone.unshift({ sk: store, store: label, no: r.no, tags: r.tags, warn: r.ok ? "" : r.error, v: Date.now() });
+      fuDone.unshift({ sk: store, store: label, no: r.no, tags: FU_KIND === "pic" ? Object.assign({}, r.tags, { spW: FU_K.pic.code(r.no) }) : r.tags, warn: r.ok ? "" : r.error, v: Date.now() });
       $("fu_msg").innerHTML = r.ok ? `<b style="color:#1E8E5A">✅ ${r.no}番にアップしました</b>` : `<span style="color:#B7791F">⚠ ${esc(r.error)}</span>`;
       fuFile = null; $("fu_prev").innerHTML = "📁 ほかの画像もアップするときは、ここを押して選ぶ"; fuPaintDone();
       if(fuOnDone){ try{ fuOnDone(r.no); }catch(e){} $("fu_msg").innerHTML += `<div style="margin-top:4px"><b>🎨 テンプレの画像ブロックに ${r.no}番 を入れました。</b> <button class="btn btn-sm btn-primary" onclick="document.getElementById('freeUpBg').remove()">テンプレにもどる</button></div>`; }
