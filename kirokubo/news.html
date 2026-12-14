@@ -45,6 +45,17 @@
   .lib .c img{width:100%;height:100px;object-fit:cover;border-radius:6px;background:#f6f6f6}
   .lib .c button{width:100%;font-size:11px;padding:2px 4px;margin-top:3px}
   .paste{border:2.5px dashed #F2A7C3;border-radius:12px;padding:12px;text-align:center;cursor:pointer;background:#FFF7FA;font-size:13px}
+  .mtabs{display:flex;gap:6px;margin:0 0 12px;border-bottom:2px solid #F2A7C3}
+  .mtabs button{font-family:inherit;font-weight:900;font-size:15px;border:2px solid #F2A7C3;border-bottom:none;background:#fff;color:#8A2950;border-radius:12px 12px 0 0;padding:7px 18px;cursor:pointer}
+  .mtabs button.on{background:#C2185B;border-color:#C2185B;color:#fff}
+  .slrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0;font-size:13.5px}
+  .slrow input[type=text],.slrow input[type=number],.slrow select{font-family:inherit;font-size:13.5px;padding:5px 8px;border:1.5px solid #E0CCD3;border-radius:8px}
+  .slrow label{white-space:nowrap}
+  .slit{display:grid;grid-template-columns:44px 220px 1fr auto;gap:8px;align-items:center;border:1.5px solid var(--line);border-radius:10px;padding:6px;margin-bottom:6px;background:#fff}
+  .slit img{width:220px;max-height:90px;object-fit:contain;background:#f6f1f3;border-radius:6px}
+  .slit.del{opacity:.4;background:#fdeeee}
+  .slit .no{font-weight:900;font-size:18px;text-align:center}
+  @media (max-width:700px){ .slit{grid-template-columns:36px 1fr} .slit img{width:100%} }
   .prev{border:1.5px solid var(--line);border-radius:12px;background:#fff;width:100%;min-height:260px}
   .res{font-size:12.5px;line-height:1.8;margin-top:6px}
   .res .ng{color:#c0392b;font-weight:800} .res .ok{color:#1e7b45;font-weight:800}
@@ -56,6 +67,8 @@
   <header class="kbh"><h1>📰 月初更新</h1><div id="navArea" class="navinhead"></div></header>
   <div id="gate" class="gate">読み込み中…</div>
   <div id="main" style="display:none">
+    <div class="mtabs" id="mtabs"><button class="on" data-t="info" onclick="setTab('info')">📰 インフォ</button><button data-t="slider" onclick="setTab('slider')">🖼 スライダー</button></div>
+    <div id="tabInfo">
     <div class="card">
       <p class="leg" style="margin:0">公式HPの「ニュース・インフォメーション」に入れる文を、お店ごとに保管して、<b>日時を決めて予約</b>できます（例：1/1 12:00）。時間になったら、ロボットが「新規作成 → 掲載有効 → 保存 → 更新」まで入れます（1店ずつ・サクラGの5店は5分くらいで全部）。
         50件いっぱいのときは、非公開（×）のいちばん古いものを消してから入れます。<br>
@@ -67,6 +80,25 @@
         <div class="tools"><button class="btn btn-sm btn-primary" onclick="newPost()">＋ 新しく書く</button><button class="btn btn-sm" id="dupBtn" onclick="dupPost()" disabled>📄 コピーして新しく</button></div>
         <div class="plist" id="plist"></div></div>
       <div class="card frm" id="editor"></div>
+    </div>
+    </div>
+    <div id="tabSlider" style="display:none">
+      <div class="card"><h2>🖼 新しい画像を入れる <small class="leg">（トップページのスライダー・PCとスマホ）</small></h2>
+        <div class="paste" id="slPaste">📋 画像をコピーして、この画面で <b>Ctrl＋V</b> <button class="btn btn-sm" onclick="slPick()">📁 ファイルから選ぶ</button><div id="slPrev"></div></div>
+        <div class="slrow"><b>入れかた</b>
+          <label><input type="radio" name="slMode" value="replace" checked onchange="slPaintMode()"> 🔁 番号を差し替え</label>
+          <label><input type="radio" name="slMode" value="insert" onchange="slPaintMode()"> ＋ 足す</label>
+          <span id="slModeOpt"></span></div>
+        <div class="slrow"><b>リンク</b> <input type="text" id="slLink" placeholder="https://〜（押したら開くページ・なしなら空）" style="flex:1;min-width:240px"><span class="leg" id="slLinkHint" style="margin:0"></span></div>
+        <div class="slrow"><b>お店</b> <span id="slStores"></span>
+          <button class="btn btn-sm btn-ghost" onclick="slCheck('g')">サクラG 5店</button><button class="btn btn-sm btn-ghost" onclick="slCheck('all')">ぜんぶ</button><button class="btn btn-sm btn-ghost" onclick="slCheck('none')">はずす</button></div>
+        <div class="slrow"><b>どこに</b> <label><input type="checkbox" id="slPc" checked> 💻 PC</label> <label><input type="checkbox" id="slSmt" checked> 📱 スマホ</label> <span class="leg" style="margin:0">（スマホにもPCと同じ画像をそのまま入れます）</span></div>
+        <div class="acts"><button class="btn btn-primary" onclick="slRun()">🚀 チェックした店に入れる</button></div>
+        <div id="slRes" class="res"></div></div>
+      <div class="card"><h2>📋 今の並び（並べかえ・消す・リンク）</h2>
+        <div class="slrow">お店 <select id="slLStore"></select> <select id="slLDev"><option value="pc">💻 PC</option><option value="smt">📱 スマホ</option></select>
+          <button class="btn btn-sm btn-primary" onclick="slLoad()">👀 読む</button><span class="leg" style="margin:0">読むだけ（何も変わりません）</span></div>
+        <div id="slList"></div></div>
     </div>
   </div>
 </div>
@@ -123,6 +155,7 @@ async function init(){
   const g = new URLSearchParams(location.search).get("g"); if(g && GRPS.some(x => x[0] === g)) GRP = g;
   $("gate").style.display = "none"; $("main").style.display = "";
   await loadAll();
+  if(new URLSearchParams(location.search).get("tab") === "slider") setTab("slider");
 }
 async function loadAll(keepId){
   POSTS = q(await sb.from("hp_news_posts").select("*").order("updated_at", { ascending: false }).range(0, 999)) || [];
@@ -193,7 +226,7 @@ function paintEditor(){
 // 画像の貼り付け：画面のどこで Ctrl＋V しても（本文の中でも）画像なら入れる
 let CARET = null;
 document.addEventListener("paste", e => {
-  if(!CAN || !CUR || !$("pasteBox")) return;
+  if(TAB !== "info" || !CAN || !CUR || !$("pasteBox")) return;
   const it = [...((e.clipboardData || {}).items || [])].find(x => x.kind === "file" && /^image\//.test(x.type));
   if(!it) return;
   e.preventDefault();
@@ -381,6 +414,126 @@ async function delPost(){
   if(!CAN || BUSY || !CUR || !CUR.id) return;
   if(!confirm(`「${CUR.title || "（タイトルなし）"}」を消しますか？（公式HPに入れた分は消えません）`)) return;
   try{ q(await sb.from("hp_news_posts").delete().eq("id", CUR.id)); CUR = null; toast("消しました"); await loadAll(); }catch(e){ toast("消せませんでした：" + (e.message || e)); }
+}
+// ============================================================
+// 🖼 スライダー（12/15 店長）：トップページのスライダー画像を、チェックした店の PC・スマホにまとめて入れる
+//   ロボット sl_apply（1店・PCかスマホの1つずつ）：replace＝その番号を差し替え／insert＝足す（何番目か・最後）／order＝並べかえ・消す・リンク
+// ============================================================
+const SL_STORES = ["sakuramoon", "lana_uguisu", "lana_kinshi", "dressgarden", "peachmoon", "cutie", "eighteen", "gokumon"];
+let TAB = "info", SL_FILE = null, SL_LIST = null, SL_BUSY = false;
+function setTab(t){
+  if(BUSY || SL_BUSY) return;
+  TAB = t === "slider" ? "slider" : "info";
+  $("tabInfo").style.display = TAB === "info" ? "" : "none";
+  $("tabSlider").style.display = TAB === "slider" ? "" : "none";
+  document.querySelectorAll("#mtabs button").forEach(b => b.classList.toggle("on", b.dataset.t === TAB));
+  if(TAB === "slider") slInit();
+}
+let slInited = false;
+function slInit(){
+  if(slInited) return; slInited = true;
+  $("slStores").innerHTML = SL_STORES.map(s => `<label><input type="checkbox" class="slSt" value="${s}"> ${esc(SLABEL[s])}</label>`).join(" ");
+  $("slLStore").innerHTML = SL_STORES.map(s => `<option value="${s}">${esc(SLABEL[s])}</option>`).join("");
+  slPaintMode();
+}
+function slPaintMode(){
+  const m = (document.querySelector('input[name="slMode"]:checked') || {}).value;
+  $("slModeOpt").innerHTML = m === "insert"
+    ? `位置 <select id="slAt"><option value="0">いちばん最後</option>${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}">${i + 1}番目に（今の${i + 1}番からうしろへずらす）</option>`).join("")}</select>`
+    : `<input type="number" id="slNo" min="1" max="12" value="1" style="width:70px"> 番を新しい画像に（ほかはそのまま）`;
+  $("slLinkHint").textContent = m === "insert" ? "" : "差し替えのとき、空ならリンクは今のまま";
+}
+function slCheck(w){ document.querySelectorAll(".slSt").forEach(c => { c.checked = w === "all" ? true : w === "g" ? ["sakuramoon", "lana_uguisu", "lana_kinshi", "dressgarden", "peachmoon"].includes(c.value) : false; }); }
+async function slPrep(f){
+  if(!f || !/^image\//.test(f.type)) throw new Error("画像のファイルを選んでください");
+  if(/^image\/(png|jpeg|gif)$/.test(f.type) && f.size <= 3.5e6) return f;   // ふつうはそのまま（画質を落とさない）
+  const url = URL.createObjectURL(f);
+  try{
+    const img = await new Promise((ok, ng) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ng(new Error("画像が読めませんでした")); i.src = url; });
+    const k = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight));
+    const cv = document.createElement("canvas"); cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
+    const cx = cv.getContext("2d"); cx.fillStyle = "#fff"; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(img, 0, 0, cv.width, cv.height);
+    return await new Promise(ok => cv.toBlob(b => ok(new File([b], "slide.jpg", { type: "image/jpeg" })), "image/jpeg", 0.93));
+  }finally{ URL.revokeObjectURL(url); }
+}
+async function slSetFile(f){
+  try{ SL_FILE = await slPrep(f); }catch(e){ toast(e.message); return; }
+  const u = URL.createObjectURL(SL_FILE);
+  const dim = await new Promise(ok => { const i = new Image(); i.onload = () => ok(i.naturalWidth + "×" + i.naturalHeight); i.onerror = () => ok(""); i.src = u; });
+  $("slPrev").innerHTML = `<img src="${u}" style="max-width:100%;max-height:220px;border-radius:8px;margin-top:8px"><div class="leg" style="margin:2px 0 0">${esc(dim)}・${Math.round(SL_FILE.size / 1024)}KB${/×/.test(dim) && Number(dim.split("×")[0]) < 1000 ? "　<b style=\"color:#c0392b\">⚠ 横が小さめです（PCは横1280pxがおすすめ）</b>" : ""}</div>`;
+}
+function slPick(){ const i = document.createElement("input"); i.type = "file"; i.accept = "image/png,image/jpeg,image/gif"; i.onchange = () => { if(i.files[0]) slSetFile(i.files[0]); }; i.click(); }
+document.addEventListener("paste", e => {
+  if(TAB !== "slider" || !CAN) return;
+  const it = [...((e.clipboardData || {}).items || [])].find(x => x.kind === "file" && /^image\//.test(x.type));
+  if(it){ e.preventDefault(); slSetFile(it.getAsFile()); }
+});
+const slDevL = d => d === "smt" ? "📱スマホ" : "💻PC";
+async function slCall(body){ return await hpFn(Object.assign({ by: KB.operatorName() }, body)); }
+async function slRun(){
+  if(!CAN || SL_BUSY) return;
+  if(!SL_FILE){ toast("先に画像を貼ってください（コピーして Ctrl＋V）"); return; }
+  const stores = [...document.querySelectorAll(".slSt:checked")].map(c => c.value);
+  const devs = [$("slPc").checked ? "pc" : "", $("slSmt").checked ? "smt" : ""].filter(Boolean);
+  if(!stores.length){ toast("お店にチェックを入れてください"); return; }
+  if(!devs.length){ toast("PC・スマホのどちらかにチェックを入れてください"); return; }
+  const mode = (document.querySelector('input[name="slMode"]:checked') || {}).value, link = $("slLink").value.trim();
+  if(link && !/^(https?:\/\/|\/|[\w.-]+\.html?)/i.test(link)){ toast("リンクは https:// から入れてください"); return; }
+  const op = mode === "insert" ? { kind: "insert", at: Number($("slAt").value) || 0, link } : { kind: "replace", no: Number($("slNo").value) || 0 };
+  if(mode !== "insert" && link) op.link = link;
+  if(mode !== "insert" && !(op.no >= 1 && op.no <= 12)){ toast("番号は1〜12です"); return; }
+  const what = mode === "insert" ? (op.at ? `${op.at}番目に足す（うしろはずれます）` : "いちばん最後に足す") : `${op.no}番を差し替え`;
+  if(!confirm(`${stores.map(s => SLABEL[s]).join("・")} の ${devs.map(slDevL).join("・")} のスライダーに、この画像を「${what}」します。${link ? "\nリンク：" + link : ""}\n（1つ30秒〜1分くらい。全部で ${stores.length * devs.length} こ）`)) return;
+  SL_BUSY = true;
+  const b64 = await b64Of(SL_FILE), rows = [];
+  const paint = () => { $("slRes").innerHTML = rows.map(r => `<div>${esc(SLABEL[r.s])} ${slDevL(r.d)}：${r.st === "run" ? "⏳ 入れています…" : r.st === "wait" ? "まだ" : r.ok ? `<span class="ok">✅ 入れました${r.changed && r.changed.length ? `（${r.changed.join("・")}番を入れなおし）` : ""}</span>` : `<span class="ng">⚠️ ${esc(r.error || "できませんでした")}</span>`}</div>`).join(""); };
+  stores.forEach(s => devs.forEach(d => rows.push({ s, d, st: "wait" })));
+  try{
+    for(const r of rows){
+      r.st = "run"; paint();
+      const x = await slCall({ action: "sl_apply", store: r.s, dev: r.d, op, file: { b64, type: SL_FILE.type, name: SL_FILE.name || "slide" } });
+      Object.assign(r, { st: "done", ok: !!(x && x.ok), error: x && x.error, changed: x && x.changed });
+      paint();
+    }
+  }finally{ SL_BUSY = false; }
+  const ng = rows.filter(r => !r.ok).length;
+  toast(ng ? `終わりました（${ng}こ うまくいきませんでした。下を見てください）` : "ぜんぶ入れました ✅");
+}
+// 📋 今の並び
+async function slLoad(){
+  if(SL_BUSY) return;
+  const st = $("slLStore").value, dev = $("slLDev").value;
+  $("slList").innerHTML = `<div class="leg">⏳ ${esc(SLABEL[st])} ${slDevL(dev)} を読んでいます…</div>`;
+  const r = await slCall({ action: "sl_list", store: st, dev });
+  if(!r || !r.ok){ $("slList").innerHTML = `<div class="res"><span class="ng">⚠️ ${esc((r && r.error) || "読めませんでした")}</span></div>`; return; }
+  SL_LIST = { st, dev, max: r.max || 12, items: (r.items || []).map(it => Object.assign({}, it, { del: false, link0: it.link })) };
+  slPaintList();
+}
+function slPaintList(){
+  const L = SL_LIST; if(!L) return;
+  const t = Date.now();
+  $("slList").innerHTML = `<div class="leg">${esc(SLABEL[L.st])} ${slDevL(L.dev)}：${L.items.length}枚（${L.max}枚まで）。▲▼で並べかえ・🗑で消す・リンクを直して「💾 この並びで入れる」。</div>
+    ${L.items.map((it, i) => `<div class="slit ${it.del ? "del" : ""}"><div class="no">${i + 1}</div><img src="${esc(it.url)}?t=${t}" alt="">
+      <div><input type="text" value="${esc(it.link)}" placeholder="リンクなし" style="width:100%" oninput="SL_LIST.items[${i}].link=this.value" ${CAN ? "" : "readonly"}><div class="leg" style="margin:2px 0 0">もとは ${it.no}番・${esc(it.mode || "")}</div></div>
+      ${CAN ? `<div class="tools" style="margin:0"><button class="btn btn-sm" onclick="slMove(${i},-1)" ${i ? "" : "disabled"}>▲</button><button class="btn btn-sm" onclick="slMove(${i},1)" ${i < L.items.length - 1 ? "" : "disabled"}>▼</button>
+        <button class="btn btn-sm btn-ghost" onclick="slDelT(${i})">${it.del ? "↩ もどす" : "🗑"}</button><button class="btn btn-sm btn-ghost" onclick="slUseNo(${i + 1})" title="上の「新しい画像」で、この番号を差し替える">🔁 ここに差し替え</button></div>` : ""}</div>`).join("")}
+    ${CAN ? `<div class="acts"><button class="btn btn-primary" onclick="slSaveOrder()">💾 この並びで入れる（${esc(SLABEL[L.st])} ${slDevL(L.dev)}）</button></div>` : ""}<div id="slOrdRes" class="res"></div>`;
+}
+function slMove(i, d){ const a = SL_LIST.items, j = i + d; if(j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; slPaintList(); }
+function slDelT(i){ SL_LIST.items[i].del = !SL_LIST.items[i].del; slPaintList(); }
+function slUseNo(n){ const r = document.querySelector('input[name="slMode"][value="replace"]'); r.checked = true; slPaintMode(); $("slNo").value = n; const c = document.querySelector(`.slSt[value="${SL_LIST.st}"]`); if(c) c.checked = true; window.scrollTo({ top: 0, behavior: "smooth" }); toast(`${n}番を差し替えにしました。画像を貼って「🚀」を押してね`); }
+async function slSaveOrder(){
+  if(!CAN || SL_BUSY || !SL_LIST) return;
+  const L = SL_LIST, keep = L.items.filter(it => !it.del);
+  if(!keep.length){ toast("ぜんぶは消せません（1枚は残してください）"); return; }
+  const same = keep.length === L.items.length && keep.every((it, i) => it.no === i + 1 && it.link === it.link0);
+  if(same){ toast("変わっていません"); return; }
+  if(!confirm(`${SLABEL[L.st]} ${slDevL(L.dev)} のスライダーを、この並びにします（${keep.length}枚${L.items.length - keep.length ? `・${L.items.length - keep.length}枚消す` : ""}）。よいですか？`)) return;
+  SL_BUSY = true; $("slOrdRes").innerHTML = "⏳ 入れています…（1〜2分）";
+  let x;
+  try{ x = await slCall({ action: "sl_apply", store: L.st, dev: L.dev, op: { kind: "order", order: keep.map(it => ({ no: it.no, link: it.link.trim() })) } }); }finally{ SL_BUSY = false; }
+  if(x && x.ok){ toast("入れました ✅"); SL_LIST = { st: L.st, dev: L.dev, max: L.max, items: (x.items || []).map(it => Object.assign({}, it, { del: false, link0: it.link })) }; slPaintList(); $("slOrdRes").innerHTML = `<span class="ok">✅ 入れました</span>`; }
+  else $("slOrdRes").innerHTML = `<span class="ng">⚠️ ${esc((x && x.error) || "できませんでした")}</span>`;
 }
 init().catch(e => { $("gate").style.display = ""; $("gate").textContent = "読みこめませんでした：" + (e.message || e) + "（SQL 1043 を実行しましたか？）"; });
 </script>
