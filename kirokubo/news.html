@@ -59,7 +59,7 @@
     <div class="card">
       <p class="leg" style="margin:0">公式HPの「ニュース・インフォメーション」に入れる文を、お店ごとに保管して、<b>日時を決めて予約</b>できます（例：1/1 12:00）。時間になったら、ロボットが「新規作成 → 掲載有効 → 保存 → 更新」まで入れます（1店ずつ・サクラGの5店は5分くらいで全部）。
         50件いっぱいのときは、非公開（×）のいちばん古いものを消してから入れます。<br>
-        <b>サクラG</b>＝池袋・ラナ鶯谷・ラナ錦糸町・ドレス・ピーチの5店に同じ文。キューティー・18・極門はそれぞれ。<b>求人ブログ</b>は保管だけ（自動では入れません）。</p>
+        <b>サクラG</b>＝池袋・ラナ鶯谷・ラナ錦糸町・ドレス・ピーチの5店に同じ文。キューティー・18・極門はそれぞれ（この3店は<b>公開は3つまで</b>：入れたら、いちばん古い「公開」を非表示にします）。<b>求人ブログ</b>は保管だけ（自動では入れません）。</p>
     </div>
     <div class="grps" id="grps"></div>
     <div class="cols">
@@ -187,7 +187,7 @@ function paintEditor(){
       ${stores.length ? `${p.status === "scheduled" ? `<button class="btn" onclick="unschedule()">⏹ 予約をやめる</button>` : `<button class="btn btn-primary" style="background:#1f5fa8" onclick="schedule()">⏰ この日時で予約する</button>`}
       <button class="btn" onclick="postNow()">🚀 今すぐ入れる</button>` : ""}
       ${p.id ? `<button class="btn btn-ghost" onclick="delPost()">🗑 消す</button>` : ""}</div>` : ""}
-    ${stores.length && p.id ? `<div class="res" id="resArea">${stores.map(s => { const r = res[s]; return `<div>${esc(SLABEL[s])}：${!r ? "まだ" : r.ok ? `<span class="ok">✅ 入れた（${esc(jstText(r.at))}・${esc(r.dnum || "")}）</span>${r.deleted ? `<span class="leg">　50件いっぱいだったので消した：${esc(r.deleted)}</span>` : ""}` : `<span class="ng">⚠️ ${esc(r.error || "入れられませんでした")}（${Number(r.tries) || 0}回目）</span>`}</div>`; }).join("")}</div>` : ""}`;
+    ${stores.length && p.id ? `<div class="res" id="resArea">${stores.map(s => { const r = res[s]; return `<div>${esc(SLABEL[s])}：${!r ? "まだ" : r.ok ? `<span class="ok">✅ 入れた（${esc(jstText(r.at))}・${esc(r.dnum || "")}）</span>${r.deleted ? `<span class="leg">　50件いっぱいだったので消した：${esc(r.deleted)}</span>` : ""}${r.hidden ? `<span class="leg">　公開は3つまでなので非表示にした：${esc(r.hidden)}</span>` : ""}${r.error ? `<span class="ng">　⚠️ ${esc(r.error)}</span>` : ""}` : `<span class="ng">⚠️ ${esc(r.error || "入れられませんでした")}（${Number(r.tries) || 0}回目）</span>`}</div>`; }).join("")}</div>` : ""}`;
   paintPrev();
 }
 // 画像の貼り付け：画面のどこで Ctrl＋V しても（本文の中でも）画像なら入れる
