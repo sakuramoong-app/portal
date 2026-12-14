@@ -31,6 +31,8 @@
     <h2 style="margin-top:12px">2. パスワードを入れる</h2>
     <input type="password" id="pw" autocomplete="off" placeholder="バックアップのパスワード（BACKUP_ZIP_PASS）" onkeydown="if(event.key==='Enter')openIt()">
     <button type="button" class="bigbtn" id="go" onclick="openIt()">🔓 開いてエクセルで保存</button>
+    <button type="button" class="bigbtn" id="goSh" style="background:linear-gradient(135deg,#8fb1ff,#5c7fe5)" onclick="shareSql()">🤝 社長と共有：社長の項目を戻すSQLをコピー</button>
+    <div id="shList" style="font-size:13px;margin-top:8px;white-space:pre-wrap"></div>
     <div class="msg" id="msg"></div>
   </div>
   <div class="bk" style="font-size:13px;color:#5C4B4F">
@@ -53,6 +55,51 @@ const MAGIC = "SAKURABK1", ITER = 100000, MAX_CELL = 32000;
 const say = (t, cls) => { $("msg").textContent = t; $("msg").className = "msg " + (cls || ""); };
 const cell = v => { if(v == null) return ""; if(typeof v === "object") v = JSON.stringify(v); v = String(v); return v.length > MAX_CELL ? v.slice(0, MAX_CELL) + "…（長いので切りました）" : v; };
 const jst = s => { const d = new Date(new Date(s).getTime() + 9 * 3600e3); return d.toISOString().slice(0, 16).replace("T", " "); };
+async function readBk(){
+  const f = $("file").files[0], pw = $("pw").value;
+  if(!f) throw new Error("ファイルを選んでください");
+  if(!pw) throw new Error("パスワードを入れてください");
+  let buf = new Uint8Array(await f.arrayBuffer()), from = f.name;
+  if(buf[0] === 0x50 && buf[1] === 0x4B){
+    const zip = await JSZip.loadAsync(buf);
+    const names = Object.keys(zip.files).filter(n => /\.sgb$/i.test(n) && !zip.files[n].dir).sort();
+    if(!names.length) throw new Error("ZIPの中に自動バックアップのファイル（.sgb）がありません");
+    from = names[names.length - 1].split("/").pop();
+    buf = await zip.files[names[names.length - 1]].async("uint8array");
+  }
+  if(new TextDecoder().decode(buf.slice(0, 9)) !== MAGIC) throw new Error("自動バックアップのファイル（.sgb）ではありません");
+  const salt = buf.slice(9, 25), iv = buf.slice(25, 37), ct = buf.slice(37);
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveKey"]);
+  const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: ITER, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+  let gz;
+  try{ gz = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ct); }
+  catch(e){ throw new Error("パスワードがちがいます（またはファイルがこわれています）"); }
+  return { from, data: JSON.parse(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream("gzip"))).text()) };
+}
+// 12/14：社長と共有の「社長」の列・全体の目標が消えたとき、バックアップから戻す SQL を作る（同じ id があれば何もしない＝今あるものは変えない）
+function shareRestoreRows(data){
+  const tb = (data.tables || []).find(t => t.t === "mgr_items"), all = tb ? tb.rows || [] : [];
+  const root = r => /^🤝(社長\||目標)/.test(r.app || "");
+  const keep = new Set(all.filter(root).map(r => r.id));
+  for(let k = 0; k < 10; k++) all.forEach(r => { const m = /^🤝sub:(\d+)$/.exec(r.app || ""); if(m && keep.has(Number(m[1]))) keep.add(r.id); });
+  return all.filter(r => keep.has(r.id));
+}
+function shareSqlOf(rows){
+  const j = JSON.stringify(rows).replace(/'/g, "''");
+  return "-- 社長と共有：バックアップから社長の項目を戻す（同じ id がもうあれば何もしない）\ninsert into public.mgr_items select * from jsonb_populate_recordset(null::public.mgr_items, '" + j + "'::jsonb) on conflict (id) do nothing;\n";
+}
+async function shareSql(){
+  $("goSh").disabled = true; say("開いています…"); $("shList").textContent = "";
+  try{
+    const { data } = await readBk(), rows = shareRestoreRows(data);
+    if(!rows.length) throw new Error("このバックアップ（" + jst(data.at) + "）には、社長の項目が入っていません。もっと前の日のファイルをためしてください");
+    await navigator.clipboard.writeText(shareSqlOf(rows));
+    say("✅ " + jst(data.at) + " のバックアップから " + rows.length + "件 のSQLをコピーしました。Supabase の SQL Editor に貼って Run してください", "ok");
+    $("shList").textContent = rows.map(r => (/^🤝sub:/.test(r.app) ? "　└ " : "・") + r.title + (r.kind === "done" ? "（✓）" : "")).join("\n");
+    $("pw").value = "";
+  }catch(e){ say("できませんでした：" + (e.message || e), "ng"); }
+  $("goSh").disabled = false;
+}
 async function openIt(){
   const f = $("file").files[0], pw = $("pw").value;
   if(!f){ say("ファイルを選んでください", "ng"); return; }
