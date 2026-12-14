@@ -895,7 +895,7 @@ function paintDay(){
     </div>
     ${cashBoxHtml(rows, staff, kikiRet, notColRows)}</div>
   <div class="card"><h2>💼 経費（E：回収金からキャッシュフローに補充）</h2>
-    <div class="leg" style="margin:0 0 6px">キャッシュフローが足りなくなったときに、回収金から補充した額を入れます。キャストの交通費は、キャッシュフローから出したものなので、ここには入れません。</div>
+    <div class="leg" style="margin:0 0 6px">キャッシュフローが足りなくなったときに、回収金から補充した額を入れます。キャストの交通費は、キャッシュフローから出したものなので、ここには入れません。 <b>🔗 ここに入れると、キャッシュフローの「補充」にも自動で入ります</b>（キャッシュフローで入れた補充も、ここに自動で入ります）。</div>
     <table class="ex">${itemRows(ex2.filter(x => !x.type || x.type === "ex"), "ex")}
       ${ed ? `<tr><td class="l" colspan="4"><button class="btn btn-ghost btn-sm" onclick="addExp()">＋ 経費を足す</button></td></tr>` : ""}</table>
     <h2 style="margin-top:12px">🏦 振込（キャンセル料など）</h2>
@@ -1608,7 +1608,7 @@ async function setBag(v){
 }
 const exList = () => ((HO() && Array.isArray(HO().expenses)) ? HO().expenses : []).map(x => Object.assign({}, x));
 function addExp(type){ const l = exList(); l.push(type === "bagin" ? { type, memo: "", amount: 0 } : type === "transfer" ? { type, memo: "キャンセル料", amount: 0 } :type === "advance" ? { type, memo: "両替が足りない", amount: 0, from: "", settled: false } : { memo: "キャッシュフロー補充", amount: 0, from: "", taken: false }); saveHo({ expenses: l }); }
-function delExp(i){ const l = exList(); if(!confirm("この行を消しますか？")) return; l.splice(i, 1); saveHo({ expenses: l }); }
+function delExp(i){ const l = exList(); if(/^c/.test((l[i] || {}).k || "")){ alert("この経費は、キャッシュフローで入れた補充です。\n消すときは、キャッシュフローのページの 🗑 で消してください（ここも自動で消えます）。"); return; } if(!confirm("この行を消しますか？" + (/^h/.test((l[i] || {}).k || "") ? "\n（キャッシュフローの補充からも自動で消えます）" : ""))) return; l.splice(i, 1); saveHo({ expenses: l }); }
 function setExp(i, k, v){
   const l = exList(); if(!l[i]) return;
   l[i][k] = k === "amount" ? Math.max(0, Number(v) || 0) : v;

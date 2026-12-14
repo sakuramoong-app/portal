@@ -185,6 +185,7 @@ function hoTodo(){
   const refs = new Set(CF.map(r => r.ref).filter(Boolean)), out = [];
   HO.forEach(h => (Array.isArray(h.expenses) ? h.expenses : []).forEach((x, i) => {
     if(x.type && x.type !== "ex") return;
+    if(/^[hc]/.test(x.k || "")) return;   // 12/15：つながっている経費は、もう自動で入っている
     if(!(Number(x.amount) > 0)) return;
     const ref = `ho:${h.biz_date}:${i}`;
     if(!refs.has(ref)) out.push({ ref, biz: h.biz_date, amount: Number(x.amount), memo: x.memo || "", from: x.from || "" });
@@ -215,7 +216,7 @@ function cfHtml(){
       <tr><th>No</th><th class="l">日付</th><th class="l">収支内容</th><th class="l">購入先</th><th>出た（借方）</th><th>補充（貸方）</th><th>残高</th><th class="l">備考（確認サイン）</th>${ed ? "<th></th>" : ""}</tr>
       ${open || before.length ? `<tr class="carry"><td></td><td class="l">${md(PER.from)}</td><td class="l">${carryName()}</td><td></td><td></td><td></td><td class="bal">${num(open)}</td><td></td>${ed ? "<td></td>" : ""}</tr>` : ""}
       ${money.map((r, i) => r.kind === "check" ? `<tr class="chk"><td></td><td class="l">${md(r.d)}</td><td class="l" colspan="5">確認サイン</td><td class="l sg">${signOf(r)}</td>${ed ? `<td><button class="ed" title="消す" onclick="cfDel(${r.id})">🗑</button></td>` : ""}</tr>`
-        : `<tr><td>${i + 1}</td><td class="l">${md(r.d)}</td><td class="l w">${esc(r.memo)}</td><td class="l">${esc(r.shop)}</td><td class="out">${r.kind === "out" ? num(r.amount) : ""}</td><td class="in">${r.kind === "in" ? num(r.amount) : ""}</td><td class="bal">${num(r.bal)}</td><td class="l sg">${signOf(r)}</td>
+        : `<tr><td>${i + 1}</td><td class="l">${md(r.d)}</td><td class="l w">${esc(r.memo)}${/^hk:/.test(r.ref || "") ? ` <span class="lk" title="回収明細の経費とつながっています（どちらで直しても両方変わります）">🔗回収明細</span>` : ""}</td><td class="l">${esc(r.shop)}</td><td class="out">${r.kind === "out" ? num(r.amount) : ""}</td><td class="in">${r.kind === "in" ? num(r.amount) : ""}</td><td class="bal">${num(r.bal)}</td><td class="l sg">${signOf(r)}</td>
           ${ed ? `<td><button class="ed" title="直す" onclick="cfEdit(${r.id})">✏️</button>${r.chk.map(c => `<button class="ed" title="サイン ${esc(c.memo)} を消す" onclick="cfDel(${c.id})">🗑✓</button>`).join("")}<button class="ed" title="消す" onclick="cfDel(${r.id})">🗑</button></td>` : ""}</tr>`).join("")}
       ${!money.length ? `<tr><td class="l" colspan="9" style="color:var(--sub)">この期間はまだありません</td></tr>` : ""}
     </table></div></div>
@@ -249,7 +250,7 @@ function cfFormHtml(){
       <div class="qk">${QUICK.map(w => `<button type="button" onclick="qk('${w}')">${w}</button>`).join("")}</div>
       <div class="leg" style="margin:3px 0 0">例：12/5 ＋ レナ ＋ タクシー → 「12/5レナタクシー」（キャストでないときはキャスト名は空欄）</div></div>
     <label class="k">購入先</label><div>${shopIn("")}</div>`
-    : `<label class="k">売上の日付</label><div><input type="date" id="fR" value="" style="max-width:220px"> <b>売上から補充</b><div class="leg" style="margin:3px 0 0">→ 「12/10売上から補充」と入ります。<b>空欄 ＝ 今日（${md(KB.bizDateOf())}）の売上</b></div></div>`}
+    : `<label class="k">売上の日付</label><div><input type="date" id="fR" value="" style="max-width:220px"> <b>売上から補充</b><div class="leg" style="margin:3px 0 0">→ 「12/10売上から補充」と入ります。<b>空欄 ＝ 今日（${md(KB.bizDateOf())}）の売上</b><br>🔗 その日の<b>回収明細の経費</b>にも自動で入ります（回収明細で入れた経費も、ここに自動で入ります）</div></div>`}
     <label class="k">金額</label>${amtIn("")}
     <span></span><div><button class="btn btn-primary" onclick="cfSave()">＋ 入れる</button></div>
   </div></div>`;
@@ -267,7 +268,7 @@ async function cfSave(){
     row = { d, kind, memo, shop: $("fS").value.trim(), amount };
   }else{
     const rd = $("fR").value, pre = /^\d{4}-\d{2}-\d{2}$/.test(rd) ? md(rd) : "";
-    if(FK === "in") row = { d: KB.bizDateOf(), kind: "in", memo: `${pre || md(KB.bizDateOf())}売上から補充`, shop: "", amount };
+    if(FK === "in") row = { d: KB.bizDateOf(), kind: "in", memo: `${pre || md(KB.bizDateOf())}売上から補充`, shop: "", amount, ho_biz: pre ? rd : KB.bizDateOf() };   // 12/15：ho_biz の日の回収明細の経費にも自動で入る（SQL 1042）
     else{
       const c = $("fC").value.trim(), m = $("fM").value.trim();
       if(!m){ toast("収支内容を入れてください（交通費などのボタンでも入ります）"); return; }
@@ -277,7 +278,7 @@ async function cfSave(){
   if(!(amount > 0)){ toast("金額を入れてください"); return; }
   try{
     if(EDIT) q(await sb.from("kb_cash_ledger").update(Object.assign(row, { updated_by: by, updated_at: new Date().toISOString() })).eq("id", EDIT));
-    else q(await sb.from("kb_cash_ledger").insert(Object.assign({ book: "cf", created_by: by }, row)));
+    else{ const ins = p => sb.from("kb_cash_ledger").insert(Object.assign({ book: "cf", created_by: by }, p)); let res = await ins(row); if(res.error && /ho_biz/.test(res.error.message || "")){ delete row.ho_biz; res = await ins(row); } q(res); }   // SQL 1042 がまだなら、つながずに入れる
     toast(EDIT ? "直しました" : `入れました：${row.memo} ${num(amount)}円`); EDIT = null;
   }catch(e){ toast("保存できませんでした：" + (e.message || e)); return; }
   load();
@@ -456,5 +457,8 @@ function exportCsv(){
 }
 init();
 </script>
+<button type="button" id="toBottom" class="tobtm" onclick="window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' })" title="いちばん下（今の残高）へ">⬇ いちばん下へ</button>
+<style>.tobtm{position:fixed;right:14px;bottom:16px;z-index:50;border:none;border-radius:99px;padding:10px 16px;font-family:inherit;font-weight:900;font-size:14px;color:#fff;background:#2f7fd0;box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer} .tobtm.hide{display:none} .lk{font-size:10.5px;font-weight:800;color:#2f7fd0;background:#EAF3FF;border-radius:6px;padding:1px 5px;white-space:nowrap}</style>
+<script>addEventListener("scroll", () => { const b = document.getElementById("toBottom"); if(b) b.classList.toggle("hide", innerHeight + scrollY >= document.documentElement.scrollHeight - 40); }, { passive: true });</script>
 </body>
 </html>
