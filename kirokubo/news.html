@@ -35,6 +35,15 @@
   .imgs .im img{width:100%;height:90px;object-fit:cover;border-radius:6px;background:#f6f1f3}
   .imgs .im .bt{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
   .imgs .im .bt button{font-size:11px;padding:2px 6px}
+  .kinds{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 6px}
+  .kinds button{font-family:inherit;font-weight:800;font-size:13px;border:2px solid #F2A7C3;background:#fff;color:#8A2950;border-radius:10px;padding:5px 12px;cursor:pointer;text-align:left;line-height:1.3}
+  .kinds button small{display:block;font-weight:700;font-size:11px;color:#9C8B8F} .kinds button.on{background:#C2185B;border-color:#C2185B;color:#fff} .kinds button.on small{color:#FFE3EE}
+  .tagbox{margin:6px 0;border:1.5px solid var(--line);border-radius:10px;padding:6px 10px;background:#FFFBFC} .tagbox summary{cursor:pointer;font-weight:800;font-size:13px}
+  .tagbox code{background:#f6eef1;border-radius:5px;padding:0 4px;font-size:11.5px}
+  .lib{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin-top:6px}
+  .lib .c{border:1.5px solid var(--line);border-radius:10px;padding:4px;text-align:center;background:#fff;font-size:12px}
+  .lib .c img{width:100%;height:100px;object-fit:cover;border-radius:6px;background:#f6f6f6}
+  .lib .c button{width:100%;font-size:11px;padding:2px 4px;margin-top:3px}
   .paste{border:2.5px dashed #F2A7C3;border-radius:12px;padding:12px;text-align:center;cursor:pointer;background:#FFF7FA;font-size:13px}
   .prev{border:1.5px solid var(--line);border-radius:12px;background:#fff;width:100%;min-height:260px}
   .res{font-size:12.5px;line-height:1.8;margin-top:6px}
@@ -81,6 +90,20 @@ const GRPS = [
 const SLABEL = { sakuramoon: "池袋", lana_uguisu: "ラナ鶯谷", lana_kinshi: "ラナ錦糸町", dressgarden: "ドレス", peachmoon: "ピーチ", cutie: "キューティー", eighteen: "18", gokumon: "極門" };
 const STLABEL = { draft: "下書き", scheduled: "⏰ 予約", done: "✅ 入れた", error: "⚠️ 入れられない店あり" };
 let GRP = "sakurag", POSTS = [], IMGS = [], CUR = null, CAN = false, BUSY = false;
+// 🖼 画像の種類（12/15 店長：キャスト台帳と同じ3つ。タグはぜんぶ -W つき）
+const NK = {
+  jpg: { label: "FreeJPG画像", hint: "ふつうの写真", sp: "MJPGFREE", ext: ".jpg", icon: "🖼" },
+  gif: { label: "FreeGIF画像", hint: "動くGIF・バナー", sp: "MGIFFREE", ext: ".gif", icon: "🎞" },
+  pic: { label: "Free画像", hint: "ボタンなど", sp: "MDISPFREE", ext: "", icon: "🔘" },
+};
+let NW_KIND = "jpg";
+const codeOf = (k, n) => `%${(NK[k] || NK.jpg).sp}${n}-W%`;
+const BASE = {};   // お店ごとの画像のURLの頭（https://www.〜.com）
+function baseOf(st){
+  if(BASE[st]) return BASE[st];
+  for(const im of IMGS){ const u = ((im.nos || {})[st] || {}).url || ""; const m = u.match(/^(.+?)\/FreePIC\//); if(m) return BASE[st] = m[1]; }
+  return "";
+}
 const grpOf = k => GRPS.find(g => g[0] === k) || GRPS[0];
 const storesOf = k => grpOf(k)[3];
 const pad = n => String(n).padStart(2, "0");
@@ -124,8 +147,9 @@ function openPost(id){ if(BUSY) return; CUR = POSTS.find(p => p.id === id) || nu
 function previewHtml(title, body, store){
   const imgUrl = id => { const im = IMGS.find(x => String(x.id) === String(id)); const n = im && (im.nos || {})[store]; return n && n.url ? n.url : ""; };
   const b = String(body || "").replace(/\[\[画像:(\d+)\]\]/g, (m, id) => { const u = imgUrl(id); return u ? `<img src="${esc(u)}" style="max-width:100%">` : `<div style="background:#f3eef0;padding:16px;text-align:center;color:#999">［画像 ${id}］</div>`; })
-    .replace(/%[MN]?JPGFREE(\d+)(-W)?%/g, (m, n) => `<div style="background:#f3eef0;padding:16px;text-align:center;color:#999">［公式のJPG画像 ${n}番］</div>`)
-    .replace(/%[MN]?(?:GIF|DISP)FREE(\d+)(-W)?%/g, (m, n) => `<div style="background:#f3eef0;padding:8px;text-align:center;color:#999">［公式の画像 ${n}番］</div>`)
+    .replace(/%[MN]?(JPG|GIF|DISP)FREE(\d+)(-W)?%/g, (m, t, n) => {
+      const ext = t === "JPG" ? ".jpg" : t === "GIF" ? ".gif" : "", base = baseOf(store), name = t === "JPG" ? "JPG画像" : t === "GIF" ? "GIF画像" : "Free画像";
+      return base ? `<img src="${esc(base)}/FreePIC/Free${n}${ext}" alt="公式の${name} ${n}番" style="max-width:100%">` : `<div style="background:#f3eef0;padding:16px;text-align:center;color:#999">［公式の${name} ${n}番］</div>`; })
     .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
   return `<!doctype html><meta charset="utf-8"><body style="font-family:sans-serif;font-size:14px;line-height:1.6;padding:10px;margin:0"><div style="font-weight:900;font-size:15px;border-bottom:1px solid #eee;padding-bottom:6px;margin-bottom:8px">${String(title || "")}</div>${b}</body>`;
 }
@@ -143,12 +167,20 @@ function paintEditor(){
   el.innerHTML = `<h2>✏️ ${esc(grpOf(GRP)[1])} のインフォ ${p.id ? `<span class="st ${p.status}">${STLABEL[p.status] || p.status}</span>` : `<span class="st draft">新しい（まだ保存していません）</span>`}</h2>
     <label class="k">タイトル（一覧に出る1行）</label><input type="text" id="fTitle" value="${esc(p.title)}" maxlength="200" ${ro} oninput="paintPrev()" placeholder="例：1/2(土)のご予約について">
     <label class="k">本文（自由欄・HTMLそのまま。改行は &lt;br&gt;）</label>
-    <div class="tools">${CAN ? `<button class="btn btn-sm" onclick="addBr()" title="&lt;br&gt; がない行のおしりに &lt;br&gt; をつける">↵ 行のおしりに &lt;br&gt; をつける</button>` : ""}<span class="leg" style="margin:0">画像は下の「🖼 画像」から入れると、お店ごとの番号に自動でなります</span></div>
+    <div class="tools">${CAN ? `<button class="btn btn-sm" onclick="addBr()" title="&lt;br&gt; がない行のおしりに &lt;br&gt; をつける">↵ 行のおしりに &lt;br&gt; をつける</button>
+      <button class="btn btn-sm" onclick="wrapLink()" title="本文の中で文字（や画像のコード）をえらんでから押す">🔗 えらんだ所にリンク</button>` : ""}<span class="leg" style="margin:0">画像は下の「🖼 画像」から入れると、お店ごとの番号に自動でなります</span></div>
     <textarea id="fBody" ${ro} oninput="paintPrev()" placeholder="ここに本文">${esc(p.body)}</textarea>
-    <label class="k">🖼 画像 ${stores.length ? `<small class="leg">（入れると、${stores.map(s => SLABEL[s]).join("・")} の公式HPの「FreeJPG画像」の空いている番号に入ります）</small>` : ""}</label>
+    ${CAN ? `<details class="tagbox"><summary>🧩 タグを入れる（JPG・GIF・Free画像の番号／リンク）</summary>
+      <div class="tools">${Object.entries(NK).map(([k, x]) => `<button class="btn btn-sm" onclick="tagIns('${k}')">${x.icon} ${x.label}の番号</button>`).join("")}
+        <button class="btn btn-sm" onclick="tagIns('jpg', true)">🖼🔗 リンクつき画像</button><button class="btn btn-sm" onclick="wrapLink()">🔗 文字にリンク</button></div>
+      <div class="leg" style="margin:0">本文のカーソルの所に入ります。見本：${Object.values(NK).map(x => `<code>%${x.sp}番号-W%</code>`).join("・")}・<code>&lt;a href="URL" target="_blank"&gt;文字&lt;/a&gt;</code><br>
+        ⚠ 番号は<b>お店ごとにちがいます</b>。サクラGのように何店かに同じ文を入れるときは、下の「🖼 画像」からアップした画像（[[画像:番号]]）を使うと、お店ごとの番号に自動でなります。</div></details>` : ""}
+    <label class="k">🖼 画像 ${stores.length ? `<small class="leg">（入れると、${stores.map(s => SLABEL[s]).join("・")} の公式HPの「${NK[NW_KIND].label}」の空いている番号に入ります）</small>` : ""}</label>
     ${stores.length ? `<div class="imgs">${imgs.map(im => imgCard(im, stores)).join("") || `<span class="leg">まだありません</span>`}</div>
-      ${CAN ? `<div class="paste" id="pasteBox">📋 画像をコピーして、この画面で <b>Ctrl＋V</b>（本文の中で貼ってもOK）→ ${stores.length}店に入れて、本文のカーソルの所に入ります<br><button class="btn btn-sm" style="margin-top:6px" onclick="pickImg()">📁 ファイルから選ぶ</button></div>` : ""}
-      <div id="imgMsg" class="res"></div>` : `<div class="leg">求人ブログは保管だけなので、画像はここでは入れません。</div>`}
+      ${CAN ? `<div class="kinds">${Object.entries(NK).map(([k, x]) => `<button type="button" class="${NW_KIND === k ? "on" : ""}" onclick="setKind('${k}')">${x.icon} ${x.label}<small>${x.hint}</small></button>`).join("")}</div>
+      <div class="paste" id="pasteBox">📋 画像をコピーして、この画面で <b>Ctrl＋V</b>（本文の中で貼ってもOK）→ ${stores.length}店の「${NK[NW_KIND].label}」に入れて、本文のカーソルの所に入ります${NW_KIND === "gif" ? "（<b>GIFだけ</b>）" : ""}<br>
+        <button class="btn btn-sm" style="margin-top:6px" onclick="pickImg()">📁 ファイルから選ぶ</button> <button class="btn btn-sm" style="margin-top:6px" onclick="libOpen()">📚 アップずみの画像を見る</button></div>` : ""}
+      <div id="imgMsg" class="res"></div><div id="libArea"></div>` : `<div class="leg">求人ブログは保管だけなので、画像はここでは入れません。</div>`}
     <label class="k">👀 見本（${esc(SLABEL[stores[0]] || "")}${stores.length ? "で見たとき" : ""}）</label><iframe id="pvFrame" class="prev" sandbox></iframe>
     ${stores.length ? `<label class="k">⏰ 予約する日時（日本時間）</label><input type="datetime-local" id="fRun" value="${esc(toLocalInput(p.run_at))}" ${ro} style="max-width:260px">` : ""}
     ${CAN ? `<div class="acts"><button class="btn btn-primary" onclick="savePost()">💾 保存</button>
@@ -172,17 +204,62 @@ function imgCard(im, stores){
   const nos = im.nos || {}, first = stores.map(s => nos[s]).find(n => n && n.url);
   const lack = stores.filter(s => !(nos[s] && nos[s].no));
   return `<div class="im">${first ? `<img src="${esc(first.url)}?t=${Date.parse(im.created_at) || 0}" alt="">` : `<div style="height:90px;background:#f6f1f3"></div>`}
-    <div>${esc(im.label || "画像" + im.id)}</div>
-    <div class="leg" style="margin:0;font-size:10.5px">${stores.map(s => `${SLABEL[s]} ${nos[s] && nos[s].no ? nos[s].no + "番" : "—"}`).join("・")}</div>
+    <div><b>${esc(im.label || "画像" + im.id)}</b> <span class="leg" style="font-size:10.5px">[[画像:${im.id}]]</span></div>
+    <div class="leg" style="margin:0;font-size:10.5px">${stores.map(s => { const n = nos[s]; return n && n.no ? `${SLABEL[s]} ${n.no}番 <span title="${esc((NK[n.k] || NK.jpg).label)}">${esc(codeOf(n.k, n.no))}</span>` : `${SLABEL[s]} —`; }).join("<br>")}</div>
     ${lack.length ? `<div class="leg" style="color:#c0392b;margin:0">入っていない店：${lack.map(s => SLABEL[s]).join("・")}</div>` : ""}
-    ${CAN ? `<div class="bt"><button class="btn btn-sm" onclick="insTok(${im.id})">本文に入れる</button><button class="btn btn-sm" onclick="replaceImg(${im.id})" title="同じ番号のまま、画像だけ入れかえる">🔁 差し替え</button></div>` : ""}</div>`;
+    ${CAN ? `<div class="bt"><button class="btn btn-sm" onclick="insTok(${im.id})">本文に入れる</button><button class="btn btn-sm" onclick="insTokLink(${im.id})" title="押すとそのページが開く画像にする">🔗 リンクつきで</button><button class="btn btn-sm" onclick="replaceImg(${im.id})" title="同じ番号のまま、画像だけ入れかえる">🔁 差し替え</button></div>` : ""}</div>`;
 }
-function insTok(id){
+// 本文のカーソルの所に入れる（えらんでいた所は置きかえ）
+function insText(t){
   const ta = $("fBody"); if(!ta) return;
-  const tok = `[[画像:${id}]]<br>`, s = ta.selectionStart || ta.value.length;
-  ta.value = ta.value.slice(0, s) + tok + ta.value.slice(ta.selectionEnd || s);
-  ta.focus(); ta.selectionStart = ta.selectionEnd = s + tok.length; paintPrev();
+  const s = ta.selectionStart != null ? ta.selectionStart : ta.value.length, e = ta.selectionEnd != null ? ta.selectionEnd : s;
+  ta.value = ta.value.slice(0, s) + t + ta.value.slice(e);
+  ta.focus(); ta.selectionStart = ta.selectionEnd = s + t.length; paintPrev();
 }
+const linkWrap = (inner, url) => `<a href="${String(url).replace(/"/g, "&quot;")}" target="_blank">${inner}</a>`;
+function askUrl(){ const u = prompt("リンク先のURL（https://〜）"); if(u == null) return null; const v = u.trim(); if(!/^(https?:\/\/|\/|tel:|mailto:)/i.test(v)){ toast("URLは https:// から入れてください"); return null; } return v; }
+function insTok(id, url){ const tok = `[[画像:${id}]]`; insText((url ? linkWrap(tok, url) : tok) + "<br>"); }
+function insTokLink(id){ const u = askUrl(); if(u) insTok(id, u); }
+// 🔗 えらんだ文字（や画像のコード）にリンクをはる
+function wrapLink(){
+  const ta = $("fBody"); if(!ta) return;
+  const s = ta.selectionStart, e = ta.selectionEnd;
+  if(s == null || s === e){ toast("リンクにしたい文字を、本文の中でえらんで（なぞって）から押してください"); return; }
+  const u = askUrl(); if(!u) return;
+  ta.selectionStart = s; ta.selectionEnd = e; insText(linkWrap(ta.value.slice(s, e), u));
+}
+// 🧩 番号を決めてタグを入れる（その店の番号そのまま）
+function tagIns(k, withLink){
+  const n = prompt(`${NK[k].label}の番号（例：92）`); if(n == null) return;
+  if(!/^\d{1,3}$/.test(n.trim())){ toast("番号は数字で入れてください"); return; }
+  const code = codeOf(k, n.trim());
+  if(withLink){ const u = askUrl(); if(!u) return; insText(linkWrap(code, u) + "<br>"); } else insText(code + "<br>");
+}
+// 種類を切りかえ（書きかけの文は消さない）
+function keepForm(){ return { title: $("fTitle") ? $("fTitle").value : "", body: $("fBody") ? $("fBody").value : "", run: $("fRun") ? $("fRun").value : "" }; }
+function putForm(k){ if($("fTitle")) $("fTitle").value = k.title; if($("fBody")) $("fBody").value = k.body; if($("fRun")) $("fRun").value = k.run; paintPrev(); }
+function setKind(k){ if(BUSY || !NK[k]) return; const keep = keepForm(); NW_KIND = k; paintEditor(); putForm(keep); }
+// 📚 アップずみの画像（キャスト台帳と同じ：公式HPの一覧を読んで、番号つきで全部出す）
+async function libOpen(st){
+  const el = $("libArea"); if(!el) return;
+  const stores = storesOf(GRP); st = st || ($("libStore") && $("libStore").value) || stores[0];
+  const K = NK[NW_KIND];
+  el.innerHTML = `<div class="leg" style="margin-top:8px">⏳ ${esc(SLABEL[st])} の${K.label}を読んでいます…</div>`;
+  const r = await hpFn({ action: "free_jpg_upload", kind: NW_KIND, store: st, dry: true });
+  if(!r || !r.ok || !Array.isArray(r.used)){ el.innerHTML = `<div class="res"><span class="ng">⚠️ ${esc((r && r.error) || "読めませんでした")}</span></div>`; return; }
+  if(r.base) BASE[st] = r.base;
+  const mine = {}; IMGS.filter(i => i.grp === GRP).forEach(im => { const n = (im.nos || {})[st]; if(n && n.no && (n.k || "jpg") === NW_KIND) mine[n.no] = im.label || "画像" + im.id; });
+  el.innerHTML = `<div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>📚 ${esc(SLABEL[st])} の${K.label}（${r.used.length}枚・新しい番号から）</b>
+      ${stores.length > 1 ? `<select id="libStore" onchange="libOpen(this.value)">${stores.map(s => `<option value="${s}" ${s === st ? "selected" : ""}>${esc(SLABEL[s])}</option>`).join("")}</select>` : ""}
+      <button class="btn btn-sm btn-ghost" onclick="$('libArea').innerHTML=''">閉じる</button></div>
+    <div class="leg" style="margin:2px 0">「本文に入れる」で <b>${esc(codeOf(NW_KIND, "番号"))}</b> がカーソルの所に入ります。${stores.length > 1 ? `<b>この番号は ${esc(SLABEL[st])} のもの</b>です（ほかの店では同じ番号でも別の画像のことがあります）。` : ""}</div>
+    <div class="lib">${r.used.map(n => `<div class="c"><img loading="lazy" src="${esc(r.base || "")}/FreePIC/Free${n}${K.ext}" alt="">
+      <b>${n}番</b>${mine[n] ? `<div class="leg" style="margin:0;font-size:10.5px">${esc(mine[n])}</div>` : ""}
+      ${CAN ? `<button class="btn btn-sm" onclick="insText('${codeOf(NW_KIND, n)}<br>')">本文に入れる</button><button class="btn btn-sm btn-ghost" onclick="libLink(${n})">🔗 リンクつきで</button>` : ""}
+      <button class="btn btn-sm btn-ghost" onclick="navigator.clipboard.writeText('${codeOf(NW_KIND, n)}').then(() => toast('📋 コピーしました'))">📋 コピー</button></div>`).join("")}</div>`;
+  paintPrev();
+}
+function libLink(n){ const u = askUrl(); if(u) insText(linkWrap(codeOf(NW_KIND, n), u) + "<br>"); }
 function addBr(){
   const ta = $("fBody"); if(!ta) return;
   ta.value = ta.value.split("\n").map(l => !l.trim() || /<br\s*\/?>\s*$/i.test(l) ? (l.trim() ? l : "<br>") : l + "<br>").join("\n"); paintPrev();
@@ -190,6 +267,7 @@ function addBr(){
 // ---------- 画像（お店ごとに FreeJPG の空いている番号へ・差し替えは同じ番号に上書き） ----------
 async function prepImg(f){
   if(!f || !/^image\//.test(f.type)) throw new Error("画像のファイルを選んでください");
+  if(f.type === "image/gif"){ if(f.size > 3e6) throw new Error("GIF は3MBまでです"); return f; }   // GIF は動きが消えないようそのまま
   if(/^image\/(jpeg|png)$/.test(f.type) && f.size <= 2.5e6) return f;
   const url = URL.createObjectURL(f);
   try{
@@ -201,19 +279,24 @@ async function prepImg(f){
   }finally{ URL.revokeObjectURL(url); }
 }
 const b64Of = f => new Promise((ok, ng) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = () => ng(new Error("画像が読めませんでした")); r.readAsDataURL(f); });
-function pickImg(cb){ const i = document.createElement("input"); i.type = "file"; i.accept = "image/jpeg,image/png"; i.onchange = () => { if(i.files[0]) (cb || addImg)(i.files[0]); }; i.click(); }
+function pickImg(cb){ const i = document.createElement("input"); i.type = "file"; i.accept = "image/jpeg,image/png,image/gif"; i.onchange = () => { if(i.files[0]) (cb || addImg)(i.files[0]); }; i.click(); }
 async function addImg(file){
   if(!CAN || BUSY) return;
   const stores = storesOf(GRP); if(!stores.length) return;
+  const kind = NW_KIND;
+  if(kind === "gif" && file && file.type !== "image/gif"){ toast("FreeGIF画像には、GIFの画像を選んでください（ほかの画像は「FreeJPG画像」で）"); return; }
   let f; try{ f = await prepImg(file); }catch(e){ toast(e.message); return; }
-  const label = prompt("この画像の名前（あとで見分けるため。例：年始営業時間）", "") ; if(label == null) return;
+  const label = prompt(`この画像の名前（あとで見分けるため。例：年始営業時間）\n→ ${stores.map(s => SLABEL[s]).join("・")} の「${NK[kind].label}」に入れます`, "") ; if(label == null) return;
+  const lk = prompt("押したらページが開く画像にするときは、リンク先のURL（https://〜）\nリンクなしなら、空のまま OK", "");
+  const link = lk && lk.trim() ? lk.trim() : "";
+  if(link && !/^(https?:\/\/|\/|tel:|mailto:)/i.test(link)){ toast("URLは https:// から入れてください"); return; }
   BUSY = true; const msg = $("imgMsg"), nos = {}, ng = [];
   try{
     const b64 = await b64Of(f);
     for(const st of stores){
-      msg.innerHTML = `⏳ ${esc(SLABEL[st])} に入れています…（1店30秒くらい。閉じないでね）`;
-      const r = await hpFn({ action: "free_jpg_upload", kind: "jpg", store: st, file: { b64, type: f.type, name: f.name || "info.jpg" } });
-      if(r && r.no && (r.ok || /確かめられません/.test(r.error || ""))) nos[st] = { no: r.no, url: (r.tags || {}).url || "" };
+      msg.innerHTML = `⏳ ${esc(SLABEL[st])} の${esc(NK[kind].label)}に入れています…（1店30秒くらい。閉じないでね）`;
+      const r = await hpFn({ action: "free_jpg_upload", kind, store: st, file: { b64, type: f.type, name: f.name || "info.jpg" } });
+      if(r && r.no && (r.ok || /確かめられません/.test(r.error || ""))) nos[st] = { no: r.no, url: (r.tags || {}).url || "", k: kind };
       else ng.push(`${SLABEL[st]}：${(r && r.error) || "できませんでした"}`);
     }
     if(Object.keys(nos).length){
@@ -222,7 +305,7 @@ async function addImg(file){
       const keep = { title: $("fTitle").value, body: $("fBody").value, run: $("fRun") ? $("fRun").value : "" };
       paintEditor(); $("fTitle").value = keep.title; $("fBody").value = keep.body; if($("fRun")) $("fRun").value = keep.run;
       if(CARET){ const ta = $("fBody"); ta.selectionStart = CARET[0]; ta.selectionEnd = CARET[1]; } CARET = null;
-      insTok(row.id);
+      insTok(row.id, link);
     }
     $("imgMsg").innerHTML = (Object.keys(nos).length ? `<span class="ok">✅ ${Object.keys(nos).map(s => `${SLABEL[s]} ${nos[s].no}番`).join("・")} に入れて、本文に入れました（まだ保存していません）</span>` : "") + (ng.length ? `<div class="ng">⚠️ ${ng.map(esc).join("<br>")}</div>` : "");
   }finally{ BUSY = false; }
@@ -239,7 +322,7 @@ async function doReplace(id, file){
     const b64 = await b64Of(f);
     for(const st of stores){
       $("imgMsg").innerHTML = `⏳ ${esc(SLABEL[st])} の ${nos[st].no}番 を差し替えています…`;
-      const r = await hpFn({ action: "free_jpg_upload", kind: "jpg", store: st, no: nos[st].no, mode: "replace", file: { b64, type: f.type, name: f.name || "info.jpg" } });
+      const r = await hpFn({ action: "free_jpg_upload", kind: nos[st].k || "jpg", store: st, no: nos[st].no, mode: "replace", file: { b64, type: f.type, name: f.name || "info.jpg" } });
       out.push(r && r.ok ? `<span class="ok">✅ ${esc(SLABEL[st])} ${nos[st].no}番</span>` : `<span class="ng">⚠️ ${esc(SLABEL[st])}：${esc((r && r.error) || "できませんでした")}</span>`);
     }
     q(await sb.from("hp_news_imgs").update({ created_at: new Date().toISOString() }).eq("id", id));   // 見本の画像を読みなおすため
