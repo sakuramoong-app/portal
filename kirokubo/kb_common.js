@@ -133,7 +133,7 @@
   // 🔑 切りかえ（本番）のスイッチ：true にすると、内勤（Googleの内勤・共通アカウントの すや など）も 受付・精算・顧客台帳 を開けて直せる
   //    回収明細・集計・バックアップ・台帳の取りこみ・端末の登録は、ずっと店長・社長だけ
   const STAFF_OPEN = true;
-  const STAFF_PAGES = ["kiroku.html", "settle.html", "customers.html", "cashflow.html", "pickup.html"];   // 🌟 HPピックアップ（12/13：テンプレは内勤みんな）   // 💰 キャッシュフロー・キキララ（12/10）
+  const STAFF_PAGES = ["kiroku.html", "settle.html", "customers.html", "cashflow.html", "pickup.html", "news.html"];   // 📰 月初インフォ（12/15）   // 🌟 HPピックアップ（12/13：テンプレは内勤みんな）   // 💰 キャッシュフロー・キキララ（12/10）
   const PAGE = location.pathname.split("/").pop() || "index.html";
   const IS_BOSS = GOOGLE && ["manager", "owner"].includes(CLAIM.staff_role);
   // 🔑 名前で開けるページ（2026/11/19）：極門・五反田の売上は、店長・社長のほかに すや も（すやは極門だけ。ページの中で分ける）
@@ -186,7 +186,7 @@
   function nav(active){
     // 練習モードは、記録簿と精算だけ（練習のまま行き来する）
     if(PRACTICE) return `<nav class="kbnav">${[["kiroku.html","📒 記録簿（練習）"],["settle.html","💴 精算（練習）"]].map(([h,l])=>`<a href="${h}?practice=1" class="${h===active?"on":""}">${l}</a>`).join("")}</nav>`;
-    const all = [["kiroku.html","📒 記録簿"],["settle.html","💴 精算"],["index.html","📒 キャスト台帳"],["customers.html","👥 顧客台帳"],["cashflow.html","💰 キャッシュフロー"],["cashflow.html?kiki","🪙 キキララ"],["stats.html","📈 集計・分析"],["substores.html","⛓ 極門・五反田"],["pickup.html","🌟 HPピックアップ"],["backup.html","💾 バックアップ"]];
+    const all = [["kiroku.html","📒 記録簿"],["settle.html","💴 精算"],["index.html","📒 キャスト台帳"],["customers.html","👥 顧客台帳"],["cashflow.html","💰 キャッシュフロー"],["cashflow.html?kiki","🪙 キキララ"],["stats.html","📈 集計・分析"],["substores.html","⛓ 極門・五反田"],["pickup.html","🌟 HPピックアップ"],["news.html","📰 月初インフォ"],["backup.html","💾 バックアップ"]];
     const items = IS_BOSS ? all : all.filter(([h])=>h === "index.html" || (STAFF_OPEN && STAFF_PAGES.includes(h.split("?")[0])) || namedOK(h));   // 店長・社長は全部、ほかの内勤はキャスト台帳だけ
     // スマホでは、スマホで開けるページだけ（session_guard.js と同じ：受付・精算・キャスト台帳。回収明細は店長・社長）
     const phone = /iPhone|iPod|Android.+Mobile/i.test(navigator.userAgent) || matchMedia("(max-width:640px)").matches;

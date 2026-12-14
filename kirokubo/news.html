@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<script>try{if(localStorage.getItem("kbDarkMode")==="1"){var kbD=document.documentElement;kbD.classList.add("kb-dark","kb-pending");kbD.style.background="#17171B"}}catch(e){}</script><!-- dark mode early (no white flash) -->
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>月初インフォ│サクラG</title>
+<link rel="icon" type="image/png" href="fav_kiroku.png?v=1">
+<link rel="stylesheet" href="kb.css"><link rel="stylesheet" href="kb_theme.css?v=1">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/portal/session_guard.js"></script><!-- 退勤時刻で自動ログアウト -->
+<script src="kb_common.js?v=36"></script>
+<style>
+  body{font-size:14.5px;}
+  .wrap{max-width:1150px;}
+  .card{margin-bottom:14px;} .card h2{font-size:16px;margin:0 0 8px;}
+  .leg{font-size:12.5px;color:var(--sub);line-height:1.7;margin:0 0 8px}
+  .grps{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+  .grps button{font-family:inherit;font-weight:900;font-size:14px;border:2px solid #F2A7C3;background:#fff;color:#8A2950;border-radius:12px;padding:7px 14px;cursor:pointer}
+  .grps button small{display:block;font-weight:700;font-size:10.5px;color:#9C8B8F}
+  .grps button.on{background:#C2185B;border-color:#C2185B;color:#fff} .grps button.on small{color:#FFE3EE}
+  .cols{display:grid;grid-template-columns:300px 1fr;gap:14px;align-items:start}
+  @media (max-width:860px){ .cols{grid-template-columns:1fr} }
+  .plist .it{border:1.5px solid var(--line);border-radius:12px;padding:8px 10px;margin-bottom:6px;cursor:pointer;background:#fff}
+  .plist .it.on{border-color:#C2185B;box-shadow:0 0 0 2px #FFD6E5}
+  .plist .it b{display:block;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .st{display:inline-block;border-radius:99px;padding:1px 9px;font-size:11px;font-weight:900}
+  .st.draft{background:#F1ECEA;color:#6b5a5f} .st.scheduled{background:#E7F1FF;color:#1f5fa8} .st.done{background:#E8F7EE;color:#1e7b45} .st.error{background:#FFECEC;color:#c0392b}
+  .frm label.k{display:block;font-weight:800;font-size:13px;margin:10px 0 3px}
+  .frm input[type=text],.frm input[type=datetime-local],.frm textarea{font-family:inherit;font-size:14px;padding:7px 9px;border:1.5px solid #E0CCD3;border-radius:10px;width:100%;box-sizing:border-box}
+  .frm textarea{min-height:320px;resize:vertical;font-size:13px;line-height:1.6}
+  .tools{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+  .imgs{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}
+  .imgs .im{border:1.5px solid var(--line);border-radius:10px;padding:6px;width:150px;background:#fff;font-size:11.5px}
+  .imgs .im img{width:100%;height:90px;object-fit:cover;border-radius:6px;background:#f6f1f3}
+  .imgs .im .bt{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
+  .imgs .im .bt button{font-size:11px;padding:2px 6px}
+  .paste{border:2.5px dashed #F2A7C3;border-radius:12px;padding:12px;text-align:center;cursor:pointer;background:#FFF7FA;font-size:13px}
+  .prev{border:1.5px solid var(--line);border-radius:12px;background:#fff;width:100%;min-height:260px}
+  .res{font-size:12.5px;line-height:1.8;margin-top:6px}
+  .res .ng{color:#c0392b;font-weight:800} .res .ok{color:#1e7b45;font-weight:800}
+  .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="kbh"><h1>📰 月初インフォ</h1><div id="navArea" class="navinhead"></div></header>
+  <div id="gate" class="gate">読み込み中…</div>
+  <div id="main" style="display:none">
+    <div class="card">
+      <p class="leg" style="margin:0">公式HPの「ニュース・インフォメーション」に入れる文を、お店ごとに保管して、<b>日時を決めて予約</b>できます（例：1/1 12:00）。時間になったら、ロボットが「新規作成 → 掲載有効 → 保存 → 更新」まで入れます（1店ずつ・サクラGの5店は5分くらいで全部）。
+        50件いっぱいのときは、非公開（×）のいちばん古いものを消してから入れます。<br>
+        <b>サクラG</b>＝池袋・ラナ鶯谷・ラナ錦糸町・ドレス・ピーチの5店に同じ文。キューティー・18・極門はそれぞれ。<b>求人ブログ</b>は保管だけ（自動では入れません）。</p>
+    </div>
+    <div class="grps" id="grps"></div>
+    <div class="cols">
+      <div class="card"><h2>📂 保管しているインフォ</h2>
+        <div class="tools"><button class="btn btn-sm btn-primary" onclick="newPost()">＋ 新しく書く</button><button class="btn btn-sm" id="dupBtn" onclick="dupPost()" disabled>📄 コピーして新しく</button></div>
+        <div class="plist" id="plist"></div></div>
+      <div class="card frm" id="editor"></div>
+    </div>
+  </div>
+</div>
+<script>
+/* ============================================================
+   📰 月初インフォ（2026/12/15 店長・SQL 1043）
+   ・hp_news_posts（インフォ）／hp_news_imgs（画像：お店ごとの FreeJPG の番号）
+   ・本文の [[画像:ID]] は、入れるときにお店ごとの %MJPGFREE番号-W% になる
+   ・ロボット hp-shift-sync：nw_post（その1店に今すぐ）・nw_list（一覧）／free_jpg_upload（画像を空いている番号に・差し替え）
+   ・予約は cron（1分ごと）の nw_due
+   ============================================================ */
+const { sb, q, esc, toast } = KB;
+const $ = id => document.getElementById(id);
+const GRPS = [
+  ["sakurag", "サクラG", "池袋〜五反田の5店", ["sakuramoon", "lana_uguisu", "lana_kinshi", "dressgarden", "peachmoon"]],
+  ["cutie", "キューティー", "", ["cutie"]],
+  ["eighteen", "エイティーン", "", ["eighteen"]],
+  ["gokumon", "極門", "", ["gokumon"]],
+  ["kyujin", "求人ブログ", "保管だけ", []],
+];
+const SLABEL = { sakuramoon: "池袋", lana_uguisu: "ラナ鶯谷", lana_kinshi: "ラナ錦糸町", dressgarden: "ドレス", peachmoon: "ピーチ", cutie: "キューティー", eighteen: "18", gokumon: "極門" };
+const STLABEL = { draft: "下書き", scheduled: "⏰ 予約", done: "✅ 入れた", error: "⚠️ 入れられない店あり" };
+let GRP = "sakurag", POSTS = [], IMGS = [], CUR = null, CAN = false, BUSY = false;
+const grpOf = k => GRPS.find(g => g[0] === k) || GRPS[0];
+const storesOf = k => grpOf(k)[3];
+const pad = n => String(n).padStart(2, "0");
+const jstText = t => { if(!t) return ""; const d = new Date(new Date(t).getTime() + 9 * 3600000); return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`; };
+const toLocalInput = t => { if(!t) return ""; const d = new Date(new Date(t).getTime() + 9 * 3600000); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`; };
+const fromLocalInput = v => v ? new Date(v + ":00+09:00").toISOString() : null;   // 入れた日時は日本時間
+async function hpFn(body){
+  const { data, error } = await sb.functions.invoke("hp-shift-sync", { body });
+  let r = data;
+  if(error){ try{ r = await error.context.json(); }catch(e){ r = { ok: false, error: error.message }; } }
+  return r || { ok: false, error: "返事がありません" };
+}
+async function init(){
+  $("navArea").innerHTML = KB.nav("news.html");
+  if(!(await KB.staffSession())){ $("gate").innerHTML = `ログインしてください。<br><a class="btn btn-primary" style="display:inline-block;margin-top:12px" href="../index.html">🔑 ポータルへ</a>`; return; }
+  CAN = !!KB.CAN_EDIT;
+  const g = new URLSearchParams(location.search).get("g"); if(g && GRPS.some(x => x[0] === g)) GRP = g;
+  $("gate").style.display = "none"; $("main").style.display = "";
+  await loadAll();
+}
+async function loadAll(keepId){
+  POSTS = q(await sb.from("hp_news_posts").select("*").order("updated_at", { ascending: false }).range(0, 999)) || [];
+  IMGS = q(await sb.from("hp_news_imgs").select("*").order("id", { ascending: false }).range(0, 999)) || [];
+  const id = keepId != null ? keepId : CUR && CUR.id;
+  CUR = id ? POSTS.find(p => p.id === id) || null : CUR;
+  paint();
+}
+function paint(){
+  $("grps").innerHTML = GRPS.map(([k, l, s]) => `<button class="${k === GRP ? "on" : ""}" onclick="setGrp('${k}')">${esc(l)}${s ? `<small>${esc(s)}</small>` : ""}</button>`).join("");
+  const list = POSTS.filter(p => p.grp === GRP);
+  $("plist").innerHTML = list.map(p => `<div class="it ${CUR && CUR.id === p.id ? "on" : ""}" onclick="openPost(${p.id})"><b>${esc(p.title || "（タイトルなし）")}</b>
+    <span class="st ${p.status}">${STLABEL[p.status] || p.status}</span> <span class="leg">${p.run_at ? "予約 " + esc(jstText(p.run_at)) : ""}${p.memo ? "・" + esc(p.memo) : ""}</span></div>`).join("") || `<div class="leg">まだありません。「＋ 新しく書く」から。</div>`;
+  $("dupBtn").disabled = !CUR || !CUR.id;
+  paintEditor();
+}
+function setGrp(k){ if(BUSY) return; GRP = k; CUR = null; paint(); }
+function newPost(){ if(BUSY) return; CUR = { id: null, grp: GRP, title: "", body: "", run_at: null, status: "draft", result: {}, memo: "" }; paint(); }
+function dupPost(){ if(!CUR || BUSY) return; CUR = { id: null, grp: GRP, title: CUR.title, body: CUR.body, run_at: null, status: "draft", result: {}, memo: "" }; paint(); toast("コピーしました（まだ保存していません）"); }
+function openPost(id){ if(BUSY) return; CUR = POSTS.find(p => p.id === id) || null; paint(); }
+// ---------- 本文 → 見本（[[画像:ID]] は画像に） ----------
+function previewHtml(title, body, store){
+  const imgUrl = id => { const im = IMGS.find(x => String(x.id) === String(id)); const n = im && (im.nos || {})[store]; return n && n.url ? n.url : ""; };
+  const b = String(body || "").replace(/\[\[画像:(\d+)\]\]/g, (m, id) => { const u = imgUrl(id); return u ? `<img src="${esc(u)}" style="max-width:100%">` : `<div style="background:#f3eef0;padding:16px;text-align:center;color:#999">［画像 ${id}］</div>`; })
+    .replace(/%[MN]?JPGFREE(\d+)(-W)?%/g, (m, n) => `<div style="background:#f3eef0;padding:16px;text-align:center;color:#999">［公式のJPG画像 ${n}番］</div>`)
+    .replace(/%[MN]?(?:GIF|DISP)FREE(\d+)(-W)?%/g, (m, n) => `<div style="background:#f3eef0;padding:8px;text-align:center;color:#999">［公式の画像 ${n}番］</div>`)
+    .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+  return `<!doctype html><meta charset="utf-8"><body style="font-family:sans-serif;font-size:14px;line-height:1.6;padding:10px;margin:0"><div style="font-weight:900;font-size:15px;border-bottom:1px solid #eee;padding-bottom:6px;margin-bottom:8px">${String(title || "")}</div>${b}</body>`;
+}
+function paintPrev(){
+  const f = $("pvFrame"); if(!f || !CUR) return;
+  const st = storesOf(GRP)[0] || "";
+  f.srcdoc = previewHtml($("fTitle").value, $("fBody").value, st);
+}
+// ---------- 編集の画面 ----------
+function paintEditor(){
+  const el = $("editor");
+  if(!CUR){ el.innerHTML = `<h2>✏️ インフォ</h2><div class="leg">左から開くか、「＋ 新しく書く」を押してください。</div>`; return; }
+  const p = CUR, ro = CAN ? "" : "readonly", stores = storesOf(GRP), imgs = IMGS.filter(i => i.grp === GRP);
+  const res = p.result || {};
+  el.innerHTML = `<h2>✏️ ${esc(grpOf(GRP)[1])} のインフォ ${p.id ? `<span class="st ${p.status}">${STLABEL[p.status] || p.status}</span>` : `<span class="st draft">新しい（まだ保存していません）</span>`}</h2>
+    <label class="k">タイトル（一覧に出る1行）</label><input type="text" id="fTitle" value="${esc(p.title)}" maxlength="200" ${ro} oninput="paintPrev()" placeholder="例：1/2(土)のご予約について">
+    <label class="k">本文（自由欄・HTMLそのまま。改行は &lt;br&gt;）</label>
+    <div class="tools">${CAN ? `<button class="btn btn-sm" onclick="addBr()" title="&lt;br&gt; がない行のおしりに &lt;br&gt; をつける">↵ 行のおしりに &lt;br&gt; をつける</button>` : ""}<span class="leg" style="margin:0">画像は下の「🖼 画像」から入れると、お店ごとの番号に自動でなります</span></div>
+    <textarea id="fBody" ${ro} oninput="paintPrev()" placeholder="ここに本文">${esc(p.body)}</textarea>
+    <label class="k">🖼 画像 ${stores.length ? `<small class="leg">（入れると、${stores.map(s => SLABEL[s]).join("・")} の公式HPの「FreeJPG画像」の空いている番号に入ります）</small>` : ""}</label>
+    ${stores.length ? `<div class="imgs">${imgs.map(im => imgCard(im, stores)).join("") || `<span class="leg">まだありません</span>`}</div>
+      ${CAN ? `<div class="paste" id="pasteBox" tabindex="0" onclick="pickImg()">📁 ここを押して画像を選ぶ（または、ここを押して Ctrl＋V で貼る）→ ${stores.length}店に入れて、本文のカーソルの所に入ります</div>` : ""}
+      <div id="imgMsg" class="res"></div>` : `<div class="leg">求人ブログは保管だけなので、画像はここでは入れません。</div>`}
+    <label class="k">👀 見本（${esc(SLABEL[stores[0]] || "")}${stores.length ? "で見たとき" : ""}）</label><iframe id="pvFrame" class="prev" sandbox></iframe>
+    ${stores.length ? `<label class="k">⏰ 予約する日時（日本時間）</label><input type="datetime-local" id="fRun" value="${esc(toLocalInput(p.run_at))}" ${ro} style="max-width:260px">` : ""}
+    ${CAN ? `<div class="acts"><button class="btn btn-primary" onclick="savePost()">💾 保存</button>
+      ${stores.length ? `${p.status === "scheduled" ? `<button class="btn" onclick="unschedule()">⏹ 予約をやめる</button>` : `<button class="btn btn-primary" style="background:#1f5fa8" onclick="schedule()">⏰ この日時で予約する</button>`}
+      <button class="btn" onclick="postNow()">🚀 今すぐ入れる</button>` : ""}
+      ${p.id ? `<button class="btn btn-ghost" onclick="delPost()">🗑 消す</button>` : ""}</div>` : ""}
+    ${stores.length && p.id ? `<div class="res" id="resArea">${stores.map(s => { const r = res[s]; return `<div>${esc(SLABEL[s])}：${!r ? "まだ" : r.ok ? `<span class="ok">✅ 入れた（${esc(jstText(r.at))}・${esc(r.dnum || "")}）</span>${r.deleted ? `<span class="leg">　50件いっぱいだったので消した：${esc(r.deleted)}</span>` : ""}` : `<span class="ng">⚠️ ${esc(r.error || "入れられませんでした")}（${Number(r.tries) || 0}回目）</span>`}</div>`; }).join("")}</div>` : ""}`;
+  paintPrev();
+  const pb = $("pasteBox"); if(pb) pb.addEventListener("paste", e => { const it = [...(e.clipboardData || {}).items || []].find(x => /^image\//.test(x.type)); if(it){ e.preventDefault(); addImg(it.getAsFile()); } });
+}
+function imgCard(im, stores){
+  const nos = im.nos || {}, first = stores.map(s => nos[s]).find(n => n && n.url);
+  const lack = stores.filter(s => !(nos[s] && nos[s].no));
+  return `<div class="im">${first ? `<img src="${esc(first.url)}?t=${Date.parse(im.created_at) || 0}" alt="">` : `<div style="height:90px;background:#f6f1f3"></div>`}
+    <div>${esc(im.label || "画像" + im.id)}</div>
+    <div class="leg" style="margin:0;font-size:10.5px">${stores.map(s => `${SLABEL[s]} ${nos[s] && nos[s].no ? nos[s].no + "番" : "—"}`).join("・")}</div>
+    ${lack.length ? `<div class="leg" style="color:#c0392b;margin:0">入っていない店：${lack.map(s => SLABEL[s]).join("・")}</div>` : ""}
+    ${CAN ? `<div class="bt"><button class="btn btn-sm" onclick="insTok(${im.id})">本文に入れる</button><button class="btn btn-sm" onclick="replaceImg(${im.id})" title="同じ番号のまま、画像だけ入れかえる">🔁 差し替え</button></div>` : ""}</div>`;
+}
+function insTok(id){
+  const ta = $("fBody"); if(!ta) return;
+  const tok = `[[画像:${id}]]<br>`, s = ta.selectionStart || ta.value.length;
+  ta.value = ta.value.slice(0, s) + tok + ta.value.slice(ta.selectionEnd || s);
+  ta.focus(); ta.selectionStart = ta.selectionEnd = s + tok.length; paintPrev();
+}
+function addBr(){
+  const ta = $("fBody"); if(!ta) return;
+  ta.value = ta.value.split("\n").map(l => !l.trim() || /<br\s*\/?>\s*$/i.test(l) ? (l.trim() ? l : "<br>") : l + "<br>").join("\n"); paintPrev();
+}
+// ---------- 画像（お店ごとに FreeJPG の空いている番号へ・差し替えは同じ番号に上書き） ----------
+async function prepImg(f){
+  if(!f || !/^image\//.test(f.type)) throw new Error("画像のファイルを選んでください");
+  if(/^image\/(jpeg|png)$/.test(f.type) && f.size <= 2.5e6) return f;
+  const url = URL.createObjectURL(f);
+  try{
+    const img = await new Promise((ok, ng) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ng(new Error("画像が読めませんでした")); i.src = url; });
+    const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+    const cv = document.createElement("canvas"); cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
+    const cx = cv.getContext("2d"); cx.fillStyle = "#fff"; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(img, 0, 0, cv.width, cv.height);
+    return await new Promise(ok => cv.toBlob(b => ok(new File([b], "info.jpg", { type: "image/jpeg" })), "image/jpeg", 0.9));
+  }finally{ URL.revokeObjectURL(url); }
+}
+const b64Of = f => new Promise((ok, ng) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = () => ng(new Error("画像が読めませんでした")); r.readAsDataURL(f); });
+function pickImg(cb){ const i = document.createElement("input"); i.type = "file"; i.accept = "image/jpeg,image/png"; i.onchange = () => { if(i.files[0]) (cb || addImg)(i.files[0]); }; i.click(); }
+async function addImg(file){
+  if(!CAN || BUSY) return;
+  const stores = storesOf(GRP); if(!stores.length) return;
+  let f; try{ f = await prepImg(file); }catch(e){ toast(e.message); return; }
+  const label = prompt("この画像の名前（あとで見分けるため。例：年始営業時間）", "") ; if(label == null) return;
+  BUSY = true; const msg = $("imgMsg"), nos = {}, ng = [];
+  try{
+    const b64 = await b64Of(f);
+    for(const st of stores){
+      msg.innerHTML = `⏳ ${esc(SLABEL[st])} に入れています…（1店30秒くらい。閉じないでね）`;
+      const r = await hpFn({ action: "free_jpg_upload", kind: "jpg", store: st, file: { b64, type: f.type, name: f.name || "info.jpg" } });
+      if(r && r.no && (r.ok || /確かめられません/.test(r.error || ""))) nos[st] = { no: r.no, url: (r.tags || {}).url || "" };
+      else ng.push(`${SLABEL[st]}：${(r && r.error) || "できませんでした"}`);
+    }
+    if(Object.keys(nos).length){
+      const row = q(await sb.from("hp_news_imgs").insert({ grp: GRP, label: label.trim(), nos, created_by: KB.operatorName() }).select().single());
+      IMGS.unshift(row);
+      const keep = { title: $("fTitle").value, body: $("fBody").value, run: $("fRun") ? $("fRun").value : "" };
+      paintEditor(); $("fTitle").value = keep.title; $("fBody").value = keep.body; if($("fRun")) $("fRun").value = keep.run;
+      insTok(row.id);
+    }
+    $("imgMsg").innerHTML = (Object.keys(nos).length ? `<span class="ok">✅ ${Object.keys(nos).map(s => `${SLABEL[s]} ${nos[s].no}番`).join("・")} に入れて、本文に入れました（まだ保存していません）</span>` : "") + (ng.length ? `<div class="ng">⚠️ ${ng.map(esc).join("<br>")}</div>` : "");
+  }finally{ BUSY = false; }
+}
+function replaceImg(id){ pickImg(f => doReplace(id, f)); }
+async function doReplace(id, file){
+  if(!CAN || BUSY) return;
+  const im = IMGS.find(x => x.id === id); if(!im) return;
+  const nos = im.nos || {}, stores = storesOf(GRP).filter(s => nos[s] && nos[s].no);
+  if(!confirm(`「${im.label || "画像" + id}」を、同じ番号のまま新しい画像に差し替えます（${stores.map(s => `${SLABEL[s]} ${nos[s].no}番`).join("・")}）。\n公式HPですでにこの画像を使っている所も、新しい画像に変わります。よいですか？`)) return;
+  let f; try{ f = await prepImg(file); }catch(e){ toast(e.message); return; }
+  BUSY = true; const out = [];
+  try{
+    const b64 = await b64Of(f);
+    for(const st of stores){
+      $("imgMsg").innerHTML = `⏳ ${esc(SLABEL[st])} の ${nos[st].no}番 を差し替えています…`;
+      const r = await hpFn({ action: "free_jpg_upload", kind: "jpg", store: st, no: nos[st].no, mode: "replace", file: { b64, type: f.type, name: f.name || "info.jpg" } });
+      out.push(r && r.ok ? `<span class="ok">✅ ${esc(SLABEL[st])} ${nos[st].no}番</span>` : `<span class="ng">⚠️ ${esc(SLABEL[st])}：${esc((r && r.error) || "できませんでした")}</span>`);
+    }
+    q(await sb.from("hp_news_imgs").update({ created_at: new Date().toISOString() }).eq("id", id));   // 見本の画像を読みなおすため
+  }finally{ BUSY = false; }
+  const keep = { title: $("fTitle").value, body: $("fBody").value, run: $("fRun") ? $("fRun").value : "" };
+  await loadAll(); $("fTitle").value = keep.title; $("fBody").value = keep.body; if($("fRun")) $("fRun").value = keep.run; paintPrev();
+  $("imgMsg").innerHTML = "差し替え：" + out.join("　");
+}
+// ---------- 保存・予約・今すぐ ----------
+function formRow(){ return { grp: GRP, title: $("fTitle").value.trim(), body: $("fBody").value.replace(/\s+$/, ""), run_at: $("fRun") ? fromLocalInput($("fRun").value) : null, updated_by: KB.operatorName(), updated_at: new Date().toISOString() }; }
+async function writeRow(extra){
+  const row = Object.assign(formRow(), extra || {});
+  if(CUR && CUR.id){ q(await sb.from("hp_news_posts").update(row).eq("id", CUR.id)); return CUR.id; }
+  const r = q(await sb.from("hp_news_posts").insert(Object.assign({ status: "draft", created_by: KB.operatorName() }, row)).select().single());
+  return r.id;
+}
+async function savePost(){
+  if(!CAN || BUSY) return;
+  try{ const id = await writeRow(); toast("保存しました"); await loadAll(id); }catch(e){ toast("保存できませんでした：" + (e.message || e)); }
+}
+async function schedule(){
+  if(!CAN || BUSY) return;
+  const r = formRow();
+  if(!r.title){ toast("タイトルを入れてください"); return; }
+  if(!r.run_at){ toast("予約する日時を入れてください"); return; }
+  const past = Date.parse(r.run_at) <= Date.now();
+  if(!confirm(`${jstText(r.run_at)} に、${storesOf(GRP).map(s => SLABEL[s]).join("・")} の公式HPに入れる予約をします。${past ? "\n（もう過ぎている時間なので、1〜2分で入ります）" : ""}`)) return;
+  const res = {}; Object.entries((CUR && CUR.result) || {}).forEach(([k, v]) => { if(v && v.ok) res[k] = v; });   // うまくいかなかった店は、もう一度やる
+  try{ const id = await writeRow({ status: "scheduled", result: res }); toast("予約しました"); await loadAll(id); }catch(e){ toast("予約できませんでした：" + (e.message || e)); }
+}
+async function unschedule(){
+  if(!CAN || BUSY || !CUR || !CUR.id) return;
+  try{ const id = await writeRow({ status: "draft" }); toast("予約をやめました（下書きにもどしました）"); await loadAll(id); }catch(e){ toast("できませんでした：" + (e.message || e)); }
+}
+async function postNow(){
+  if(!CAN || BUSY) return;
+  const r = formRow(), stores = storesOf(GRP);
+  if(!r.title){ toast("タイトルを入れてください"); return; }
+  const done = Object.entries((CUR && CUR.result) || {}).filter(([k, v]) => v && v.ok).map(([k]) => k);
+  const todo = stores.filter(s => !done.includes(s));
+  if(!todo.length){ toast("もう全部のお店に入れてあります"); return; }
+  if(!confirm(`今すぐ ${todo.map(s => SLABEL[s]).join("・")} の公式HPに入れて「更新」まで押します。よいですか？`)) return;
+  let id;
+  try{ const res = {}; Object.entries((CUR && CUR.result) || {}).forEach(([k, v]) => { if(v && v.ok) res[k] = v; }); id = await writeRow({ result: res }); }catch(e){ toast("保存できませんでした：" + (e.message || e)); return; }
+  BUSY = true;
+  try{
+    for(const st of todo){
+      KB.busy(true, `${SLABEL[st]} に入れています…`);
+      const x = await hpFn({ action: "nw_post", id, store: st, by: KB.operatorName() });
+      if(!x || !x.ok) toast(`${SLABEL[st]}：${(x && x.error) || "入れられませんでした"}`);
+    }
+  }finally{ KB.busy(false); BUSY = false; }
+  await loadAll(id); toast("終わりました（下の結果を見てください）");
+}
+async function delPost(){
+  if(!CAN || BUSY || !CUR || !CUR.id) return;
+  if(!confirm(`「${CUR.title || "（タイトルなし）"}」を消しますか？（公式HPに入れた分は消えません）`)) return;
+  try{ q(await sb.from("hp_news_posts").delete().eq("id", CUR.id)); CUR = null; toast("消しました"); await loadAll(); }catch(e){ toast("消せませんでした：" + (e.message || e)); }
+}
+init().catch(e => { $("gate").style.display = ""; $("gate").textContent = "読みこめませんでした：" + (e.message || e) + "（SQL 1043 を実行しましたか？）"; });
+</script>
+</body>
+</html>
