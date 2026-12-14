@@ -46,6 +46,12 @@
   .lib .c button{width:100%;font-size:11px;padding:2px 4px;margin-top:3px}
   .paste{border:2.5px dashed #F2A7C3;border-radius:12px;padding:12px;text-align:center;cursor:pointer;background:#FFF7FA;font-size:13px}
   .mtabs{display:flex;gap:6px;margin:0 0 12px;border-bottom:2px solid #F2A7C3}
+  .ovrow{display:grid;grid-template-columns:110px 1fr auto;gap:8px;align-items:center;border-bottom:1px dashed var(--line);padding:6px 0}
+  .ovrow .th{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}
+  .ovrow .th div{flex:0 0 auto;text-align:center;font-size:11px;font-weight:800;cursor:pointer}
+  .ovrow .th img{display:block;width:150px;height:52px;object-fit:cover;border-radius:5px;background:#f6f1f3;border:2px solid transparent}
+  .ovrow .th div:hover img{border-color:#C2185B}
+  .ovrow .th .lk{color:#1f5fa8;font-weight:700}
   .mtabs button{font-family:inherit;font-weight:900;font-size:15px;border:2px solid #F2A7C3;border-bottom:none;background:#fff;color:#8A2950;border-radius:12px 12px 0 0;padding:7px 18px;cursor:pointer}
   .mtabs button.on{background:#C2185B;border-color:#C2185B;color:#fff}
   .slrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0;font-size:13.5px}
@@ -83,6 +89,10 @@
     </div>
     </div>
     <div id="tabSlider" style="display:none">
+      <div class="card"><h2>👀 いまのスライダー（お店ごと）</h2>
+        <div class="slrow"><label><input type="radio" name="ovDev" value="pc" checked onchange="slOvLoad()"> 💻 PC</label><label><input type="radio" name="ovDev" value="smt" onchange="slOvLoad()"> 📱 スマホ</label>
+          <button class="btn btn-sm" onclick="slOvLoad(true)">🔄 読みなおす</button><span class="leg" style="margin:0">画像を押すと、下の「新しい画像を入れる」でその店のその番号を差し替えにします</span></div>
+        <div id="slOv"></div></div>
       <div class="card"><h2>🖼 新しい画像を入れる <small class="leg">（トップページのスライダー・PCとスマホ）</small></h2>
         <div class="paste" id="slPaste">📋 画像をコピーして、この画面で <b>Ctrl＋V</b> <button class="btn btn-sm" onclick="slPick()">📁 ファイルから選ぶ</button><div id="slPrev"></div></div>
         <div class="slrow"><b>入れかた</b>
@@ -434,7 +444,44 @@ function slInit(){
   if(slInited) return; slInited = true;
   $("slStores").innerHTML = SL_STORES.map(s => `<label><input type="checkbox" class="slSt" value="${s}"> ${esc(SLABEL[s])}</label>`).join(" ");
   $("slLStore").innerHTML = SL_STORES.map(s => `<option value="${s}">${esc(SLABEL[s])}</option>`).join("");
+  slOvLoad();   // 開いたら、8店の今のスライダーをまとめて読む
   slPaintMode();
+}
+// 👀 いまのスライダー（お店ごと・8店まとめて読む。読んだものはこの画面にとっておく）
+const SL_OV = { pc: {}, smt: {} };
+async function slOvLoad(force){
+  const dev = (document.querySelector('input[name="ovDev"]:checked') || {}).value || "pc", box = SL_OV[dev];
+  if(force) SL_STORES.forEach(s => { delete box[s]; });
+  slOvPaint();
+  await Promise.all(SL_STORES.filter(s => !box[s]).map(async s => {
+    box[s] = { loading: true }; slOvPaint();
+    const r = await slCall({ action: "sl_list", store: s, dev });
+    box[s] = r && r.ok ? { items: r.items || [], max: r.max || 12, at: Date.now() } : { error: (r && r.error) || "読めませんでした" };
+    slOvPaint();
+  }));
+}
+function slOvPaint(){
+  const el = $("slOv"); if(!el) return;
+  const dev = (document.querySelector('input[name="ovDev"]:checked') || {}).value || "pc", box = SL_OV[dev];
+  el.innerHTML = SL_STORES.map(s => { const b = box[s];
+    return `<div class="ovrow"><b>${esc(SLABEL[s])}${b && b.items ? `<br><small class="leg">${b.items.length}枚</small>` : ""}</b>
+      <div class="th">${!b || b.loading ? `<span class="leg">⏳ 読んでいます…</span>` : b.error ? `<span class="ng" style="color:#c0392b">⚠️ ${esc(b.error)}</span>`
+        : b.items.map((it, i) => `<div onclick="slOvPick('${s}',${i + 1})" title="${esc(it.link ? "リンク：" + it.link : "リンクなし")}"><img src="${esc(it.url)}?t=${b.at}" alt="" loading="lazy">${i + 1}番${it.link ? ` <span class="lk">🔗</span>` : ""}</div>`).join("") || `<span class="leg">まだ1枚もありません</span>`}</div>
+      ${b && b.items ? `<button class="btn btn-sm btn-ghost" onclick="slOvEdit('${s}','${dev}')">✏️ 並べかえ</button>` : "<span></span>"}</div>`; }).join("");
+}
+function slOvPick(st, n){
+  slCheck("none"); const c = document.querySelector(`.slSt[value="${st}"]`); if(c) c.checked = true;
+  const dev = (document.querySelector('input[name="ovDev"]:checked') || {}).value || "pc";
+  $("slPc").checked = true; $("slSmt").checked = dev === "smt" || $("slSmt").checked;
+  const r = document.querySelector('input[name="slMode"][value="replace"]'); r.checked = true; slPaintMode(); $("slNo").value = n;
+  $("slPaste").scrollIntoView({ behavior: "smooth", block: "center" });
+  toast(`${SLABEL[st]} の ${n}番を差し替えにしました。ほかの店も同じにするときはチェックを足してね`);
+}
+function slOvEdit(st, dev){
+  const b = SL_OV[dev][st]; if(!b || !b.items) return;
+  $("slLStore").value = st; $("slLDev").value = dev;
+  SL_LIST = { st, dev, max: b.max, items: b.items.map(it => Object.assign({}, it, { del: false, link0: it.link })) };
+  slPaintList(); $("slList").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 function slPaintMode(){
   const m = (document.querySelector('input[name="slMode"]:checked') || {}).value;
@@ -496,6 +543,7 @@ async function slRun(){
       paint();
     }
   }finally{ SL_BUSY = false; }
+  rows.forEach(r => { delete SL_OV[r.d][r.s]; }); slOvLoad();   // 入れた店は読みなおす
   const ng = rows.filter(r => !r.ok).length;
   toast(ng ? `終わりました（${ng}こ うまくいきませんでした。下を見てください）` : "ぜんぶ入れました ✅");
 }
@@ -532,7 +580,7 @@ async function slSaveOrder(){
   SL_BUSY = true; $("slOrdRes").innerHTML = "⏳ 入れています…（1〜2分）";
   let x;
   try{ x = await slCall({ action: "sl_apply", store: L.st, dev: L.dev, op: { kind: "order", order: keep.map(it => ({ no: it.no, link: it.link.trim() })) } }); }finally{ SL_BUSY = false; }
-  if(x && x.ok){ toast("入れました ✅"); SL_LIST = { st: L.st, dev: L.dev, max: L.max, items: (x.items || []).map(it => Object.assign({}, it, { del: false, link0: it.link })) }; slPaintList(); $("slOrdRes").innerHTML = `<span class="ok">✅ 入れました</span>`; }
+  if(x && x.ok){ SL_OV[L.dev][L.st] = { items: x.items || [], max: L.max, at: Date.now() }; slOvPaint(); toast("入れました ✅"); SL_LIST = { st: L.st, dev: L.dev, max: L.max, items: (x.items || []).map(it => Object.assign({}, it, { del: false, link0: it.link })) }; slPaintList(); $("slOrdRes").innerHTML = `<span class="ok">✅ 入れました</span>`; }
   else $("slOrdRes").innerHTML = `<span class="ng">⚠️ ${esc((x && x.error) || "できませんでした")}</span>`;
 }
 init().catch(e => { $("gate").style.display = ""; $("gate").textContent = "読みこめませんでした：" + (e.message || e) + "（SQL 1043 を実行しましたか？）"; });
