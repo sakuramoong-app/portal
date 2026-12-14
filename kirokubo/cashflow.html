@@ -47,6 +47,7 @@
   .ed{border:none;background:none;cursor:pointer;font-size:14px;padding:2px 4px}
   .seg{display:inline-flex;border:1.5px solid var(--line);border-radius:99px;overflow:hidden;background:#fff;}
   .seg button{border:none;background:none;font-family:inherit;font-weight:800;font-size:13px;padding:7px 14px;color:var(--sub);cursor:pointer;} .seg button.on{background:var(--pink);color:#fff;}
+.howto{background:#F6FAFF;border:1.5px solid #BBD5F2;border-radius:12px;padding:6px 12px;margin:8px 0;font-size:13px;line-height:1.7} .howto summary{cursor:pointer;font-weight:800;color:#2f5f9a} .howto ol{margin:6px 0 2px 1.2em;padding:0} .howto li{margin:3px 0}
 </style>
 </head>
 <body>
@@ -61,6 +62,7 @@
       <button class="btn btn-ghost btn-sm" onclick="PER = perOf(KB.bizDateOf()); paint()">今</button>
       <button class="btn btn-ghost btn-sm" onclick="exportCsv()">📥 この期間をエクセル（CSV）で保存</button>
     </div>
+    <div id="howto"></div>
     <div id="area"></div>
   </div>
 </div>
@@ -139,7 +141,27 @@ async function load(){
   catch(e){ ERR = String((e && e.message) || e); }
   paint();
 }
+// 📖 かんたんな使い方（12/14 店長：それぞれの上に）。開いたか閉じたかは、この端末で覚える
+const HOWTO = {
+  cf: `<ol>
+    <li><b>お金が出たら</b>（タクシー・買い物など）：下の「＋ 入れる」で <b>🔻 出た</b> → 領収書の日付・キャスト名・収支内容（ボタンで選べる）・購入先・金額 →「＋ 入れる」</li>
+    <li><b>売上金から補充したら</b>：<b>🔺 補充</b> → 売上の日付・金額 →「＋ 入れる」。回収明細で「キャッシュフロー補充」にしたものは、上の 📦 に出るので「✅ 受け取った」を押すだけ</li>
+    <li><b>回収明細で 🚃 交通費・プラス に ✓</b> したものは、自動で「出た」に入ります（手で入れなくてOK）</li>
+    <li><b>締めのとき</b>：キャッシュフローのお金を数えて、「今の残高」と同じなら、いちばん下の「✅ …確認した」ボタンを押す（日付サインがつく）。ちがうときは押さずに 📝 メモに書く</li>
+    <li>まちがえたら、その行の ✏️ で直す・🗑 で消す。社長に渡すときは、半月にして「📥 エクセル（CSV）で保存」</li></ol>`,
+  kiki: `<ol>
+    <li><b>キキララは手で入れません。</b>記録簿の日払い（キキララから）・精算の「🪙 キキララから立て替え」から、自動で出ます</li>
+    <li><b>売上金からキキララへ返したら</b>：「まだ返していない」の行の「✅ 返金完了」を押す（回収明細の 🪙 キキララで押しても同じ）</li>
+    <li><b>締めのとき</b>：キキララのお金を数えて、「今のキキララ（あるはずの額）」と同じなら、いちばん下の「✅ …確認した」ボタンを押す。ちがうときは押さずに 📝 メモに書く</li>
+    <li>計算：基本 4万円 − まだ返していない日払いなど ＋ 売上金から立て替え中 ＝ あるはずの額</li></ol>`,
+};
+function howtoPaint(){
+  const el = $("howto"); if(!el) return;
+  const k = TAB === "kiki" ? "kiki" : "cf", open = localStorage.getItem("cfHowto_" + k) !== "0";
+  el.innerHTML = `<details class="howto" ${open ? "open" : ""} ontoggle="localStorage.setItem('cfHowto_${k}', this.open ? '1' : '0')"><summary>📖 かんたんな使い方（${k === "kiki" ? "キキララ" : "キャッシュフロー"}）</summary>${HOWTO[k]}</details>`;
+}
 function paint(){
+  howtoPaint();
   $("perLabel").textContent = perText();
   if(ERR){ $("area").innerHTML = `<div class="warn">読めませんでした：${esc(ERR)}${/kb_cash_ledger/.test(ERR) ? "（SQL 1025 は実行ずみ？）" : ""}</div>`; return; }
   $("area").innerHTML = TAB === "cf" ? cfHtml() : kikiHtml();
