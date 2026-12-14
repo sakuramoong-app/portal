@@ -504,6 +504,24 @@ async function readAllT(t){
   }
   return out;
 }
+// 💰 キャッシュフロー（キャッシュフローのページと同じ並び・残高。キキララは入れない）2026/12/14
+async function cashflowSheet(){
+  const rows = [];
+  for(let from = 0; ; from += 1000){
+    const r = await sb.from("kb_cash_ledger").select("id,d,kind,memo,shop,amount").eq("book", "cf").order("d").order("id").range(from, from + 999);
+    if(r.error) throw r.error;
+    rows.push(...(r.data || [])); if(!r.data || r.data.length < 1000) break;
+  }
+  if(!rows.length) return null;
+  let bal = 0;
+  const aoa = [["日付", "収支内容", "購入先", "出た（借方）", "補充（貸方）", "残高", "確認サイン"]];
+  rows.filter(x => x.kind !== "skip").forEach(x => {
+    const a = Number(x.amount) || 0;
+    if(x.kind === "in") bal += a; else if(x.kind === "out") bal -= a;
+    aoa.push(x.kind === "check" ? [x.d, "", "", "", "", bal, x.memo || ""] : [x.d, x.memo || "", x.shop || "", x.kind === "out" ? a : "", x.kind === "in" ? a : "", bal, ""]);
+  });
+  return ["キャッシュフロー", aoa, [12, 30, 18, 12, 12, 12, 22], "キャッシュフロー（出た・補充・残高・確認サイン。キャッシュフローのページと同じ）"];
+}
 async function exportAll(){
   if(typeof XLSX === "undefined"){ toast("エクセルを作る部品が読めませんでした。ページを開きなおしてください"); return; }
   const btn = event && event.target; if(btn) btn.disabled = true;
@@ -532,6 +550,7 @@ async function exportAll(){
       try{ liveYm = fromYm; await loadLive(); money = moneySheets(d => ymOf(d) >= fromYm); }
       finally{ liveYm = keepYm; await loadLive(); }
     } else money = moneySheets(d => isLive(ymOf(d)));
+    try{ const cf = await cashflowSheet(); if(cf) money.push(cf); }catch(e){}   // 💰 12/14 店長：キャッシュフローも同じエクセルに（記録簿と同じ受け取り方）
     money.forEach(([nm]) => names.add("💴" + nm));
     const mtoc = money.map(([nm, aoa, w, what]) => ["💴 お金のまとめ（計算したもの）", "💴" + nm, what, Math.max(0, aoa.length - 1), ""]);
     const head = [["サクラG 全部のデータ（個人情報なし）"], ["作った日時", new Date().toLocaleString("ja-JP")], ["作った人", KB.operatorName()],
