@@ -156,7 +156,7 @@ function resHtml(r){
   if(!r || !r.ok) return `<div class="ng">⚠️ ${esc((r && r.error) || "うまくいきませんでした")}</div>`;
   if(r.skip) return `<div>${esc(r.skip)}</div>`;
   const pk = (r.added && r.added.length ? r.added.map(a => ({ name: a.name, title: a.title, why: "入れました" + (a.img === "なし" ? "（⚠️写真が出ていないかも）" : "") })) : (r.picks || []));
-  return `${(r.already || []).length ? `<div>今日もう入っている：${r.already.map(a => esc(a.name)).join("、")}</div>` : ""}
+  return `${(r.already || []).length ? `<div>今日もう入っている：${r.already.map(a => esc(a.name) + (CAN && r.store && a.dnum ? ` <button class="btn btn-sm" style="padding:1px 8px;font-size:11.5px" onclick="swapOpen('${r.store}','${esc(a.dnum)}')">🔁 差し替え</button>` : "")).join("、")}</div><div id="swap_${r.store}"></div>` : ""}
     ${pk.map(p => `<div class="pk"><b>${esc(p.name)}</b>　${esc(p.title)}<div class="why">${esc(p.why || "")}</div>${p.body ? `<div class="bd">${esc(p.body)}</div>` : ""}</div>`).join("") || "<div>今日入れる子はいません（枠がうまっている・出勤の子がいない）</div>"}
     ${(r.hide || []).length && !r.live ? `<div>×にする予定：${r.hide.map(h => esc(h.name)).join("、")}</div>` : ""}
     ${(r.hidden || []).length ? `<div>×にした：${r.hidden.map(h => esc(h.name)).join("、")}</div>` : ""}
@@ -169,7 +169,7 @@ function resHtml(r){
 }
 async function plan(k){
   $("res_" + k).innerHTML = "⏳ 公式HPの管理画面を見ています…";
-  const r = await hpFn({ action: "pk_plan", store: k, by: KB.operatorName() });
+  const r = await hpFn({ action: "pk_plan", store: k, by: KB.operatorName() }); PLAN[k] = r;
   $("res_" + k).innerHTML = resHtml(r);
 }
 async function runNow(k){
@@ -179,6 +179,44 @@ async function runNow(k){
   try{ const r = await hpFn({ action: "pk_run", store: k, by: KB.operatorName() }); $("res_" + k).innerHTML = resHtml(r); if(r && r.ok && !r.skip) toast("入れました"); else if(r && !r.ok) toast("入れられませんでした：" + (r.error || "")); }
   finally{ KB.busy(false); }
   paintLog();
+}
+// ---------- 🔁 差し替え（12/15 店長）：今日もう入っている子を、えらんだ子に今すぐ入れかえる（えらんだお店ぜんぶ・同じ枠のまま） ----------
+const PLAN = {};
+const todayBiz = () => KB.bizDateOf();
+async function swapOpen(k, dnum){
+  const r = PLAN[k] || {}, a = (r.already || []).find(x => x.dnum === dnum); if(!a) return;
+  const log = a.id ? (q(await sb.from("hp_pickup_log").select("store_key,dnum,cast_name,on_hp").eq("cast_id", a.id).eq("biz_date", todayBiz())) || []).filter(l => l.on_hp !== false) : [];
+  const st = [{ store_key: k, dnum, cast_name: a.name }].concat(log.filter(l => !(l.store_key === k && l.dnum === dnum)));
+  const today = (r.cands || []).filter(c => c.id && c.id !== a.id), tIds = new Set(today.map(c => c.id));
+  const others = castsOf(k).filter(c => c.id !== a.id && !tIds.has(c.id));
+  $("swap_" + k).innerHTML = `<div class="pk" style="border-color:#2f7fd0;background:#F4F9FF">
+    <b>🔁 ${esc(a.name)} を差し替える</b>
+    <div style="margin:6px 0"><select id="swTo_${k}" style="max-width:100%"><option value="">（差し替える子をえらぶ）</option>
+      ${today.length ? `<optgroup label="今日の出勤（テンプレあり）">${today.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("")}</optgroup>` : ""}
+      <optgroup label="ほかの子">${others.map(c => `<option value="${esc(c.id)}">${esc(c.official_name || c.temp_name || c.id)}${c.alias ? `（${esc(c.alias)}）` : ""}</option>`).join("")}</optgroup></select></div>
+    <div class="why">どのお店を差し替える？（今日 ${esc(a.name)} が入っているお店）</div>
+    ${st.map((s, i) => `<label style="display:block"><input type="checkbox" class="swSt_${k}" value="${esc(s.store_key)}|${esc(s.dnum)}" checked> ${esc(labelOf(s.store_key))}<span class="why">（${esc(s.cast_name || "")}）</span></label>`).join("")}
+    <div class="btns"><button class="btn btn-sm btn-primary" onclick="swapRun('${k}')">🔁 今すぐ差し替える</button><button class="btn btn-sm" onclick="$('swap_${k}').innerHTML=''">やめる</button></div>
+    <div id="swRes_${k}"></div></div>`;
+}
+async function swapRun(k){
+  if(!CAN) return;
+  const to = $("swTo_" + k).value, sel = [...document.querySelectorAll(".swSt_" + k)].filter(x => x.checked).map(x => x.value.split("|"));
+  if(!to){ toast("差し替える子をえらんでください"); return; }
+  if(!sel.length){ toast("お店をえらんでください"); return; }
+  const nm = $("swTo_" + k).selectedOptions[0].textContent;
+  if(!confirm(`${sel.map(s => labelOf(s[0])).join("・")} のピックアップを、今すぐ「${nm}」に差し替えて、公式HPを更新します。よいですか？`)) return;
+  const out = [];
+  KB.busy(true, "差し替えています…");
+  try{
+    for(const [st, dn] of sel){
+      KB.busy(true, labelOf(st) + " を差し替えています…");
+      const r = await hpFn({ action: "pk_swap", store: st, dnum: dn, to, by: KB.operatorName() });
+      out.push(r && r.ok ? `✅ ${esc(labelOf(st))}：${esc(r.from)} → <b>${esc(r.to)}</b>${r.published === false ? "（更新は確かめられませんでした）" : ""}` : `<span class="ng">⚠️ ${esc(labelOf(st))}：${esc((r && r.error) || "できませんでした")}</span>`);
+      $("swRes_" + k).innerHTML = out.join("<br>");
+    }
+  }finally{ KB.busy(false); }
+  toast("差し替えが終わりました"); paintLog();
 }
 // ---------- テンプレ ----------
 function castsOf(k){
@@ -284,8 +322,8 @@ async function paintLog(){
   $("logArea").innerHTML = log.length ? `<table><tr><th>日</th><th>お店</th><th>名前</th><th>タイトル</th><th>状態</th><th>だれ</th><th>メモ</th></tr>${log.map(l => `<tr><td>${esc(md(l.biz_date))}</td><td>${esc(labelOf(l.store_key))}</td><td>${esc(l.cast_name)}</td><td>${esc(l.title)}</td><td>${l.on_hp ? "公開" : "×"}${CAN && l.on_hp && l.biz_date >= keepDay() ? `<br><button class="btn btn-sm" onclick="redo('${esc(l.store_key)}','${esc(l.dnum)}','${esc(l.cast_name)}',this)">📝 テンプレで書きなおす</button>` : ""}</td><td class="k-${esc(l.kind)}">${esc(KIND[l.kind] || l.kind)}</td><td>${esc(l.note || "")}</td></tr>`).join("")}</table>` : `<div class="leg">まだ記録がありません（「🔍 今日だれになるか見る」を押すと、今の公式HPの分が入ります）</div>`;
   const runs = q(await sb.from("hp_pickup_runs").select("*").order("id", { ascending: false }).limit(30)) || [];
   $("runArea").innerHTML = runs.length ? `<table><tr><th>いつ</th><th>お店</th><th>しごと</th><th>結果</th></tr>${runs.map(r => { const d = r.detail || {};
-    const txt = d.error ? "⚠️ " + d.error : d.skip ? d.skip : r.kind === "redo" ? `書きなおし：${d.name || ""}「${d.title || ""}」` : (d.added || []).length || (d.hidden || []).length ? `入れた：${(d.added || []).map(a => a.name).join("、") || "なし"}／×：${(d.hidden || []).map(a => a.name).join("、") || "なし"}` : (d.stores || []).length ? d.stores.map(s => `${s.label}：${(s.swapped || []).map(x => x.from + "→" + x.to).join("、")}${s.error ? " ⚠️" + s.error : ""}${(s.notes || []).join(" ")}`).join(" ／ ") : d.live === false ? "ためし" : "入れる子なし";
-    return `<tr><td>${esc(hm(r.at))}</td><td>${esc(r.store_key ? labelOf(r.store_key) : "全部")}</td><td>${esc({ daily: "毎朝", manual: "今すぐ", check: "欠勤チェック", redo: "書きなおし" }[r.kind] || r.kind)}</td><td>${r.ok ? "" : "⚠️ "}${esc(txt)}</td></tr>`; }).join("")}</table>` : `<div class="leg">まだありません</div>`;
+    const txt = d.error ? "⚠️ " + d.error : d.skip ? d.skip : r.kind === "swap" ? `差し替え：${d.from || ""} → ${d.to || ""}` : r.kind === "redo" ? `書きなおし：${d.name || ""}「${d.title || ""}」` : (d.added || []).length || (d.hidden || []).length ? `入れた：${(d.added || []).map(a => a.name).join("、") || "なし"}／×：${(d.hidden || []).map(a => a.name).join("、") || "なし"}` : (d.stores || []).length ? d.stores.map(s => `${s.label}：${(s.swapped || []).map(x => x.from + "→" + x.to).join("、")}${s.error ? " ⚠️" + s.error : ""}${(s.notes || []).join(" ")}`).join(" ／ ") : d.live === false ? "ためし" : "入れる子なし";
+    return `<tr><td>${esc(hm(r.at))}</td><td>${esc(r.store_key ? labelOf(r.store_key) : "全部")}</td><td>${esc({ daily: "毎朝", manual: "今すぐ", check: "欠勤チェック", redo: "書きなおし", swap: "差し替え" }[r.kind] || r.kind)}</td><td>${r.ok ? "" : "⚠️ "}${esc(txt)}</td></tr>`; }).join("")}</table>` : `<div class="leg">まだありません</div>`;
 }
 init().catch(e => { $("gate").style.display = ""; $("gate").textContent = "読みこめませんでした：" + (e.message || e) + "（SQL 1032 を実行しましたか？）"; });
 </script>
