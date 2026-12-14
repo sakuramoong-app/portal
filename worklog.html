@@ -305,7 +305,7 @@ function renderShare(){
     <div class="card shgoal"><div class="card-h" style="cursor:default"><span>🎯 全体の目標</span></div><div class="card-b show"><img class="shmap" src="sakura_map.png?v=6" alt="サクラムーン アプリ全体の地図" title="押すと大きく見られます" onclick="wZoom(this.src)">${shGoalImgsHtml()}${g.map(shRowHtml).join("") || `<div class="none">（まだありません）</div>`}${shAddHtml(shApp())}</div></div>
     <div class="shcols">${SH_WHO.map(w => `<div class="card shcol"><div class="card-h" style="cursor:default"><span>${w === "社長" ? "👑" : "🌸"} ${w}</span></div><div class="card-b show">
       ${SH_SEC.map(([k, l]) => { const a = shApp(w, k), ls = k === "help" ? shList(a).concat(shList(shApp(w, "swap"))) : shList(a); l = shSecLabel(w, k, l); return `<div class="sec">${l} <small>${ls.filter(r => r.kind !== "done").length}</small></div>${ls.map(shRowHtml).join("") || `<div class="none">（なし）</div>`}${shAddHtml(a)}`; }).join("")}
-    </div></div>`).join("")}</div>`;
+    </div></div>`).join("")}</div>${shTrashHtml()}`;
 }
 // 🖼 12/14 店長：全体の目標に、社長も画像を貼れる（コピーして Ctrl＋V／📷 ファイルから）。mgr_items の1行（app「🤝目標画像」）の imgs に入れる
 const SH_GIMG_APP = "🤝目標画像", SH_GIMG_MAX = 12, shGTried = new Set();
@@ -391,7 +391,38 @@ function shEdit(id){
   const v = prompt("直す", r.title); if(v == null) return; const t = v.trim(); if(!t || t === r.title) return;
   save(sb.from("mgr_items").update({ title: t.slice(0, 300), updated_at: new Date().toISOString() }).eq("id", id));
 }
-function shDel(id){ const r = shRows.find(x => x.id === id), ks = shDesc(id); if(!r || !confirm("「" + r.title + "」を消しますか？" + (ks.length ? "（小項目 " + ks.length + "こ も消えます）" : "") + "（もどせません。終わったものは ✓ で残せます）")) return; save(sb.from("mgr_items").delete().in("id", [id].concat(ks.map(x => x.id)))); }
+// 🗑 12/15 店長：ごみ箱。消したものは 30日 ごみ箱に入って「もどす」で戻せる（app の頭に 🗑 をつけるだけ。30日すぎたら本当に消す）
+const SH_TRASH_DAYS = 30;
+let shTrash = [], shTrashOpen = false;
+function shDel(id){
+  const r = shRows.find(x => x.id === id), ks = shDesc(id); if(!r) return;
+  if(!confirm("「" + r.title + "」を消しますか？" + (ks.length ? "（小項目 " + ks.length + "こ もいっしょに）" : "") + "\n消したものは、いちばん下の「🗑 ごみ箱」に" + SH_TRASH_DAYS + "日のこって、もどせます。")) return;
+  const now = new Date().toISOString();
+  save(Promise.all([r].concat(ks).map(x => sb.from("mgr_items").update({ app: "🗑" + x.app, updated_at: now }).eq("id", x.id)))
+    .then(rs => rs.find(x => x && x.error) || { error: null }));
+}
+const shTrashKids = id => shTrash.filter(x => x.app === "🗑🤝sub:" + id).flatMap(x => [x].concat(shTrashKids(x.id)));
+function shRestore(id){
+  const r = shTrash.find(x => x.id === id); if(!r) return;
+  const all = [r].concat(shTrashKids(id)), now = new Date().toISOString();
+  const m = /^🗑🤝sub:(\d+)$/.exec(r.app);
+  if(m && !shRows.some(x => x.id === Number(m[1])) && !confirm("この小項目の上の項目がもうないので、もどしても画面に出ません。もどしますか？")) return;
+  save(Promise.all(all.map(x => sb.from("mgr_items").update({ app: x.app.replace(/^🗑/, ""), updated_at: now }).eq("id", x.id)))
+    .then(rs => rs.find(x => x && x.error) || { error: null }));
+}
+function shTrashHtml(){
+  const tops = shTrash.filter(x => { const m = /^🗑🤝sub:(\d+)$/.exec(x.app); return !(m && shTrash.some(y => y.id === Number(m[1]))); })
+    .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
+  if(!tops.length) return "";
+  const where = a => { const m = /^🗑🤝(社長|きゃな)\|(\w+)$/.exec(a); return m ? m[1] + "・" + ({ doing: "やっていること", want: "やりたいこと", help: "補助", swap: "補助" }[m[2]] || "") : /^🗑🤝sub:/.test(a) ? "小項目" : "全体の目標"; };
+  return `<div class="card shtrash"><div class="card-h" onclick="shTrashOpen=!shTrashOpen;renderShare()"><span>🗑 ごみ箱 <small>${tops.length}</small></span><small>${shTrashOpen ? "▲ とじる" : "▼ ひらく（消したものを " + SH_TRASH_DAYS + "日 もどせます）"}</small></div>
+    ${shTrashOpen ? `<div class="card-b show">${tops.map(x => { const k = shTrashKids(x.id).length; return `<div class="shrow"><span>🗑</span><span class="t">${esc(x.title)}<small style="color:#999">　${where(x.app)}${k ? "・小項目" + k + "こ" : ""}・${fmt(x.updated_at)} に消した</small></span>${SH_CAN ? `<button class="ib go" onclick="shRestore(${x.id})">↩ もどす</button>` : ""}</div>`; }).join("")}</div>` : ""}</div>`;
+}
+async function shTrashPurge(){
+  if(!SH_CAN) return;
+  const lim = Date.now() - SH_TRASH_DAYS * 864e5, old = shTrash.filter(x => new Date(x.updated_at).getTime() < lim);
+  if(old.length) try{ await sb.from("mgr_items").delete().in("id", old.map(x => x.id)); }catch(e){}
+}
 async function mgrAll(q){ let all = []; for(let f = 0; f < 50000; f += 1000){ const { data, error } = await q().range(f, f + 999); if(error) return { data: null, error }; all = all.concat(data || []); if(!data || data.length < 1000) break; } return { data: all, error: null }; }
 async function loadBoard(){
   // 12/14：1000件ずつ全部読む（1回だと1000件で切れて、社長の項目が消えて見えた）
@@ -400,8 +431,9 @@ async function loadBoard(){
     document.getElementById("apps").innerHTML = `<div class="empty">読み込めませんでした。ポータルからログインし直してください。</div>`;
     return;
   }
-  rows = (data || []).filter(r => !/^🤝/.test(r.app || ""));   // 🤝 社長と共有は、ボードには出さない（別のタブ）
+  rows = (data || []).filter(r => !/^(🤝|🗑)/.test(r.app || ""));   // 🤝 社長と共有・🗑 ごみ箱は、ボードには出さない（別のタブ）
   shRows = (data || []).filter(r => /^🤝/.test(r.app || ""));
+  shTrash = (data || []).filter(r => /^🗑🤝/.test(r.app || "")); shTrashPurge();
   renderBoard(); if(document.getElementById("shareView").style.display !== "none") renderShare();
   // 「これ終わった？」のために、公開の記録（作業ログ）も読んでおく
   if(!logLoaded){ logLoaded = true; try{ await load(); }catch(e){} renderBoard(); }
@@ -696,7 +728,7 @@ async function loadSummary(){
   }
   cacheSet(cache);
   let done = [];
-  try{ const { data } = await mgrAll(() => sb.from("mgr_items").select("app,title,done_at,created_at").eq("kind", "done").order("done_at").order("id")); done = (data || []).filter(r => !/^🤝/.test(r.app || "")); }catch(e){}
+  try{ const { data } = await mgrAll(() => sb.from("mgr_items").select("app,title,done_at,created_at").eq("kind", "done").order("done_at").order("id")); done = (data || []).filter(r => !/^(🤝|🗑)/.test(r.app || "")); }catch(e){}
   const resetTxt = rateReset ? `${String(rateReset.getHours()).padStart(2, "0")}:${String(rateReset.getMinutes()).padStart(2, "0")}ごろ` : "1時間ほどたってから";
   if(!commits.length){ el.innerHTML = `<div class="empty">GitHub の記録を読めませんでした。<br>GitHub は1時間に読める回数に上限があります。${resetTxt}に開き直してください。<br><small>（一度読めたら、このブラウザが覚えておくので、次からはほとんど読みにいきません）</small></div>`; return; }
   commits.sort((a, b)=>a.at - b.at);
