@@ -302,7 +302,7 @@ function renderShare(){
   const el = document.getElementById("share"); if(!el) return;
   const g = shList(shApp());
   el.innerHTML = `<p class="lead">社長と きゃな で同じものを見るリストです。終わったら ✓ を押すと横線がつきます（消さずに残ります）。${SH_CAN ? "文をクリックで直せます。" : "書きかえは「きゃ」「社長」のときだけです。"}</p>
-    <div class="card shgoal"><div class="card-h" style="cursor:default"><span>🎯 全体の目標</span></div><div class="card-b show"><img class="shmap" src="sakura_map.png?v=5" alt="サクラムーン アプリ全体の地図" title="押すと大きく見られます" onclick="wZoom(this.src)">${shGoalImgsHtml()}${g.map(shRowHtml).join("") || `<div class="none">（まだありません）</div>`}${shAddHtml(shApp())}</div></div>
+    <div class="card shgoal"><div class="card-h" style="cursor:default"><span>🎯 全体の目標</span></div><div class="card-b show"><img class="shmap" src="sakura_map.png?v=6" alt="サクラムーン アプリ全体の地図" title="押すと大きく見られます" onclick="wZoom(this.src)">${shGoalImgsHtml()}${g.map(shRowHtml).join("") || `<div class="none">（まだありません）</div>`}${shAddHtml(shApp())}</div></div>
     <div class="shcols">${SH_WHO.map(w => `<div class="card shcol"><div class="card-h" style="cursor:default"><span>${w === "社長" ? "👑" : "🌸"} ${w}</span></div><div class="card-b show">
       ${SH_SEC.map(([k, l]) => { const a = shApp(w, k), ls = k === "help" ? shList(a).concat(shList(shApp(w, "swap"))) : shList(a); l = shSecLabel(w, k, l); return `<div class="sec">${l} <small>${ls.filter(r => r.kind !== "done").length}</small></div>${ls.map(shRowHtml).join("") || `<div class="none">（なし）</div>`}${shAddHtml(a)}`; }).join("")}
     </div></div>`).join("")}</div>`;
@@ -392,8 +392,10 @@ function shEdit(id){
   save(sb.from("mgr_items").update({ title: t.slice(0, 300), updated_at: new Date().toISOString() }).eq("id", id));
 }
 function shDel(id){ const r = shRows.find(x => x.id === id), ks = shDesc(id); if(!r || !confirm("「" + r.title + "」を消しますか？" + (ks.length ? "（小項目 " + ks.length + "こ も消えます）" : "") + "（もどせません。終わったものは ✓ で残せます）")) return; save(sb.from("mgr_items").delete().in("id", [id].concat(ks.map(x => x.id)))); }
+async function mgrAll(q){ let all = []; for(let f = 0; f < 50000; f += 1000){ const { data, error } = await q().range(f, f + 999); if(error) return { data: null, error }; all = all.concat(data || []); if(!data || data.length < 1000) break; } return { data: all, error: null }; }
 async function loadBoard(){
-  const { data, error } = await sb.from("mgr_items").select("*").order("sort").order("id");
+  // 12/14：1000件ずつ全部読む（1回だと1000件で切れて、社長の項目が消えて見えた）
+  const { data, error } = await mgrAll(() => sb.from("mgr_items").select("*").order("sort").order("id"));
   if(error){
     document.getElementById("apps").innerHTML = `<div class="empty">読み込めませんでした。ポータルからログインし直してください。</div>`;
     return;
@@ -694,7 +696,7 @@ async function loadSummary(){
   }
   cacheSet(cache);
   let done = [];
-  try{ const { data } = await sb.from("mgr_items").select("app,title,done_at,created_at").eq("kind", "done").order("done_at"); done = (data || []).filter(r => !/^🤝/.test(r.app || "")); }catch(e){}
+  try{ const { data } = await mgrAll(() => sb.from("mgr_items").select("app,title,done_at,created_at").eq("kind", "done").order("done_at").order("id")); done = (data || []).filter(r => !/^🤝/.test(r.app || "")); }catch(e){}
   const resetTxt = rateReset ? `${String(rateReset.getHours()).padStart(2, "0")}:${String(rateReset.getMinutes()).padStart(2, "0")}ごろ` : "1時間ほどたってから";
   if(!commits.length){ el.innerHTML = `<div class="empty">GitHub の記録を読めませんでした。<br>GitHub は1時間に読める回数に上限があります。${resetTxt}に開き直してください。<br><small>（一度読めたら、このブラウザが覚えておくので、次からはほとんど読みにいきません）</small></div>`; return; }
   commits.sort((a, b)=>a.at - b.at);
