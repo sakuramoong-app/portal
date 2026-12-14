@@ -74,6 +74,7 @@
   .shgimgs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 8px;} .shgimgs:empty{display:none;} .shgimgs .th{position:relative;} .shgimgs img{height:150px;max-width:100%;border-radius:10px;border:1.5px solid var(--line);cursor:zoom-in;background:#fff;object-fit:contain;} .shgimgs .th button{position:absolute;top:-6px;right:-6px;border:none;border-radius:99px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25);width:22px;height:22px;cursor:pointer;}
   .shgpaste{border:2px dashed #F2C94C;border-radius:12px;padding:10px 12px;margin:0 0 10px;font-size:13px;color:#8a6d00;cursor:pointer;display:flex;gap:8px;align-items:center;flex-wrap:wrap;} .shgpaste:focus{outline:3px solid #F2C94C;background:#FFF6D6;}
   .shrow{display:flex;align-items:center;gap:6px;padding:5px 4px;flex-wrap:wrap;} .shrow + .shrow{border-top:1px dashed var(--line);}
+  .shmv{display:inline-flex;flex-direction:column;gap:1px;flex:0 0 auto;} .shmv button{border:none;background:#F1ECEA;color:var(--sub);font-size:9px;line-height:1;padding:3px 6px;border-radius:6px;cursor:pointer;} .shmv button:disabled{opacity:.25;cursor:default;}
   .shrow input[type=checkbox]{width:18px;height:18px;flex:0 0 auto;cursor:pointer;} .shrow .t{flex:1;font-size:13.5px;line-height:1.5;word-break:break-word;} .shrow .t.can{cursor:text;}
   .shsubs{margin:0 0 6px 26px;padding-left:10px;border-left:3px solid #F7C6D9;} .shsubs .shrow{padding:3px 4px;} .shsubs .shrow .t{font-size:12.5px;} .shsubs .add input{font-size:12.5px;padding:4px 8px;} .shprog{font-size:11px;font-weight:800;color:#e5638c;background:#FFE6EF;border-radius:99px;padding:1px 8px;} .shprog.all{color:#1a7f37;background:#E3F6E8;}   /* 12/10：小項目 */
   .shrow.dn .t{color:var(--sub);text-decoration:line-through;text-decoration-color:#E5484D;text-decoration-thickness:2.5px;} .shrow .d{font-size:11px;color:var(--sub);}
@@ -356,6 +357,31 @@ let shImgTarget = null;
     const add = (l.length ? `<div class="wimgs">${l.map((p, k) => `<span class="th"><img src="${esc(wUrls[p] || "")}" alt="画像" onclick="wZoom(this.src)">${can ? `<button type="button" title="この画像を外す" onclick="shImgRm(${r.id},${k})">✖</button>` : ""}</span>`).join("")}</div>` : "")
       + (shImgTarget === r.id ? `<div class="shgpaste shimgbox" tabindex="0" id="shImgBox" onpaste="shItemPaste(event,${r.id})">🖼 画像をコピーして <b>Ctrl＋V</b>（この項目に入ります）<button type="button" class="ib" onclick="event.stopPropagation();shImgPick(${r.id})">📷 ファイルから</button><button type="button" class="ib" onclick="event.stopPropagation();shImgTarget=null;renderShare()">やめる</button></div>` : "");
     return add ? h.slice(0, i) + add + h.slice(i) : h;
+  };
+}
+// ▲▼ 12/15 店長：大項目・小項目・小項目の小項目を、同じ段の中で上下に動かす（終わった ✓ のものは下にまとまるので、まだのものだけ）
+function shSibs(r){ return shList(r.app).filter(x => x.kind !== "done"); }
+function shMoveHtml(r){
+  if(!SH_CAN || r.kind === "done") return "";
+  const s = shSibs(r), i = s.findIndex(x => x.id === r.id); if(s.length < 2) return "";
+  return `<span class="shmv"><button type="button" title="上へ" ${i === 0 ? "disabled" : ""} onclick="shMove(${r.id},-1)">▲</button><button type="button" title="下へ" ${i === s.length - 1 ? "disabled" : ""} onclick="shMove(${r.id},1)">▼</button></span>`;
+}
+function shMove(id, dir){
+  const r = shRows.find(x => x.id === id); if(!r) return;
+  const s = shSibs(r).slice(), i = s.findIndex(x => x.id === id), j = i + dir;
+  if(i < 0 || j < 0 || j >= s.length) return;
+  [s[i], s[j]] = [s[j], s[i]];
+  const now = new Date().toISOString(), ch = s.map((x, k) => [x, k + 1]).filter(([x, n]) => Number(x.sort) !== n);
+  ch.forEach(([x, n]) => { x.sort = n; });   // 先に画面だけ並べかえる
+  renderShare();
+  save(Promise.all(ch.map(([x, n]) => sb.from("mgr_items").update({ sort: n, updated_at: now }).eq("id", x.id)))
+    .then(rs => rs.find(x => x && x.error) || { error: null }));
+}
+{ const __shRowHtml2 = shRowHtml;
+  shRowHtml = function(r){
+    const h = __shRowHtml2(r), mv = shMoveHtml(r); if(!mv) return h;
+    const re = new RegExp(`<button class="ib" onclick="sh(ImgOpen|Del)\\(${r.id}\\)"`);
+    const m = re.exec(h); return m ? h.slice(0, m.index) + mv + h.slice(m.index) : h;
   };
 }
 function shImgOpen(id){ shImgTarget = id; renderShare(); setTimeout(() => { const b = document.getElementById("shImgBox"); if(b){ b.focus(); b.scrollIntoView({ block: "nearest" }); } }, 30); }
