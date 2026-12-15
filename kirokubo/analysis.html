@@ -11,7 +11,7 @@
 <script src="/portal/session_guard.js"></script>
 <script src="kb_common.js?v=35"></script>
 <script src="kb_money.js?v=9"></script>
-<script src="kb_anal.js?v=6"></script>
+<script src="kb_anal.js?v=7"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <style>
   body{font-size:14.5px;}
@@ -93,6 +93,10 @@
 const { sb, q, esc, toast } = KB;
 const $ = id => document.getElementById(id);
 const LIVE_FROM = "2026-10-01";
+const HIST_FROM = "2023-01-01";   // 📒 これより前の記録簿エクセルは読まない（2026/12/16 店長：2023年から見たい）
+let XL_DAYS = new Set();          // 記録簿エクセルの予約がある日（新しい記録簿の前）
+const hasData = d => d >= LIVE_FROM || XL_DAYS.has(d);
+function dataDays(a, b){ const t = KB.bizDateOf(); if(b > t) b = t; let n = 0; for(let d = a; d <= b; d = KBA.addDays(d, 1)) if(hasData(d)) n++; return n; }
 const STORE_SHORT = { sakuramoon: "サクラムーン", lana_uguisu: "ラナ鶯谷", lana_kinshi: "ラナ錦糸町", dressgarden: "ドレスガーデン", peachmoon: "ピーチムーン",
   gyakuanal: "逆AF倶楽部", cutie: "キューティー", eighteen: "18", gokumon: "極門" };
 const VISIT = { new: "新規", repeat: "店リピ", honshi: "本指名" };
@@ -135,7 +139,7 @@ async function init(){
 }
 async function load(){
   const today = KB.bizDateOf();
-  const [res, cds, shifts, casts, rules, pay, hist, stores, histx] = await Promise.all([
+  const [res, cds, shifts, casts, rules, pay, hist, stores, histx, xlRes, xlStaff, castAl] = await Promise.all([
     fetchAll("kb_reservations", "id,biz_date,cast_id,customer_id,store_key,dummy_name,course,start_at,end_at,status,visit_kind,total,course_back,option_back,extra_back,back_override,transfer_status,transfer_amount,transfer_back", "id", x => x.gte("biz_date", LIVE_FROM).eq("deleted", false)),
     fetchAll("kb_cast_days", "*", "biz_date", x => x.gte("biz_date", LIVE_FROM)),
     fetchAll("shift_weeks", "cast_name,wk,data", "wk", x => x.gte("wk", KBA.weekKeyOfYmd(LIVE_FROM))),
@@ -145,11 +149,18 @@ async function load(){
     fetchAll("kb_hist_daily", "d,sales", "d").catch(() => []),
     fetchAll("master_stores", "key,label,sort", "key").catch(() => []),
     fetchAll("kb_hist_xl_day", "d,total", "d", x => x.gte("d", KBA.addDays(LIVE_FROM, -400))).catch(() => []),   // 12/14 前の年の売上（記録簿エクセルの日の合計）
+    // 📒 新しい記録簿の前は、記録簿エクセルの予約（2026/12/16 店長：2023年から見たい）。順番は日→その日の中の番号（ページをまたいでもずれない）
+    fetchAll("kb_hist_res", "d,seq,cast_name,status,kind,store,start_t,course,base,total,zantei,zappi,xl_skip", "d", x => x.gte("d", HIST_FROM).lt("d", LIVE_FROM).order("seq")).catch(() => []),
+    fetchAll("kb_hist_res_staff", "d,seq,zantei", "d", x => x.gte("d", HIST_FROM).lt("d", LIVE_FROM).order("seq")).catch(() => []),
+    fetchAll("master_casts", "id,aliases", "id").catch(() => []),
   ]);
   const payOf = {}; (pay || []).forEach(w => { payOf[w.biz_date] = (payOf[w.biz_date] || 0) + n0(w.day_paid); });
   HIST = {}; (hist || []).forEach(h => { HIST[String(h.d).slice(0, 10)] = n0(h.sales); });
   HISTX = {}; (histx || []).forEach(h => { HISTX[String(h.d).slice(0, 10)] = n0(h.total); });
   M = KBA.build({ res, cds, shifts, casts, rules, pay: payOf, today, from: LIVE_FROM });
+  const alOf = {}; (castAl || []).forEach(c => { alOf[c.id] = c.aliases || []; });
+  KBA.addHist(M, xlRes, xlStaff, casts.map(c => Object.assign({}, c, { aliases: alOf[c.id] || [] })));
+  XL_DAYS = new Set((xlRes || []).map(x => String(x.d).slice(0, 10)));
   const used = new Set(M.R.map(r => r.store).filter(Boolean));
   STORES = (stores || []).filter(s => used.has(s.key)).sort((a, b) => n0(a.sort) - n0(b.sort)).map(s => s.key);
   used.forEach(k => { if(!STORES.includes(k)) STORES.push(k); });
@@ -187,7 +198,7 @@ function rgText(rg){ return rg.from === rg.to ? rg.from.replace(/-/g, "/") : rg.
 function render(){
   if(!M) return;
   const rg = curRange();
-  $("rgLabel").textContent = rgText(rg) + (rg.to < LIVE_FROM ? "（新しい記録簿の前なので、ほぼ数字がありません）" : "");
+  $("rgLabel").textContent = rgText(rg) + (!dataDays(rg.from, rg.to) ? "（この期間は数字がありません。記録簿エクセルは2023年から・アプリは2026/10から）" : "");
   if(curTab === "store") renderStore(rg); else if(curTab === "cast") renderCast(rg); else if(curTab === "alert") renderAlert(); else renderRank(rg);
 }
 // 前の年の店落ち（新しい記録簿の前は、売上管理.xlsx の日ごとの数字）
@@ -195,12 +206,12 @@ function histDrop(rg){ let s = 0, any = false; for(let d = rg.from; d <= rg.to; 
 
 /* ---------- 🏪 お店 ---------- */
 // 日平均で割る日数：期間のうち、新しい記録簿の始まり（10/1）から今日まで
-// 🗓 曜日×時間の 合計／平均（2026/12/16 店長）。平均は、その曜日が期間（10/1〜今日）に何回あったかで割る
+// 🗓 曜日×時間の 合計／平均（2026/12/16 店長）。平均は、その曜日が期間（数字がある日だけ）に何回あったかで割る
 let HEAT_AVG = false; try{ HEAT_AVG = localStorage.getItem("kbHeatAvg") === "1"; }catch(e){}
 function heatAvg(on){ HEAT_AVG = !!on; try{ localStorage.setItem("kbHeatAvg", on ? "1" : "0"); }catch(e){} render(); }
 function heatDowCount(rg){
-  const n = [0, 0, 0, 0, 0, 0, 0], a = rg.from < LIVE_FROM ? LIVE_FROM : rg.from, t = KB.bizDateOf(), b = rg.to > t ? t : rg.to;
-  for(let d = a; d <= b; d = KBA.addDays(d, 1)) n[new Date(d + "T12:00:00Z").getUTCDay()]++;
+  const n = [0, 0, 0, 0, 0, 0, 0], a = rg.from, t = KB.bizDateOf(), b = rg.to > t ? t : rg.to;
+  for(let d = a; d <= b; d = KBA.addDays(d, 1)) if(hasData(d)) n[new Date(d + "T12:00:00Z").getUTCDay()]++;
   return n;
 }
 // 📈 集計のページの上の期間を、ここにも（2026/12/16 店長：期間が2つあってまぎらわしい）
@@ -216,16 +227,16 @@ window.addEventListener("message", e => {
   const r = e.data.kbAnalRange; if(!/^\d{4}-\d{2}-\d{2}$/.test(r.from || "") || !/^\d{4}-\d{2}-\d{2}$/.test(r.to || "")) return;
   EMBED_RG = { from: r.from, to: r.to }; if(M) applyEmbedRange();
 });
-function dayCount(rg){const a = rg.from < LIVE_FROM ? LIVE_FROM : rg.from, t = KB.bizDateOf(), b = rg.to > t ? t : rg.to; return a > b ? 0 : KBA.diffDays(a, b) + 1; }
+function dayCount(rg){ return dataDays(rg.from, rg.to); }   // 数字がある日だけ（アプリ：10/1〜、記録簿エクセル：入っている日）
 // ✅ 確定分（12/14 店長）：今日（営業中）が入っている期間は、きのうまでの「確定した日」だけで前年比と1日平均も出す
 //   例：12月・今日の営業日 12/13 → 12/1〜12/12 の12日。前の年も 12/1〜12/12（売上＝記録簿エクセルの日の合計、店落ち＝売上管理の日の数字）
 function histSum(H, rg){ let s = 0, any = false; for(let d = rg.from; d <= rg.to; d = KBA.addDays(d, 1)) if(H[d] != null){ s += H[d]; any = true; } return any ? s : null; }
 function confirmedBox(rg){
   const t = KB.bizDateOf();
   if(!(rg.from < t && t <= rg.to)) return "";
-  const cf = { kind: "custom", from: rg.from < LIVE_FROM ? LIVE_FROM : rg.from, to: KBA.addDays(t, -1) };
+  const cf = { kind: "custom", from: rg.from, to: KBA.addDays(t, -1) };
   if(cf.from > cf.to) return "";
-  const n = KBA.diffDays(cf.from, cf.to) + 1, S = KBA.summary(M, cf, pick);
+  const n = dataDays(cf.from, cf.to), S = KBA.summary(M, cf, pick); if(!n) return "";
   const ly = KBA.lastYear(cf);
   const yS = pick ? null : histSum(HISTX, ly), yD = pick ? null : histSum(HIST, ly);
   const md = d => Number(d.slice(5, 7)) + "/" + Number(d.slice(8, 10));
@@ -243,7 +254,7 @@ function renderStore(rg){
   const card = (k, v, now, p, y, sub) => `<div class="c"><div class="k">${k}</div><div class="v">${v}</div><div class="s">前の期間 ${chg(now, p)}　前の年 ${chg(now, y)}${sub ? "<br>" + sub : ""}</div></div>`;
   const vis = S.n_new + S.n_repeat + S.n_honshi;
   const H0 = KBA.heat(M, rg, pick), nW = heatDowCount(rg);
-  // 📊 平均（2026/12/16 店長）：その曜日が期間に何回あったかで割る（新しい記録簿の10/1から・今日まで）
+  // 📊 平均（2026/12/16 店長）：その曜日が期間に何回あったかで割る（数字がある日だけ）
   const H = HEAT_AVG ? H0.map((row, w) => row.map(v => nW[w] ? v / nW[w] : 0)) : H0, hmax = Math.max(HEAT_AVG ? 0.1 : 1, ...H.flat());
   const hv = v => !v ? "" : HEAT_AVG ? (Math.round(v * 10) / 10).toFixed(1) : v;
   const hours = [...Array(24).keys()].map(i => (i + 10) % 24);   // 10時はじまり
@@ -252,7 +263,7 @@ function renderStore(rg){
   const days = KBA.daily(M, rg, pick);
   const nd = dayCount(rg), avg = v => nd ? `<b>1日平均 ${yen(v / nd)}</b>` : "";
   $("v_store").innerHTML = `
-    <div class="hint" style="margin:0 0 6px">📅 日平均は ${nd}日 で割っています（新しい記録簿の10/1から・今日まで）</div>
+    <div class="hint" style="margin:0 0 6px">📅 日平均は ${nd}日 で割っています（数字がある日だけ：記録簿エクセルの日＋アプリの10/1〜今日）</div>
     ${confirmedBox(rg)}
     <div class="cards">
       ${card("💴 売上（交通費こみ）", yen(S.sales), S.sales, P.cnt ? P.sales : null, Y.cnt ? Y.sales : null, avg(S.sales))}
@@ -277,7 +288,7 @@ function renderStore(rg){
       <span class="seg heatSeg" style="margin-left:8px"><button type="button" class="${HEAT_AVG ? "" : "on"}" onclick="heatAvg(false)">合計</button><button type="button" class="${HEAT_AVG ? "on" : ""}" onclick="heatAvg(true)">平均</button></span></h3><div class="tw">
       <table class="t heat"><tr><th class="l"></th>${hours.map(h => `<th>${h}</th>`).join("")}<th>計</th></tr>
       ${[1, 2, 3, 4, 5, 6, 0].map(w => `<tr><td class="l"><b>${DOW[w]}</b>${HEAT_AVG ? `<small style="color:#9C8B8F">（${nW[w]}回）</small>` : ""}</td>${hours.map(h => { const v = H[w][h]; return `<td style="background:rgba(229,99,140,${(v / hmax * 0.85).toFixed(2)});color:${v / hmax > 0.5 ? "#fff" : "inherit"}">${hv(v)}</td>`; }).join("")}<td><b>${hv(H[w].reduce((a, b) => a + b, 0)) || 0}</b></td></tr>`).join("")}
-      </table></div><div class="hint">曜日は営業日（朝6時で切りかえ）。${HEAT_AVG ? "平均＝合計 ÷ その曜日が期間にあった回数（新しい記録簿の10/1から・今日まで）" : "合計＝期間の中の本数をそのまま足したもの"}</div></div>
+      </table></div><div class="hint">曜日は営業日（朝6時で切りかえ）。${HEAT_AVG ? "平均＝合計 ÷ その曜日が期間にあった回数（数字がある日だけ数える）" : "合計＝期間の中の本数をそのまま足したもの"}</div></div>
     <div class="box"><h3>📋 コース<small>多い順・15こまで</small></h3><div class="tw" style="max-height:420px">
       <table class="t"><tr><th class="l">コース</th><th>本数</th><th>売上</th><th>1本あたり</th><th>店落ち</th></tr>
       ${courses.map(c => `<tr><td class="l">${esc(c.key)}</td><td>${c.cnt}</td><td>${yen(c.sales)}</td><td>${yen(c.sales / c.cnt)}</td><td>${yen(c.drop)}</td></tr>`).join("")}

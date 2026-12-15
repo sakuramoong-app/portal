@@ -253,5 +253,39 @@
     return { list: out.sort((a, b) => b.level - a.level), r1, r0 };
   }
 
-  window.KBA = { alerts, build, summary, daily, heat, groupBy, rating, keep, casts, range, prev, lastYear, change, addDays, diffDays, weekKeyOfYmd, DEAD, DEAD_LABEL, KEEP_DAYS, SHIFT_OK };
+  /* 📒 過去の記録簿エクセル（kb_hist_res）も、分析に入れる（2026/12/16 店長：2025年がほとんど出ない。新しい記録簿の前の日はここから）
+     ・本数に数えるのは 基本額>0 の予約（集計の SQL 951 と同じ）
+     ・店落ち＝残額＋雑費（記録簿エクセルと同じ。日の合計と1円もずれない）→ 報酬は「総額−残額」にしておく
+     ・スタッフ報酬（kb_hist_res_staff。残額がマイナス）は、内勤の日払いと同じに、お店全体の店落ちから引く
+     ・キャンセル・トビは失注に（金額は入っていない）。キャストは台帳の名前と同じならその子に、ちがえば名前のまま */
+  const XL_STORE = { "サクラ池袋": "sakuramoon", "Lana(鶯谷)": "lana_uguisu", "Lana(錦糸町)": "lana_kinshi", "ピーチ五反田": "peachmoon", "ドレス渋谷": "dressgarden",
+    "キューティ": "cutie", "キューティー": "cutie", "18エイティーン": "eighteen", "極門": "gokumon", "逆アナル倶楽部": "gyakuanal" };
+  const XL_VISIT = { "新": "new", "店リ": "repeat", "本指": "honshi" };
+  // 開始時刻：エクセルの時刻（1日＝1 の小数。翌日は1より大きい）か「2114」「930」「20」（＝20時。集計の SQL 951 と同じ読み方）の形
+  function xlHour(t){
+    const s = String(t == null ? "" : t).trim(); if(!s) return null;
+    if(/^\d*\.\d+([Ee]-?\d+)?$|^[01]$/.test(s) && Number(s) <= 2) return Math.floor(Number(s) * 24 + 1e-4) % 24;
+    const z = s.replace(/[：:]/g, ""); if(!/^\d{1,4}$/.test(z)) return null;
+    const n = Number(z); return z.length <= 2 ? n % 24 : Math.floor(n / 100) % 24;
+  }
+  function addHist(M, rows, staff, casts){
+    const norm = s => String(s || "").normalize("NFKC").replace(/[\s【】]/g, "");
+    const idOf = {};
+    (casts || []).forEach(c => [c.official_name, c.temp_name, c.shift_name].concat(c.aliases || []).forEach(n => { const k = norm(n); if(k && !idOf[k]) idOf[k] = c; }));
+    (rows || []).forEach(x => {
+      const d = String(x.d).slice(0, 10), skip = String(x.xl_skip || ""), st = String(x.status || "");
+      const dead = /キャンセル/.test(st) ? "cancel" : /トビ|飛/.test(st) ? "tobi" : /流れ/.test(st) ? "flowed" : "";
+      const live = n0(x.base) > 0, c = idOf[norm(x.cast_name)];
+      if(!live && !dead) return;   // 金額のない行（空いた枠など）は入れない
+      const total = live && !/total/.test(skip) ? n0(x.total) : 0, zappi = live ? n0(x.zappi) : 0, drop = live ? n0(x.zantei) + zappi : 0;
+      M.R.push({ id: "xl" + d + "-" + x.seq, d, cast_id: c ? c.id : "xl:" + x.cast_name, cast: c ? (c.official_name || c.temp_name || x.cast_name) : String(x.cast_name || "（不明）"),
+        store: XL_STORE[String(x.store || "").trim()] || "", dummy: "", course: String(x.course || "").trim(), visit: XL_VISIT[String(x.kind || "").trim()] || "",
+        status: live ? "done" : dead, live, customer_id: null, total, lostYen: 0, back: total - (drop - zappi), zappi, drop,
+        hour: xlHour(x.start_t), dow: dowOf(d), start_at: "", end_at: "", fee: 0, feeBack: 0, xl: true });
+    });
+    (staff || []).forEach(s => { const d = String(s.d).slice(0, 10); M.pay[d] = (M.pay[d] || 0) - n0(s.zantei); });
+    return M;
+  }
+
+  window.KBA = { addHist, xlHour, alerts, build, summary, daily, heat, groupBy, rating, keep, casts, range, prev, lastYear, change, addDays, diffDays, weekKeyOfYmd, DEAD, DEAD_LABEL, KEEP_DAYS, SHIFT_OK };
 })();
