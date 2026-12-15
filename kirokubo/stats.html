@@ -679,6 +679,21 @@ function renderDaily(){
     <div class="tw"><table class="t daily"><tr>${head.map((h, i) => `<th class="${i ? "" : "l"}">${h}</th>`).join("")}</tr>${rows.map(line).join("")}${tot}</table></div></div>`;
 }
 window.addEventListener("message", e => { if(e.origin === location.origin && e.data && e.data.kbAnalH){ const fr = $("analFrame"); if(fr) fr.style.height = Math.max(600, Number(e.data.kbAnalH) + 20) + "px"; } });   // 分析のタブの高さ
+// 📈 上の期間を、分析のタブ（中のページ）にも送る（2026/12/16 店長：期間が2つあってまぎらわしい。分析の中で「日」などを選ぶのはそのまま）
+function analRange(){
+  let a = $("fromYm").value, b = $("toYm").value; if(!a || !b) return null;
+  if(a > b) [a, b] = [b, a];
+  const [y, m] = b.split("-").map(Number), last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return { from: a + "-01", to: b + "-" + String(last).padStart(2, "0") };
+}
+function analSync(){
+  const fr = $("analFrame"), r = analRange();
+  if(!fr || !r || !String(curTab).startsWith("a_") || !fr.contentWindow) return;
+  try{ fr.contentWindow.postMessage({ kbAnalRange: r }, location.origin); }catch(e){}
+}
+{ const __r = render; render = function(){ const x = __r.apply(this, arguments); analSync(); return x; }; }
+{ const __t = tab; tab = function(){ const x = __t.apply(this, arguments); analSync(); return x; }; }
+$("analFrame").addEventListener("load", analSync);
 document.head.insertAdjacentHTML("beforeend", `<style>.t.daily td.sun{color:#d9534f}.t.daily td.sat{color:#2f6fd0}.t.daily tr.fut td{color:#bbb}.t.daily tr.tot td{border-top:2px solid var(--line);font-weight:800}</style>`);
 function liveNote(){ return liveYm ? `<span class="livebadge">${ymLabel(liveYm)}からは新しい記録簿の数字</span>` : ""; }
 
