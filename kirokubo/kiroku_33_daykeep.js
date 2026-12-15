@@ -56,16 +56,33 @@ function ndShotLib(){
   if(window.html2canvas) return Promise.resolve();
   return new Promise((ok, ng) => { const s = document.createElement("script"); s.src = "https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"; s.onload = () => ok(); s.onerror = () => ng(new Error("スクショの道具が読めませんでした")); document.head.appendChild(s); });
 }
+// スクショはキープした日だけ（12/15 店長）：キープのない日の列・キープのない子の行はかくす。のこった列でも、キープしていないマスは写さない
+function ndShotMark(el, on){
+  el.querySelectorAll(".ndsh-x").forEach(x => x.classList.remove("ndsh-x"));
+  if(!on) return;
+  const tb = el.querySelector("table");
+  if(tb){
+    const rows = [...tb.rows], keepCol = new Set();
+    rows.slice(1).forEach(tr => [...tr.cells].forEach((td, i) => { if(td.querySelector(".dk")) keepCol.add(i); }));
+    rows.forEach((tr, ri) => {
+      if(ri && !tr.querySelector(".dk")){ tr.classList.add("ndsh-x"); return; }
+      [...tr.cells].forEach((td, i) => { if(i && !keepCol.has(i)) td.classList.add("ndsh-x"); else if(ri && i && !td.querySelector(".dk")) td.classList.add("ndsh-x", "ndsh-blank"); });
+    });
+  }
+  el.querySelectorAll(".ndrow:not(.ax)").forEach(r => { if(!r.classList.contains("dk")) r.classList.add("ndsh-x"); });
+}
 async function ndShot(){
   const el = document.querySelector("#ndCmp .ndcmp"); if(!el) return;
   try{
     toast("📸 画像を作っています…");
     await ndShotLib();
+    if(!ND_DK.length){ toast("先に「📌 この日をキープ」で日にちをキープしてください"); return; }
+    ndShotMark(el, true);
     el.classList.add("ndshot");
     const bg = getComputedStyle(document.body).backgroundColor || "#fff";
     let cv;
     try{ cv = await html2canvas(el, { backgroundColor: bg, scale: 2, useCORS: true, windowWidth: Math.max(document.documentElement.clientWidth, el.scrollWidth + 40) }); }
-    finally{ el.classList.remove("ndshot"); }
+    finally{ el.classList.remove("ndshot"); ndShotMark(el, false); }
     const blob = await new Promise(ok => cv.toBlob(ok, "image/png"));
     try{ await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]); toast("📋 画像をコピーしました。LINEに貼りつけて送ってね"); }
     catch(e){ const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "keep_" + KB.bizDateOf() + ".png"; a.click(); toast("画像を保存しました（コピーできなかったので）"); }
@@ -85,5 +102,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .ndkit .nm{font-weight:900}.ndkit .fr{color:#3E9E78;font-weight:800}
   .ndshot .ndcmp-w{overflow:visible!important;width:max-content}
   .ndshot .fsrate2,.ndshot .ndres,.ndshot .ndkact,.ndshot .ndcmp-h small,.ndshot .ndkh small{display:none!important}
-  .ndshot .ndcell:not(.dk),.ndshot .ndrow:not(.dk):not(.ax){opacity:.45}
+  .ndshot .ndsh-x{display:none!important}
+  .ndshot td.ndsh-x.ndsh-blank{display:table-cell!important;visibility:hidden}
+  .ndshot .ndrow.ax{display:none!important}
 </style>`);
