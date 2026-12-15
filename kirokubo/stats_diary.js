@@ -64,6 +64,10 @@ async function renderDiary(){
         ${[["合計", tot.all], ["🌐 全体公開", tot.open], ["💗 マイガール限定", tot.limit], ["🎬 動画日記", tot.movie], ["書いたキャスト", list.length]].map(([l, n]) => `<div class="c"><div class="k">${l}</div><div class="v">${n.toLocaleString("ja-JP")}${l === "書いたキャスト" ? "人" : "本"}</div></div>`).join("")}
       </div>
       ${list.length ? `
+      <div class="dyCharts">
+        <div><div class="dyCh">📊 日ごとの本数</div><div class="chartwrap"><canvas id="dy_chDay"></canvas></div></div>
+        <div><div class="dyCh">📊 キャストごとの本数</div><div class="chartwrap" style="height:${Math.max(220, list.length * 22 + 60)}px"><canvas id="dy_chCast"></canvas></div></div>
+      </div>
       <div class="tw"><table class="t dyT">
         <tr><th class="l dyN">キャスト</th><th>全体公開</th><th>限定</th><th>動画</th><th>合計</th><th title="1本以上書いた営業日の数">書いた日</th>
           ${days.map(d => `<th class="dyD ${wk(d) === 0 ? "sun" : wk(d) === 6 ? "sat" : ""} ${d === today ? "now" : ""}">${Number(d.slice(8))}<br><small>${"日月火水木金土"[wk(d)]}</small></th>`).join("")}</tr>
@@ -75,6 +79,22 @@ async function renderDiary(){
       <div class="hint">右の日の数字は「${esc((DY_KINDS.find(x => x[0] === K) || [, ""])[1])}」の本数です（上のボタンで切りかえ）。数字にマウスをのせると、3種類の内わけが出ます。名前を押すと、ヘブンのその子の日記が開きます。<br>
         ロボットが1時間ごとに、きのう・きょうの分を入れています。${last ? `いちばん新しい日記：${esc(new Date(last).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }))}` : ""}</div>
     </div>`;
+  if(list.length) dyCharts(days, list, K);
+}
+// 📊 棒グラフ（2026/12/16 店長）：A 日ごと（種類で色分けして積む）／B キャストごと（横向き）。上の種類ボタンで、その種類だけにもなる
+const DY_COLORS = { open: "rgba(229,99,140,.85)", limit: "rgba(155,107,214,.85)", movie: "rgba(242,163,60,.9)" };
+const DY_LABEL = { open: "🌐 全体公開", limit: "💗 マイガール限定", movie: "🎬 動画日記" };
+function dyCharts(days, list, K){
+  if(typeof chart !== "function") return;
+  const ks = K === "all" ? ["open", "limit", "movie"] : [K];
+  const sumDay = (d, k) => list.reduce((a, o) => a + ((o.by[d] || {})[k] || 0), 0);
+  const stack = { x: { stacked: true }, y: { stacked: true, beginAtZero: true, ticks: { precision: 0 } } };
+  chart("dy_chDay", { type: "bar", data: { labels: days.map(d => Number(d.slice(8)) + "(" + "日月火水木金土"[new Date(d + "T00:00:00Z").getUTCDay()] + ")"),
+    datasets: ks.map(k => ({ label: DY_LABEL[k], data: days.map(d => sumDay(d, k)), backgroundColor: DY_COLORS[k] })) }, options: { scales: stack } });
+  chart("dy_chCast", { type: "bar", data: { labels: list.map(o => o.name),
+    datasets: ks.map(k => ({ label: DY_LABEL[k], data: list.map(o => o[k] || 0), backgroundColor: DY_COLORS[k] })) },
+    options: { indexAxis: "y", interaction: { mode: "index", intersect: false, axis: "y" },
+      scales: { x: { stacked: true, beginAtZero: true, ticks: { precision: 0 } }, y: { stacked: true, ticks: { autoSkip: false } } } } });
 }
 // ⬇ この月をヘブンから取りこむ（7日ずつ。きょうより先の日は読まない）
 async function dyPull(){
@@ -106,4 +126,6 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .dyT th.sun{color:#d33} .dyT th.sat{color:#2f6fd0} .dyT th.now{box-shadow:inset 0 -3px 0 var(--pink-deep)}
   .dyT .dyN{position:sticky;left:0;background:#fff;z-index:2;max-width:160px;overflow:hidden;text-overflow:ellipsis}
   .dyT th.dyN{z-index:3;background:#FBF3F6} .dyT tr.sum .dyN{background:#FFF8FA}
+  .dyCharts{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:6px 0 12px} .dyCh{font-weight:800;font-size:13px;margin:0 0 4px}
+  @media (max-width:900px){ .dyCharts{grid-template-columns:1fr} }
 </style>`);
