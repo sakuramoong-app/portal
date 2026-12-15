@@ -82,3 +82,11 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   #sdrBtn .sdr-x{border:1.5px solid #ddd;background:#fff;border-radius:12px;padding:0 10px;cursor:pointer;font-size:14px}
 </style>`);
 setTimeout(() => { try{ sdrPaint(); }catch(e){} }, 3000);
+// 12/15 店長：精算の途中の札（✕）と ⬆（上に戻る）がかぶる → 札があるときは ⬆ を札の上へ（札の高さに合わせる）
+function sdrTopFix(){
+  const b = $("sdrBtn"), on = !!(b && b.offsetHeight && b.querySelector(".sdr-row"));
+  document.documentElement.style.setProperty("--sdrTop", on ? (70 + b.offsetHeight + 10) + "px" : "");
+  document.body.classList.toggle("has-sdr", on);
+}
+{ const __sp = sdrPaint; sdrPaint = function(){ const r = __sp.apply(this, arguments); try{ sdrTopFix(); }catch(e){} return r; }; }
+document.head.insertAdjacentHTML("beforeend", `<style>body.has-sdr #toTopBtn{bottom:var(--sdrTop,140px)!important}</style>`);
