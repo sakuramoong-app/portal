@@ -1,0 +1,89 @@
+/* 📌 日にちキープ（2026/12/15 店長）
+   ・何日か案内できるとき、キャストごとに「この日」をキープできる（1人でも何人でも）。小窓の「📌 この日をキープ」で
+   ・キープした日は、見比べ表・札で 金色＋📌 で目立つ。上に「📌 キープした日」の一覧（この日にする／はずす）
+   ・「この日にする」（＋ この日で予約）を押すまで、キープはこの端末に残る（受付を閉じても）。押したら全部はずして、その日だけで予約
+   ・📸 スクショ：見比べ表を画像にしてコピー（キャストに送る用。マッチ率・お客様の希望は写さない） */
+let ND_DK = [];
+try{ ND_DK = JSON.parse(localStorage.getItem("fsNdDayKeep") || "[]") || []; }catch(e){ ND_DK = []; }
+function ndDkPrune(){ const t = KB.bizDateOf(); ND_DK = ND_DK.filter(k => typeof k === "string" && k.split("|")[1] >= t); }
+ndDkPrune();
+function ndDkSave(){ try{ localStorage.setItem("fsNdDayKeep", JSON.stringify(ND_DK)); }catch(e){} }
+const ndDkHas = (cid, d) => ND_DK.includes(cid + "|" + d);
+function ndDkCasts(){ [...new Set(ND_DK.map(k => k.split("|")[0]))].forEach(cid => { if(!FS_KEEP.includes(cid)) FS_KEEP.push(cid); }); }
+function ndDkToggle(cid, d){
+  const k = cid + "|" + d, i = ND_DK.indexOf(k);
+  if(i >= 0) ND_DK.splice(i, 1); else { ND_DK.push(k); if(!FS_KEEP.includes(cid)) FS_KEEP.push(cid); }
+  ndDkSave(); fsKeepPaint(); ndDkMark();
+  const b = $("ndDkBtn"); if(b){ const on = ndDkHas(cid, d); b.textContent = on ? "📌 キープをはずす" : "📌 この日をキープ"; b.classList.toggle("on", on); }
+}
+function ndDkClear(){ if(ND_DK.length && !confirm("キープした日を、ぜんぶはずしますか？")) return; ND_DK = []; ndDkSave(); fsKeepPaint(); ndDkMark(); }
+// この日にする：キープはぜんぶはずして、その日・その子で探す
+{ const __go = fsNdGo; fsNdGo = function(d, cid){ ND_DK = []; ndDkSave(); return __go.apply(this, arguments); }; }
+// 受付を開きなおしても、キープした日の子はキープ（☆）のまま
+{ const __of = openForm; openForm = function(){ const r = __of.apply(this, arguments); try{ ndDkPrune(); ndDkSave(); ndDkCasts(); }catch(e){} return r; }; }
+// 小窓に「📌 この日をキープ」
+{ const __no = ndOpen; ndOpen = function(cid, d){
+  const r = __no.apply(this, arguments);
+  const row = $("ndBody") && [...$("ndBody").querySelectorAll("div")].reverse().find(x => x.querySelector("button"));
+  if(row && KB.CAN_EDIT){ const on = ndDkHas(cid, d);
+    row.insertAdjacentHTML("afterbegin", `<button type="button" id="ndDkBtn" class="btn ndkbtn ${on ? "on" : ""}" onclick="ndDkToggle('${cid}','${d}')">${on ? "📌 キープをはずす" : "📌 この日をキープ"}</button>`);
+    const go = [...row.querySelectorAll("button")].find(b => /この日で予約/.test(b.textContent)); if(go) go.textContent = "✅ この日にする（この日で予約）"; }
+  return r; }; }
+// 見比べ表・札・日付の行に 📌 の印
+function ndDkMark(){
+  document.querySelectorAll("#fsOut .ndcell, #fsOut .nddm, #fsOut .ndrow").forEach(b => {
+    const m = String(b.getAttribute("onclick") || "").match(/ndOpen\('([^']+)','(\d{4}-\d{2}-\d{2})'\)/); if(!m) return;
+    const on = ndDkHas(m[1], m[2]); b.classList.toggle("dk", on);
+    const t = b.querySelector(".dkpin"); if(on && !t) b.insertAdjacentHTML("beforeend", `<span class="dkpin">📌キープ</span>`); else if(!on && t) t.remove();
+  });
+  const cmp = document.querySelector("#ndCmp .ndcmp"); if(!cmp) return;
+  let box = $("ndDkBox"); if(box) box.remove();
+  const ks = ND_DK.slice().sort((a, b) => a.split("|")[1].localeCompare(b.split("|")[1]) || castName(a.split("|")[0]).localeCompare(castName(b.split("|")[0])));
+  const dl = d => { const x = new Date(d + "T12:00:00Z"); return `${x.getUTCMonth() + 1}/${x.getUTCDate()}(${DOW[x.getUTCDay()]})`; };
+  cmp.querySelector(".ndcmp-h").insertAdjacentHTML("afterend", `<div id="ndDkBox" class="ndkbox">
+    <div class="ndkh">📌 キープした日 <b>${ks.length}</b>${ks.length ? "" : `<small>（マスを押して「📌 この日をキープ」）</small>`}
+      <span class="ndkact"><button type="button" class="btn btn-sm" onclick="ndShot()">📸 スクショ</button>${ks.length ? `<button type="button" class="btn btn-sm btn-ghost" onclick="ndDkClear()">ぜんぶはずす</button>` : ""}</span></div>
+    ${ks.map(k => { const [cid, d] = k.split("|"), sh = ND_SH[k], bk = ND_BK[k];
+      const info = sh ? ndInfo(sh, bk || []) : null;
+      return `<div class="ndkit"><b>${esc(dl(d))}</b><span class="nm">${esc(castName(cid))}</span>${sh ? `<span>出勤 ${fmtHour(sh.start)}〜${fmtHour(sh.end)}</span><span class="fr">空き ${info.gaps.length ? info.gaps.map(g => `${fmtHour(g[0])}〜${fmtHour(g[1])}`).join("／") : "なし"}</span>` : ""}
+        <span class="ndkact">${KB.CAN_EDIT ? `<button type="button" class="btn btn-sm btn-primary" onclick="fsNdGo('${d}','${cid}')">✅ この日にする</button>` : ""}<button type="button" class="btn btn-sm btn-ghost" onclick="ndDkToggle('${cid}','${d}')">✖</button></span></div>`; }).join("")}</div>`);
+}
+{ const __cp = ndCmpPaint; ndCmpPaint = function(){ const r = __cp.apply(this, arguments); try{ ndDkMark(); }catch(e){} return r; }; }
+{ const __cd = ndCmpDate; ndCmpDate = async function(){ const r = await __cd.apply(this, arguments); try{ ndDkMark(); }catch(e){} return r; }; }
+{ const __nd = fsNoDatePaint; fsNoDatePaint = async function(){ const r = await __nd.apply(this, arguments); try{ ndDkMark(); }catch(e){} return r; }; }
+// 📸 見比べ表を画像に（キャストに送る用）→ コピー（できなければ保存）
+function ndShotLib(){
+  if(window.html2canvas) return Promise.resolve();
+  return new Promise((ok, ng) => { const s = document.createElement("script"); s.src = "https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"; s.onload = () => ok(); s.onerror = () => ng(new Error("スクショの道具が読めませんでした")); document.head.appendChild(s); });
+}
+async function ndShot(){
+  const el = document.querySelector("#ndCmp .ndcmp"); if(!el) return;
+  try{
+    toast("📸 画像を作っています…");
+    await ndShotLib();
+    el.classList.add("ndshot");
+    const bg = getComputedStyle(document.body).backgroundColor || "#fff";
+    let cv;
+    try{ cv = await html2canvas(el, { backgroundColor: bg, scale: 2, useCORS: true, windowWidth: Math.max(document.documentElement.clientWidth, el.scrollWidth + 40) }); }
+    finally{ el.classList.remove("ndshot"); }
+    const blob = await new Promise(ok => cv.toBlob(ok, "image/png"));
+    try{ await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]); toast("📋 画像をコピーしました。LINEに貼りつけて送ってね"); }
+    catch(e){ const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "keep_" + KB.bizDateOf() + ".png"; a.click(); toast("画像を保存しました（コピーできなかったので）"); }
+  }catch(e){ toast("スクショできませんでした：" + (e.message || e)); }
+}
+document.head.insertAdjacentHTML("beforeend", `<style>
+  .ndcell,.nddm,.ndrow{position:relative}
+  .ndcell.dk,.nddm.dk,.ndrow.dk{border:3px solid #F5B800!important;background:rgba(245,184,0,.18)!important;box-shadow:0 0 0 3px rgba(245,184,0,.35)}
+  .dkpin{position:absolute;top:-9px;right:-6px;background:#F5B800;color:#3a2a00;font-size:10px;font-weight:900;border-radius:99px;padding:1px 6px;white-space:nowrap;line-height:1.5}
+  .ndrow .dkpin{top:-9px;right:8px}
+  .ndkbtn{border:2px solid #F5B800!important;color:#8a6500;background:#FFF8DD!important;font-weight:900}
+  .ndkbtn.on{background:#F5B800!important;color:#3a2a00}
+  .ndkbox{border:2px solid #F5B800;border-radius:12px;padding:8px 10px;margin:6px 0 8px;background:rgba(245,184,0,.08)}
+  .ndkh{font-weight:900;font-size:14px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}.ndkh small{font-weight:400;color:var(--sub)}
+  .ndkact{margin-left:auto;display:inline-flex;gap:6px;align-items:center}
+  .ndkit{display:flex;flex-wrap:wrap;gap:10px;align-items:center;border-top:1px dashed rgba(245,184,0,.5);padding:6px 0 2px;font-size:13.5px}
+  .ndkit .nm{font-weight:900}.ndkit .fr{color:#3E9E78;font-weight:800}
+  .ndshot .ndcmp-w{overflow:visible!important;width:max-content}
+  .ndshot .fsrate2,.ndshot .ndres,.ndshot .ndkact,.ndshot .ndcmp-h small,.ndshot .ndkh small{display:none!important}
+  .ndshot .ndcell:not(.dk),.ndshot .ndrow:not(.dk):not(.ax){opacity:.45}
+</style>`);
