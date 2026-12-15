@@ -119,7 +119,7 @@ async function sbAuto(){
       if(!x.c) continue;
       const id = x.c.id, cd = castDays[id] || {};
       if(!tbDailyRule(id, cd) || SB_DONE(curItems(id, "plus"))) continue;
-      const st = boardState(x);
+      const st = typeof boardStateBase === "function" ? boardStateBase(x) : boardState(x);   // ⑦⑧ の自動移動では足さない（12/16）
       if(!["wait", "work"].includes(st) && !["待機中", "仕事中"].includes(cd.status)) continue;
       await tbDailyAdd(id, true);
     }

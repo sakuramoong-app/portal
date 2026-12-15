@@ -1757,7 +1757,7 @@ async function saveRes(){
       // 📱 スマホで保存しても、そのまま本予約（2026/11/02 社長OK。前の「仮入力」は使わない）
       ...(("phone_draft" in (rows[0] || editing || {})) ? { phone_draft: false } : {}),
       ...(HAS_KARI ? { kari_at: KARI ? ((editing && editing.kari_at) || new Date().toISOString()) : null, kari_by: KARI ? ((editing && editing.kari_at && editing.kari_by) || by) : "" } : {}),   // 📌 仮予約の印（ふつうに登録したら消える）
-      status: $("f_status").value || (KARI ? "checking" : ""), confirm_call: $("f_confirm").value.trim(), note: $("f_note").value, updated_by: by,
+      status: $("f_status").value || (KARI ? (resDayOf() > KB.bizDateOf() ? "pre_call" : "hour_call") : ""),   /* 12/15 店長：仮予約は「確認中（旧）」ではなく、前日確認（明日以降）／1H前確認（今日） */ confirm_call: $("f_confirm").value.trim(), note: $("f_note").value, updated_by: by,
       ...formStatusAtPatch(),   // ⏰ この状態の時刻（SQL 182）
       ...(() => { const v = $("f_castnote") ? $("f_castnote").value.trim() : ""; return v || rows.some(x => "cast_note" in x) || (editing && "cast_note" in editing) ? { cast_note: v } : {}; })(),   // 📝 キャストに伝える特記事項（SQL 187）
       ...(() => { const lg = statusLog(editing ? (rows.find(x => x.id === editing.id) || editing) : null, $("f_status").value, by); const all = editing ? lg : (lg || []).concat(formPendingNow()); return all && all.length ? { memo_log: all } : {}; })(),   // 備考に状態の経緯
