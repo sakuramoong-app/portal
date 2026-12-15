@@ -1387,3 +1387,17 @@ function crPaintRes(){
   try{ if(typeof cc2Sort === "function") cc2Sort(); }catch(e){}   // あるときは重要の中・ないときは重要の外（2026/11/26）
 }
 { const __onCastCR = onCast; onCast = function(){ const r = __onCastCR.apply(this, arguments); try{ crPaintRes(); }catch(e){} return r; }; }
+// 12/15 店長：ホテルの 📋 コピーを押したら、自動で「キャストホテル入室待ち」に（キャストにホテルを送るところなので）
+//   前日確認〜客ホテル入室待ちのときだけ。返事待ち・仕事中・終了・キャンセルなどは変えない
+const HC_TO_WAITCAST = ["", "pre_call", "pre_mail", "hour_call", "hour_mail", "moving", "arrive_call", "wait_guest"];
+{ const __rca = rcCopyAddr; rcCopyAddr = function(id){
+  const r = __rca.apply(this, arguments);
+  const x = rows.find(y => y.id === id);
+  if(KB.CAN_EDIT && x && x.address && HC_TO_WAITCAST.includes(x.status || "")){
+    (async () => { try{
+      q(await sb.from("kb_reservations").update(Object.assign({ status: "wait_cast", updated_by: KB.operatorName() }, x.status_at ? { status_at: null } : {})).eq("id", id));
+      x.status = "wait_cast"; if(x.status_at) x.status_at = null; x.updated_by = KB.operatorName(); x.updated_at = new Date().toISOString();
+      renderList(); setTimeout(() => toast("📋 コピーしました → 状態を「キャストホテル入室待ち」にしました"), 1200);
+    }catch(e){ toast("状態を変えられませんでした：" + (e.message || e)); } })();
+  }
+  return r; }; }
