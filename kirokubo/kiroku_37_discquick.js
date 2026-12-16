@@ -1,7 +1,6 @@
 /* 🏷 割引の理由：よく使うものをボタンで（2026/12/16 店長）
-   ・この180日の予約から「割引の理由」を数えて、多い順に8つまでボタンに
-   ・押すと 理由＋その理由でいちばん多い金額 が入る（金額はあとで変えてよい）
-   ・「📋 履歴」で全部の一覧（回数つき）も出せる */
+   ・この180日の予約から「割引の理由」を数えて、「▼ よく使う割引」を押すと多い順にずらっと出る（12/16 店長：ボタンは幅をとるので）
+   ・押すと 理由＋その理由でいちばん多い金額 が入る（金額はあとで変えてよい） */
 let DQ_LIST = null;
 function dqCount(rows){
   const m = {};
@@ -36,7 +35,7 @@ function dqPick(x){
 function dqBtn(x, wide){
   const b = document.createElement("button"); b.type = "button"; b.className = "dqBtn";
   b.textContent = x.note + (x.amount ? "　−" + x.amount.toLocaleString() : "") + (wide ? "（" + x.n + "回）" : "");
-  b.title = x.n + "回つかった"; b.onclick = () => { dqPick(x); const h = $("dqHist"); if(h) h.style.display = "none"; };
+  b.title = x.n + "回つかった"; b.onclick = () => { dqPick(x); const h = $("dqHist"); if(h) h.style.display = "none"; const hb = $("dqHistBtn"); if(hb) hb.textContent = hb.textContent.replace("▲", "▼"); };
   return b;
 }
 async function dqPaint(){
@@ -53,11 +52,9 @@ async function dqPaint(){
   box.innerHTML = "";
   if(!list.length){ box.style.display = "none"; return; }
   box.style.display = "";
-  const lab = document.createElement("span"); lab.textContent = "よく使う："; lab.style.fontSize = "12px"; lab.style.color = "#888"; box.appendChild(lab);
-  list.slice(0, 8).forEach(x => box.appendChild(dqBtn(x)));
-  const hb = document.createElement("button"); hb.type = "button"; hb.className = "dqBtn"; hb.id = "dqHistBtn"; hb.textContent = "📋 履歴（" + list.length + "）";
+  const hb = document.createElement("button"); hb.type = "button"; hb.className = "dqBtn"; hb.id = "dqHistBtn"; hb.textContent = "▼ よく使う割引（" + list.length + "）";
   const hist = document.createElement("div"); hist.id = "dqHist"; list.forEach(x => hist.appendChild(dqBtn(x, true)));
-  hb.onclick = () => { hist.style.display = hist.style.display === "block" ? "none" : "block"; };
+  hb.onclick = () => { const op = hist.style.display !== "block"; hist.style.display = op ? "block" : "none"; hb.textContent = (op ? "▲" : "▼") + " よく使う割引（" + list.length + "）"; };
   box.appendChild(hb); box.appendChild(hist);
 }
 { const __ofDQ = openForm; openForm = function(){ const r = __ofDQ.apply(this, arguments); try{ dqPaint(); }catch(e){} return r; }; }
