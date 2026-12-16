@@ -69,6 +69,11 @@
     const zappi = cd.zappi_override != null ? Math.max(0, cd.zappi_override - prevSum("zappi")) : zappiA;
     const plusItems = Array.isArray(cd.plus_items) ? cd.plus_items : [];
     const minusItems = Array.isArray(cd.minus_items) ? cd.minus_items : [];
+    // ②：前の精算で払ったプラス・マイナスは、上から順に「前で精算ずみ」として見せない（12/17 ゆきな：①で払った交通費が②の明細にまた出ていた）
+    //   あとから足したものは下に並ぶので、上から「前の精算の合計」になるところまでが前の分
+    const paidN = (items, sum) => { if(!(sum > 0)) return 0; let s = 0; for(let i = 0; i < items.length; i++){ s += n0(items[i].amount); if(s >= sum) return i + 1; } return items.length; };
+    const plusPaidN = prevParts.length ? paidN(plusItems, prevSum("plus")) : 0, minusPaidN = prevParts.length ? paidN(minusItems, prevSum("minus")) : 0;
+    const plusNewItems = plusItems.slice(plusPaidN), minusNewItems = minusItems.slice(minusPaidN), plusPaidItems = plusItems.slice(0, plusPaidN), minusPaidItems = minusItems.slice(0, minusPaidN);
     const plus = Math.max(0, plusItems.reduce((a, b) => a + n0(b.amount), 0) - prevSum("plus"));     // ②：前の精算で払ったプラス・マイナスは引く
     const minus = Math.max(0, minusItems.reduce((a, b) => a + n0(b.amount), 0) - prevSum("minus"));
     // 🏠 待機場所ボーナス（りぃ 鶯谷1万）は経費ではなく報酬：店落ち・暫定残額からも引く（2026/12/4 店長）
@@ -91,7 +96,7 @@
     const snapDep = cd.settled && !prevParts.length && cd.settle_snapshot ? cd.settle_snapshot.deposited : null;
     const deposited = cd.deposited != null ? cd.deposited : snapDep != null ? Number(snapDep) : null;
     const diff = deposited != null ? deposited - drop : null;   // マイナス＝未精算／プラス＝お釣り
-    return { partNo: prevParts.length + 1, prevParts, allLive, transferPaid, trIds, trPendIds, all, live, cd, reward, option, transportBack, why, exempt, zappiAuto: zappiA, zappi, plusItems, minusItems, plus, bonus, minus, takeHome, total, cardPaid, cardUnconfirmed, drop, withholding, provisional, shopDrop, realDrop, deposited, diff };
+    return { partNo: prevParts.length + 1, prevParts, allLive, transferPaid, trIds, trPendIds, all, live, cd, reward, option, transportBack, why, exempt, zappiAuto: zappiA, zappi, plusItems, minusItems, plusNewItems, minusNewItems, plusPaidItems, minusPaidItems, plus, bonus, minus, takeHome, total, cardPaid, cardUnconfirmed, drop, withholding, provisional, shopDrop, realDrop, deposited, diff };
   }
   /* 🌞🌙 店落ちを「受けた内勤」で分ける（2026/11/14 店長）：🌞＝きゃ・らん・すや が受けた予約／🌙＝わか・かみ が受けた予約
      ・予約の created_by（受付した人）で分ける。合計は今までの店落ち（暫定＋雑費）と同じ（どちらでもない人の分は other）

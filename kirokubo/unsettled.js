@@ -607,8 +607,8 @@ function settleParts(id){
   const pay = c.reward + c.option + (c.bonus || 0) - c.zappi;   // 本日の報酬（待機場所ボーナスも報酬）
   const pm = [];
   if(c.transportBack) pm.push(["交通費バック", c.transportBack]);
-  c.plusItems.forEach(x => { if(Number(x.amount) && !KBM.KB_BONUS_RX.test(String(x.label || ""))) pm.push([x.label || "プラス", Number(x.amount)]); });
-  c.minusItems.forEach(x => { if(Number(x.amount)) pm.push([x.label || "マイナス", -Number(x.amount)]); });
+  ((c.partNo > 1 && c.plusNewItems) || c.plusItems).forEach(x => { if(Number(x.amount) && !KBM.KB_BONUS_RX.test(String(x.label || ""))) pm.push([x.label || "プラス", Number(x.amount)]); });
+  ((c.partNo > 1 && c.minusNewItems) || c.minusItems).forEach(x => { if(Number(x.amount)) pm.push([x.label || "マイナス", -Number(x.amount)]); });
   // いっしょに精算する未精算（精算済なら、そのときのもの）
   const cd = unsCD()[id] || {}, snap = cd.settle_snapshot || {};
   // 12/2 店長（おりひめ）：①を精算済にしたあとで予約がふえた（②の精算）ときは、①でいっしょに精算した未精算（A・B）を足さない
@@ -928,6 +928,9 @@ cardHtml = function(id, c){
       <input class="amt" type="number" value="${Number(x.amount) || 0}" ${dis} onchange="setItem('${id}','${kind}',${i},'amount',this.value)">
       ${dis ? "" : `<button class="btn btn-ghost btn-sm" onclick="delItem('${id}','${kind}',${i})">🗑</button>`}</div>`).join("");
   const V = settleViewHtml(id, c), home = !done && !!cd.direct_home;
+  // ② の精算：前の精算（①）で払ったプラス・マイナスは直す欄に出さない（12/17 ゆきな：①の交通費が②にまた出て、二重に払いそうになった）
+  const pPaid = new Set(c.plusPaidItems || []), mPaid = new Set(c.minusPaidItems || []);
+  const paidLine = !done && (pPaid.size || mPaid.size) ? `<div class="part2info">✅ 前の精算でもう払ったもの（ここには出しません）：${[...pPaid].map(x => esc(x.label || "プラス") + " " + yen(Number(x.amount) || 0)).concat([...mPaid].map(x => esc(x.label || "マイナス") + " −" + yen(Number(x.amount) || 0))).join("・")}</div>` : "";
   // 精算済にする か 🏠 直帰 のどちらも押していない → 右の枠をピカピカ
   const off = cd.status === "お茶" || cd.status === "欠勤";   // お茶・欠勤は、枠ぜんたいを色に（ピカピカはなし）
   // キャンセル・トビだけ（お金も報酬もない）の子は「精算なし」（11/1 ゆい：欠勤でキャンセル2件なのに未精算と出ていた）
@@ -950,10 +953,10 @@ cardHtml = function(id, c){
     </div><div class="svr ${need ? "need" : ""}">
     ${need ? `<div class="needmsg">👇「精算済にする」か「🏠 直帰」のどちらかを押してください</div>` : ""}
     ${dis ? "" : `<div class="pmz"><div class="pmzh">✏️ プラス・マイナス・雑費を直す</div>
-      ${c.plusItems.some(isBon) ? `<div class="hint2" style="margin-top:6px">🏠 報酬に足すもの（待機場所ボーナス）</div><div class="items">${items(c.plusItems, "plus", isBon)}</div>` : ""}
-      <div class="hint2" style="margin-top:6px">② プラス（交通費など）</div><div class="items">${items(c.plusItems, "plus", x => !isBon(x))}</div>
+      ${c.plusItems.some(isBon) ? `<div class="hint2" style="margin-top:6px">🏠 報酬に足すもの（待機場所ボーナス）</div><div class="items">${items(c.plusItems, "plus", x => isBon(x) && !pPaid.has(x))}</div>` : ""}
+      ${paidLine}<div class="hint2" style="margin-top:6px">② プラス（交通費など）</div><div class="items">${items(c.plusItems, "plus", x => !isBon(x) && !pPaid.has(x))}</div>
       <button class="btn btn-ghost btn-sm" onclick="addItem('${id}','plus')">＋ プラスを足す</button>
-      <div class="hint2" style="margin-top:8px">マイナス（立て替えなど・雑費以外）</div><div class="items">${items(c.minusItems, "minus")}</div>
+      <div class="hint2" style="margin-top:8px">マイナス（立て替えなど・雑費以外）</div><div class="items">${items(c.minusItems, "minus", x => !mPaid.has(x))}</div>
       <button class="btn btn-ghost btn-sm" onclick="addItem('${id}','minus')">＋ マイナスを足す</button>
       <div class="zpw"><div class="zph">🧾 雑費（自動：${yen(c.zappiAuto)}）　今：<b>−${yen(c.zappi)}</b></div>
       <div class="it" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><input type="number" id="zo-${id}" value="${cd.zappi_override != null ? cd.zappi_override : ""}" placeholder="空なら自動" style="width:120px"><input id="zr-${id}" value="${esc(cd.zappi_note || "")}" maxlength="100" placeholder="理由（例：体調不良で早退のため雑費なし）" style="flex:1;min-width:160px">
@@ -1247,7 +1250,7 @@ function phChkItems(id, c){
   ].concat((() => {   // 🧾 領収書：プラス（交通費・タクシー・立て替えなど）と、いっしょに精算する「🧾 領収書」の未精算から自動で。ないときは出さない（2026/11/15 店長）
     const RX = /交通|タクシー|領収|立替|立て替え|経費|チャージ|駐車|電車|バス|高速/, a = [];
     const fromPlus = (items, d) => (items || []).filter(x => Number(x.amount) && RX.test(String(x.label || "交通費"))).forEach(x => a.push([d, x.label || "交通費", Number(x.amount)]));
-    fromPlus(c.plusItems, day);
+    fromPlus((c.partNo > 1 && c.plusNewItems) || c.plusItems, day);
     const cd = unsCD()[id] || {}, sel = unsSel[id] || new Set();
     let open = []; try{ open = unsOpen(id); }catch(e){}
     open.filter(x => sel.has(x.key)).forEach(x => { if(x.kind === "day" && x.raw && x.raw.c) fromPlus(x.raw.c.plusItems, x.date); else if(/🧾/.test(String(x.what || (x.raw && x.raw.note) || ""))) a.push([x.date, "領収書の未精算", Math.abs(Number(x.amount) || 0)]); });
@@ -1380,7 +1383,7 @@ function rcptListOf(id, c){
   c = c || calcCast(id);
   const RX = /交通|タクシー|領収|立替|立て替え|経費|チャージ|駐車|電車|バス|高速/, a = [];
   const fromPlus = (items, d) => (items || []).filter(x => Number(x.amount) && RX.test(String(x.label || "交通費"))).forEach(x => a.push([d, x.label || "交通費", Number(x.amount)]));
-  fromPlus(c.plusItems, day);
+  fromPlus((c.partNo > 1 && c.plusNewItems) || c.plusItems, day);
   const sel = unsSel[id] || new Set(); let open = []; try{ open = unsOpen(id); }catch(e){}
   open.filter(x => sel.has(x.key)).forEach(x => { if(x.kind === "day" && x.raw && x.raw.c) fromPlus(x.raw.c.plusItems, x.date); else if(/🧾/.test(String(x.what || (x.raw && x.raw.note) || ""))) a.push([x.date, "領収書の未精算", Math.abs(Number(x.amount) || 0)]); });
   return a;

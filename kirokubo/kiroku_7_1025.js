@@ -1263,6 +1263,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .rescard.rs-arrive_call{border-left-color:#8CCFA5;} .rescard.rs-done{border-left-color:#C9C5C7;} .rescard.rs-cancel{border-left-color:#F5B37A;} .rescard.rs-tobi{border-left-color:#F08A8A;}
   .cardamt{display:inline-block;background:#E4F0FB;border:1.5px solid #A6CDF0;color:#2F6699;border-radius:99px;padding:1px 9px;font-size:12px;font-weight:800;margin-right:4px}
   .part2chip{background:#FFF4E5;border:1.5px solid #FFB547;color:#8a4b00;border-radius:99px;padding:1px 9px;font-size:12px;font-weight:800;margin-left:6px;animation:livePulse 1.6s ease-in-out infinite}
+  .part2chip.home{background:#EEF3FF;border-color:#9DB4F0;color:#2c4a9a;animation:none}
   .rc-no{font-weight:900;font-size:12.5px;border-radius:99px;padding:1px 9px;border:1.5px solid;white-space:nowrap;align-self:center;}
   /* 今どこに誰が：横の線をはっきり（行の区切り） */
   table.board tr > th, table.board tr > td{border-bottom:3px solid #D9C7CF !important;}
