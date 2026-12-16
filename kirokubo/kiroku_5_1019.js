@@ -1650,7 +1650,13 @@ function fillCastSel(){
   if(bd !== day){ if(typeof otherDay !== "undefined" && otherDay[bd]) sh = otherDay[bd].sh || {}; else { sh = {}; if(typeof loadOtherDay === "function") loadOtherDay(bd); } }
   const dayLbl = bd === day ? "今日" : Number(bd.slice(5, 7)) + "/" + Number(bd.slice(8));
   // 🚫 その日に欠勤・精算ずみの子は出さない（選んである子はそのまま）2026/11/12 店長
-  const castOff = id => { if(bd !== day || id === cur) return false; const cd = (typeof castDays !== "undefined" && castDays[id]) || {}; return cd.status === "欠勤" || !!cd.settled; };
+  // 🕘 退勤のあと（2026/12/16 店長：21時の予約なのに 12〜18時の子が出ていた）：受付の開始時刻が、シフトの終わり（延長したらその時刻）と、その子の最後の予約の終わりの、どちらよりもあと → 今いない
+  const fStartH = (() => { const v = $("f_start") && $("f_start").value; if(!v) return null; const [h, m] = v.split(":").map(Number); return (h < 6 ? h + 24 : h) + (m || 0) / 60; })();
+  const endedOff = id => { if(bd !== day || id === cur || fStartH == null) return false; const c = M.casts.find(x => x.id === id), so = c && shiftOf(c); if(!so) return false;
+    const cd = (typeof castDays !== "undefined" && castDays[id]) || {}, end = cd.shift_end_ov != null ? Number(cd.shift_end_ov) : Number(so.s.end);
+    const last = (typeof bookingsOf === "function" ? bookingsOf(id) : []).filter(b => !(editing && b.id === editing.id)).reduce((a, b) => Math.max(a, b.e), 0);
+    return fStartH >= Math.max(end, last); };
+  const castOff = id => { if(bd !== day || id === cur) return false; const cd = (typeof castDays !== "undefined" && castDays[id]) || {}; return cd.status === "欠勤" || !!cd.settled || endedOff(id); };
   const showAll = !!($("f_castAll") && $("f_castAll").checked);   // 👤 今いないキャストも出す（精算ずみ・欠勤・退勤のあとでも予約を受けることがある。2026/11/21 店長）
   const shiftOf = c => { const nm = Object.keys(sh).find(n=>n === c.shift_name || n === c.official_name); return nm ? { c, s: sh[nm] } : null; };
   const gone = showAll ? M.casts.filter(c => castOff(c.id)).map(shiftOf).filter(Boolean).sort((a, b)=>a.s.start - b.s.start) : [];
@@ -1660,7 +1666,7 @@ function fillCastSel(){
   let h = `<option value="">（キャストを選ぶ）</option>`;
   h += onShift.length ? `<optgroup label="${dayLbl}の出勤">${onShift.map(x=>`<option value="${x.c.id}">${esc(x.c.official_name || x.c.temp_name)}　${tlLabel(x.s.start)}〜${tlLabel(x.s.end)}${x.s.confirmed ? "" : "（未確定）"}</option>`).join("")}</optgroup>`
                       : `<optgroup label="この日のシフトがありません"></optgroup>`;
-  if(gone.length) h += `<optgroup label="今いない（精算ずみ・欠勤）">${gone.map(x=>`<option value="${x.c.id}">${esc(x.c.official_name || x.c.temp_name)}　${tlLabel(x.s.start)}〜${tlLabel(x.s.end)}${(castDays[x.c.id] || {}).settled ? "（精算ずみ）" : "（欠勤）"}</option>`).join("")}</optgroup>`;
+  if(gone.length) h += `<optgroup label="今いない（精算ずみ・欠勤・退勤のあと）">${gone.map(x=>`<option value="${x.c.id}">${esc(x.c.official_name || x.c.temp_name)}　${tlLabel(x.s.start)}〜${tlLabel(x.s.end)}${(castDays[x.c.id] || {}).settled ? "（精算ずみ）" : (castDays[x.c.id] || {}).status === "欠勤" ? "（欠勤）" : "（退勤のあと）"}</option>`).join("")}</optgroup>`;
   const others = M.casts.filter(c=>!ids.has(c.id) && (c.id === cur || (showAll && c.status !== "left")));
   if(others.length) h += `<optgroup label="シフトにない人">${others.map(c=>`<option value="${c.id}">${esc(c.official_name || c.temp_name)}</option>`).join("")}</optgroup>`;
   sel.innerHTML = h; sel.value = cur;

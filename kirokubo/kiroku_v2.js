@@ -113,10 +113,12 @@
     // 12/3 店長：右にあった「🏨 場所・ホテル・コース」（過去の場所・ホテルの確認・ビジホ・メモ・交通費の目安）は、左の場所の枠の中へ
     grp("v2g-place", "📍 場所・ホテル・交通費");
     put(g, fOf("f_areaSel"), fOf("f_place"));
-    ["placePick", "hotelStatusBox", "p3HotelBox", "bizBox", "newHotelBox", "hotelMemoBox"].forEach(id => full($(id)));
-    full(fOf("f_map"));   // 地図のURL・交通費はエリアの近く（2026/11/23 店長）
+    // 12/16 店長：交通費はエリアの真下に（次回の交通費の知らせもいっしょに）
     { const tr = $("f_transport"); if(tr) full(tr.closest(".row2") || fOf("f_transport")); }
-    full($("areaInfo")); full($("nextFeeInfo"));
+    full($("nextFeeInfo"));
+    ["placePick", "hotelStatusBox", "p3HotelBox", "bizBox", "newHotelBox", "hotelMemoBox"].forEach(id => full($(id)));
+    full(fOf("f_map"));   // 地図のURL（交通費は 12/16 からエリアの真下）
+    full($("areaInfo"));
     grp("v2g-pay", "💳 支払い・状態・媒体");
     put(g, fOf("f_pay"));
     put(g, fOf("f_status"));

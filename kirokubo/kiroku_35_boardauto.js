@@ -12,8 +12,11 @@ const boardStateBase = boardState;   // 自動移動の前の形（kiroku_5_1019
 function boardAuto(x){
   if(!x || !x.c || day !== KB.bizDateOf()) return null;
   const st = boardStateBase(x);
-  if(!["wait", "start", "precall"].includes(st)) return null;
   const n = nowHour(), man = manualT(x), cd = x.cd || {};
+  // 12/16 店長：まだボードに置いていない（今いない）けど、今日のシフトがある子も ⑧ の対象（りんが1時間前をすぎても今いないのままだった）
+  //   お茶・欠勤・不在・中抜け・精算ずみ・直帰・シフト取り下げの子は動かさない
+  const notPlaced = st === "gone" && x.shift && !x.shift.early && !cd.settled && !cd.direct_home && !["不在", "お茶", "欠勤", "中抜け"].includes(cd.status || "");
+  if(!["wait", "start", "precall"].includes(st) && !notPlaced) return null;
   const nx = BA_LIVE(x).find(b => b.s >= n - 0.02 && b.s - n <= 1);
   if(nx && baMs(nx.s - 1) >= man) return { st: "work", b: nx, why: "soon" };
   const sh = x.shift, s0 = sh && sh.start != null && sh.start !== "" ? Number(sh.start) : NaN;
