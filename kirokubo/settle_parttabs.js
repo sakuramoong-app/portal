@@ -24,9 +24,20 @@ function ptBounds(cd, parts){
   return parts.map((p, i) => ptMs(p.realAt) ?? (starts[i] ? ptMs(starts[i].at) : null) ?? (sets[i] ? ptMs(sets[i].at) : null) ?? ptMs(p.at) ?? 0);
 }
 const ptPhotoMs = name => { const m = String(name || "").match(/^(\d{12,})_/); return m ? Number(m[1]) : null; };
+// 写真の区切り：12/17 より前の精算（realAt がない）は、次の精算の最初の予約がはじまる時刻までを前の精算に
+//   （写真はその精算の仕事のあとで撮る。②の写真は②の予約のあと。12/17 ゆきな：①を15:40ごろ撮ったのに、手で入れた精算の時刻が早くて②に出ていた）
+function ptPhotoBounds(cd, parts, all){
+  const b = ptBounds(cd, parts), used = new Set(parts.flatMap(p => Array.isArray(p.resIds) ? p.resIds : []));
+  return b.map((t, i) => {
+    if(ptMs(parts[i].realAt) != null) return t;
+    const next = parts[i + 1] ? (all || []).filter(r => (parts[i + 1].resIds || []).includes(r.id)) : (all || []).filter(r => !used.has(r.id) && !['cancel', 'tobi', 'flowed'].includes(r.status));
+    const st = next.map(r => ptMs(r.start_at)).filter(v => v != null && v > t);   // 精算より前にはじまった予約は見ない
+    return st.length ? Math.min(...st) : t;
+  });
+}
 // 写真：精算 i（null＝いまの精算）の分だけ
-function ptPhotosOf(cd, parts, list, i){
-  const b = ptBounds(cd, parts), named = new Set(parts.flatMap(p => Array.isArray(p.photos) ? p.photos : []));
+function ptPhotosOf(cd, parts, list, i, all){
+  const b = ptPhotoBounds(cd, parts, all), named = new Set(parts.flatMap(p => Array.isArray(p.photos) ? p.photos : []));
   return (list || []).filter(ph => {
     if(i != null && Array.isArray(parts[i].photos)) return parts[i].photos.includes(ph.name);
     if(named.has(ph.name)) return false;   // ほかの精算のもの
@@ -37,10 +48,11 @@ function ptPhotosOf(cd, parts, list, i){
 }
 // phLoad から：いまの精算の写真だけ（①②に分けていないときは全部）
 function ptPhotoFilter(id, list){
-  try{ const x = ptInfo(id, { cd: unsCD()[id] || {}, all: (typeof rows !== "undefined" ? rows : []).filter(r => r.cast_id === id) });
+  const all = (typeof rows !== "undefined" ? rows : []).filter(r => r.cast_id === id);
+  try{ const x = ptInfo(id, { cd: unsCD()[id] || {}, all });
     if(!x.multi) return list;
-    if(x.done) return ptPhotosOf(x.cd, x.parts, list, x.parts.length - 1);   // ぜんぶ精算ずみ：最後の精算の分
-    return ptPhotosOf(x.cd, x.parts, list, null);
+    if(x.done) return ptPhotosOf(x.cd, x.parts, list, x.parts.length - 1, all);   // ぜんぶ精算ずみ：最後の精算の分
+    return ptPhotosOf(x.cd, x.parts, list, null, all);
   }catch(e){ return list; }
 }
 function ptLogsOf(cd, parts, i){
@@ -72,7 +84,7 @@ function ptWith(id, i, c, fn){
   PT_FORCE = { id, i, p, c: ci };
   calcCast = y => y === id ? ci : realCalc(y);
   map[id] = ci.cd;
-  if(k in phAll) phCache[k] = ptPhotosOf(x.cd, x.parts, phAll[k], i);
+  if(k in phAll) phCache[k] = ptPhotosOf(x.cd, x.parts, phAll[k], i, c.all);
   try{ return fn(ci); } finally { calcCast = realCalc; map[id] = realCd; if(k in phAll) phCache[k] = realPh; PT_FORCE = null; }
 }
 { const __spPT = settleParts;
