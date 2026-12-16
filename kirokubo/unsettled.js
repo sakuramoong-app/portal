@@ -282,6 +282,7 @@ settle = async function(id, stay){   // stay：精算して、そのあとも待
                  uns: picked.map((x, i) => ({ kind: x.kind, date: x.date, amount: x.amount, id: x.raw.id || null, label: labels[i] })), due };
   // ② この精算に入れた予約を覚える。前の精算（①…）があれば、合計した数字にして parts に並べる
   snap.resIds = c.live.map(r => r.id); snap.part = (c.partNo || 1); snap.place = place;   // どこで精算したか（②のときに①を出す）
+  snap.realAt = new Date().toISOString(); snap.photos = (phCache[phKey(id)] || []).map(p => p.name);   // 🗂 12/17：本当に押した時刻・この精算の写真（①②のタブで、写真・履歴を分ける）
   if(typeof RF_NOW !== "undefined" && RF_NOW && RF_NOW.id === id){ snap.refund = { src: RF_NOW.src, amount: RF_NOW.amount, kiki_returned_on: null }; snap.deposited = c.deposited; snap.diff = 0; }   // 💴 返金だけ（2026/11/15）
   const finalSnap = c.prevParts && c.prevParts.length ? kbSumParts(c.prevParts.concat([snap])) : snap;
   try{
@@ -1095,6 +1096,7 @@ document.addEventListener("focusout", e => { const t = e.target; if(t && t.datas
 const PH_BUCKET = "settle-photos";
 const phCache = {};   // "営業日|キャスト" → [{ name, url }] ／ null＝読みこみ中
 const phKey = id => day + "|" + id;
+const phAll = {};   // その日の写真ぜんぶ（phCache は、いまの精算の分だけ）
 const plSel = {};   // 精算場所のプルダウンで選んだもの（精算済にするまで覚えておく）
 const noPhoto = {};   // 📷 写真なし（キャストがくれなかった）にチェックした子（精算済にすると、精算の履歴に残る）
 /* ---------- 🎲 精算のすごろく（2026/11/11 店長：ぱっと見でどこまで終わったかわかるように）----------
@@ -1166,7 +1168,7 @@ async function phLoad(id){
       if(s.error) throw s.error;
       list = files.map((f, i) => ({ name: f.name, url: (s.data[i] || {}).signedUrl })).filter(p => p.url);
     }
-    phCache[k] = list;
+    phAll[k] = list; phCache[k] = typeof ptPhotoFilter === "function" ? ptPhotoFilter(id, list) : list;   // 🗂 12/17：①②に分けたときは、いまの精算の写真だけ（settle_parttabs.js）
   }catch(e){ phCache[k] = []; }
   phRepaint(id);
 }
