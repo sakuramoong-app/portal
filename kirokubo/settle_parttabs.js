@@ -1,29 +1,56 @@
-/* 🗂 ①②に分けて精算したとき、精算の中身を「① ／ ②（いま）」「① ／ ② ／ 合計」のタブで見られる（2026/12/17 店長）
-   ・① などの前の精算は、精算したときに残した数字（settle_snapshot.parts）をそのまま出す（見るだけ・直せない）
-   ・いまの精算（②の途中）や、ぜんぶ精算ずみの「合計」は、今までの画面のまま
-   ・記録簿の💴精算・精算ページ（settle.html）の両方（unsettled.js の cardHtml をくるむ） */
+/* 🗂 ①②に分けて精算したとき、精算の画面を「① ／ ②（いま）」「① ／ ② ／ 合計」のタブで見られる（2026/12/17 店長）
+   ・タブはキャストの名前のすぐ下。① などの前の精算のタブでは、その精算の明細だけ（②の画面は出さない＝②は②のタブだけ）
+   ・前の精算の明細は、精算したときに残した数字（settle_snapshot.parts）から、送った明細の画像と同じ形で作る（見るだけ）
+     「🖼 ①の明細コピー」で、そのときの明細の画像をもう一度作れる
+   ・記録簿の💴精算・精算ページ（settle.html）の両方（unsettled.js の cardHtml・settleParts をくるむ） */
 const ptTab = {};   // キャストID → 見ているタブ（数字＝前の精算の番号／なし＝いま・合計）
-function ptJst(iso){ if(!iso) return ""; const d = new Date(new Date(iso).getTime() + 9 * 3600e3); let h = d.getUTCHours(); if(h < 6) h += 24; return h + ":" + String(d.getUTCMinutes()).padStart(2, "0"); }
+let PT_FORCE = null; // { id, i, p, c } … このあいだだけ、計算を「前の精算の数字」にする
 function ptSet(id, k){ if(k == null) delete ptTab[id]; else ptTab[id] = k; unsRedraw(id); }
-function ptPartHtml(id, c, p, i){
-  const R = (k, v, cls) => `<div class="r ${cls || ""}"><span>${esc(k)}</span><b>${esc(v)}</b></div>`;
-  const n = v => Number(v) || 0, ids = new Set(Array.isArray(p.resIds) ? p.resIds : []);
-  const res = (c.all || []).filter(r => ids.has(r.id)).sort((a, b) => String(a.start_at).localeCompare(String(b.start_at)));
-  let h = `<div class="ptHead">✅ ${PART_MARK[i] || i + 1} の精算（精算したときの数字・見るだけ）<small>${p.at ? esc(logWhen(p.at)) : ""}${p.place ? "・" + esc(p.place) : ""}${p.by ? "・" + esc(p.by) : ""}</small></div>`;
-  h += res.length ? res.map((r, j) => `<div class="job"><span class="no">${j + 1}本目</span><span>${esc(ptJst(r.start_at))}〜${esc(ptJst(r.end_at))}　${esc(r.course || "")}　総額 ${yen(n(r.total))}</span></div>`).join("")
-    : `<div class="hint2">（どの予約を精算したかは残っていません）</div>`;
-  h += `<div class="dl"></div>` + R("報酬総額", yen(n(p.reward)), "big") + R("OP総額", yen(n(p.option)), "big")
-    + (n(p.bonus) ? R("🏠 待機場所ボーナス（報酬）", "＋" + yen(n(p.bonus)), "big") : "")
-    + R("雑費", "−" + yen(n(p.zappi)), "big zp")
-    + (n(p.transportBack) ? R("交通費バック", "＋" + yen(n(p.transportBack)), "big") : "")
-    + (n(p.plus) ? R("プラス（交通費など）", "＋" + yen(n(p.plus)), "big") : "")
-    + (n(p.minus) ? R("マイナス", "−" + yen(n(p.minus)), "big") : "") + `<div class="dl"></div>`;
-  h += `<div class="pb"><div class="k">手取り額</div><div class="v">${yen(n(p.takeHome))}</div></div>`;
-  h += R("お客さんの総額", yen(n(p.total))) + (n(p.cardPaid) ? R("カード", "−" + yen(n(p.cardPaid))) : "") + (n(p.transferPaid) ? R("振込", "−" + yen(n(p.transferPaid))) : "");
-  h += `<div class="bb ${n(p.drop) < 0 ? "give" : ""}"><div class="k">${n(p.drop) < 0 ? "💴 お店からキャストに渡した" : "💰 投函額"}</div><div class="v">${yen(Math.abs(n(p.drop)))}</div></div>`;
-  if(p.deposited != null) h += R("実際に投函した額", yen(n(p.deposited)), "ans");
-  if(Array.isArray(p.uns) && p.uns.length) h += `<div class="hd">📒 いっしょに精算した未精算</div>` + p.uns.map(x => `<div class="sub2">${esc(x.label || (unsMd(x.date) + " " + yen(n(x.amount))))}</div>`).join("");
-  return h;
+// 前の精算 i で払ったプラス・マイナス（上から順に、その精算までの合計になるところまで）
+function ptItemsOf(items, parts, i, key){
+  const n0 = v => Number(v) || 0, upto = k => parts.slice(0, k).reduce((a, p) => a + n0(p[key]), 0);
+  const cut = sum => { if(!(sum > 0)) return 0; let s = 0; for(let j = 0; j < items.length; j++){ s += n0(items[j].amount); if(s >= sum) return j + 1; } return items.length; };
+  return items.slice(cut(upto(i)), cut(upto(i + 1)));
+}
+function ptCalcOf(c, parts, i){
+  const p = parts[i] || {}, n = v => Number(v) || 0, ids = new Set(Array.isArray(p.resIds) ? p.resIds : []);
+  const pI = ptItemsOf(c.plusItems || [], parts, i, "plus"), mI = ptItemsOf(c.minusItems || [], parts, i, "minus");
+  // all も①の予約だけ（①の画面に「予約がふえました」を出さない）
+  const live = (c.all || []).filter(r => ids.has(r.id));
+  return Object.assign({}, c, { partNo: 1, prevParts: [], live, all: live, reward: n(p.reward), option: n(p.option), bonus: n(p.bonus), zappi: n(p.zappi), zappiAuto: n(p.zappi),
+    transportBack: n(p.transportBack), plusItems: pI, minusItems: mI, plusNewItems: pI, minusNewItems: mI, plusPaidItems: [], minusPaidItems: [], plus: n(p.plus), minus: n(p.minus),
+    takeHome: n(p.takeHome), total: n(p.total), cardPaid: n(p.cardPaid), transferPaid: n(p.transferPaid), trIds: p.trIds || [], trPendIds: p.trPendIds || [], drop: n(p.drop),
+    deposited: p.deposited != null ? n(p.deposited) : null, withholding: n(p.withholding), shopDrop: n(p.shopDrop), realDrop: n(p.realDrop), why: [], cardUnconfirmed: 0 });
+}
+// このあいだだけ、calcCast と 明細（settleParts）を前の精算 i のものにする
+function ptWith(id, i, c, fn){
+  const cd = c.cd || {}, pend = kbPendingAfterSettle(cd, c.all || []), done = !!cd.settled && !pend.length;
+  const parts = done ? kbSnapParts(cd) : (c.prevParts || []); if(!parts[i]) return fn();
+  const ci = ptCalcOf(c, parts, i), realCalc = calcCast;
+  PT_FORCE = { id, i, p: parts[i], c: ci };
+  calcCast = x => x === id ? ci : realCalc(x);
+  try{ return fn(ci); } finally { calcCast = realCalc; PT_FORCE = null; }
+}
+{ const __spPT = settleParts;
+  settleParts = function(id){
+    const P = __spPT.apply(this, arguments);
+    if(!PT_FORCE || PT_FORCE.id !== id) return P;
+    const p = PT_FORCE.p, c = PT_FORCE.c, ids = new Set(Array.isArray(p.resIds) ? p.resIds : []);
+    const uns = (Array.isArray(p.uns) ? p.uns : []).map(x => ({ date: x.date, amount: Number(x.amount) || 0, label: x.label || "" }));
+    const sum = uns.map(x => ({ date: x.date, kind: x.amount >= 0 ? "未精算" : "お釣り", amount: x.amount })).concat([{ date: day, kind: "本日精算", amount: c.drop }]).map((x, k) => Object.assign(x, { abc: UNS_ABC[k] || String(k + 1) }));
+    const memo = [[day, c.drop]]; uns.forEach(x => { const m = memo.find(y => y[0] === x.date); if(m) m[1] += x.amount; else memo.push([x.date, x.amount]); });
+    memo.sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+    return Object.assign({}, P, { c, uns, sum, memo, due: c.drop + uns.reduce((a, x) => a + x.amount, 0), res: P.res.filter(x => ids.has(x.id)), rest: [] });
+  };
+  settleParts.orig = __spPT;   // もとの本体（テストが中身を見る）
+}
+function ptCopyImg(id, i){ const c = calcCast(id); ptWith(id, i, c, () => copyDetailImg(id)); }
+function ptPartPanel(id, c, parts, i){
+  const p = parts[i] || {}, mk = PART_MARK[i] || String(i + 1);
+  const V = ptWith(id, i, c, ci => settleViewHtml(id, ci));
+  return `<div class="ptPanel"><div class="ptHead">✅ ${mk} の精算（精算したときの明細・見るだけ）<small>${p.at ? esc(logWhen(p.at)) : ""}${p.place ? "・" + esc(p.place) : ""}${p.by ? "・" + esc(p.by) : ""}${p.deposited != null ? "・実際に投函した額 " + yen(Number(p.deposited) || 0) : ""}</small></div>
+    <div class="ptView">${V.view}</div>
+    <div class="acts"><button class="linecopy" onclick="ptCopyImg('${id}',${i})"><span>🖼 ${mk}の明細コピー</span><small>${mk}のときの明細の画像</small></button></div></div>`;
 }
 { const __chPT = cardHtml;
   cardHtml = function(id, c){
@@ -35,17 +62,18 @@ function ptPartHtml(id, c, p, i){
       const nowLabel = done ? "合計" : (PART_MARK[(c.partNo || 2) - 1] || "次") + "（いま）";
       let sel = ptTab[id]; if(sel != null && !parts[sel]) sel = null;
       const tabs = `<div class="ptTabs">${parts.map((p, i) => `<button type="button" class="${sel === i ? "on" : ""}" onclick="ptSet('${id}',${i})">${PART_MARK[i] || i + 1}${done ? "" : " 精算済"}</button>`).join("")}<button type="button" class="${sel == null ? "on" : ""}" onclick="ptSet('${id}',null)">${nowLabel}</button></div>`;
-      const a = html.indexOf('<details class="svf"'); if(a < 0) return html;
-      const s = html.indexOf("</summary>", a), e = html.indexOf("</details>", s); if(s < 0 || e < 0) return html;
-      const inner = html.slice(s + 10, e);
-      html = html.slice(0, s + 10) + tabs + (sel == null ? inner : `<div class="ptPanel">${ptPartHtml(id, c, parts[sel], sel)}</div>`) + html.slice(e);
-    }catch(e){}
-    return html;
+      const h2 = html.indexOf("</h2>"); if(h2 < 0) return html;
+      const head = html.slice(0, h2 + 5);
+      if(sel == null) return head + tabs + html.slice(h2 + 5);
+      // 前の精算のタブ：その精算の明細だけ（②の画面・直す欄・お店用は出さない）
+      return head + tabs + ptPartPanel(id, c, parts, sel) + `</div>`;
+    }catch(e){ return html; }
   };
 }
 document.head.insertAdjacentHTML("beforeend", `<style>
   .ptTabs{display:flex;gap:4px;flex-wrap:wrap;margin:6px 0 8px;border-bottom:2px solid #E7DDF5}
-  .ptTabs button{border:1.5px solid #E7DDF5;border-bottom:none;background:#F6F2FC;color:#5b3fa6;font-weight:800;padding:5px 14px;border-radius:10px 10px 0 0;cursor:pointer;font-family:inherit}
+  .ptTabs button{border:1.5px solid #E7DDF5;border-bottom:none;background:#F6F2FC;color:#5b3fa6;font-weight:800;padding:6px 16px;border-radius:10px 10px 0 0;cursor:pointer;font-family:inherit;font-size:14px}
   .ptTabs button.on{background:#5b3fa6;color:#fff;border-color:#5b3fa6}
-  .ptHead{font-weight:900;color:#1d6b3a;background:#E6F6EC;border-radius:8px;padding:5px 10px;margin-bottom:6px}.ptHead small{display:block;font-weight:600;color:#3c7a52}
+  .ptHead{font-weight:900;color:#1d6b3a;background:#E6F6EC;border-radius:8px;padding:6px 10px;margin-bottom:6px}.ptHead small{display:block;font-weight:600;color:#3c7a52}
+  .ptPanel{max-width:620px}
 </style>`);
