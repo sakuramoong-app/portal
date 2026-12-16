@@ -129,6 +129,7 @@ function mailApply(o, quiet){
     if(cv){ $("f_course").value = cv; fire($("f_course")); done.push("コース"); }
     else if(o.course && $("f_course")) left.push(o.rawCourse || "コース時間: " + o.course + "分");
     else if(o.rawCourse) left.push(o.rawCourse);
+    try{ mailDressApply(o, done, left); }catch(e){}   // 👗 12/16 キューティー：お客さんの女装
     const yes = o.opts.filter(x => x.yes), af = yes.some(x => mailOptCode(x.label, g) === "af"), raf = yes.some(x => mailOptCode(x.label, g) === "gyakuaf");
     if(o.opts.some(x => /AF（/.test(x.label))){ setRadio("f_afw", af ? "yes" : "no"); setRadio("f_rafw", raf ? "yes" : "no"); try{ onAfWish(); }catch(e){} done.push("AF・逆AF"); }
     // オプション：このお店のオプションにあればチェック（書きこみはメモに）／なければ無料のプレイは「希望プレイ」に／それ以外はメールの行のまま出す（2026/11/29）
@@ -611,6 +612,32 @@ function mailOptList(s){
    ・極門：「AF希望ですか？（入門コースのみ）: AF弱」「叩かれたいですか: はい中」などの質問 → 答えは備考に。コースは「入門120分」「会員《極》100分」
    ・エイティーン：「AF: 〇」「逆AF（75分以上～）: ×」「90分コース」
    ・お店の形がはっきりしているもの（キューティー・逆AF倶楽部・極門・エイティーン）は、売上店舗もえらぶ ---------- */
+/* 👗 キューティーの公式メール：身長・体重・お洋服・ウィッグ → 受付の「お客さんの女装」に（2026/12/16 店長）
+   ・お洋服の「20番」などはスタイルブックの番号にも。ウィッグは 黒/茶/金 × ショート/ミディアム/ロング が読めたら選ぶ（読めなければ服の欄に文のまま） */
+const MAIL_DRESS_RE = /^\s*(身長|体重|お洋服|ウィッグ)/;
+function mailDressParse(t, o){
+  const d = {};
+  String(t || "").split("\n").forEach(l => {
+    const k = (l.match(MAIL_DRESS_RE) || [])[1]; if(!k) return;
+    const v = l.replace(/^[^（(:：]*(?:[（(][^）)]*[）)])?\s*[:：]\s*/, "").trim(); if(!v || v === l.trim()) return;
+    const N = v.normalize("NFKC");
+    if(k === "身長"){ const n = (N.match(/\d{3}/) || [])[0]; if(n) d.h = Number(n); }
+    else if(k === "体重"){ const n = (N.match(/\d{2,3}/) || [])[0]; if(n) d.w = Number(n); }
+    else if(k === "お洋服"){ d.cloth = v; const b = [...N.matchAll(/(\d+)\s*番/g)].map(x => x[1]); if(b.length) d.book = b.join("、"); }
+    else if(k === "ウィッグ"){ const c = (N.match(/黒|茶|金/) || [])[0], ln = (N.match(/ショート|ミディアム|ロング/) || [])[0]; if(c && ln) d.wig = c + ln; else d.wigText = v; }
+  });
+  if(Object.keys(d).length){ o.dress = d; o.dressRaw = String(t || "").split("\n").filter(l => MAIL_DRESS_RE.test(l)).map(l => l.trim()).join("\n"); }
+}
+function mailDressApply(o, done, left){
+  const d = o.dress; if(!d || !$("f_dH")) return;
+  if(!$("dressWrap") || $("dressWrap").style.display === "none"){ left.push(...String(o.dressRaw || "").split("\n").filter(Boolean)); return; }
+  const cur = (typeof getDress === "function" && getDress()) || {};
+  const nd = Object.assign({}, cur);
+  if(d.h && !cur.h) nd.h = d.h; if(d.w && !cur.w) nd.w = d.w; if(d.wig && !cur.wig) nd.wig = d.wig;
+  const cl = [d.cloth, d.wigText ? "ウィッグ：" + d.wigText : ""].filter(Boolean).join("／");
+  if(cl && !cur.cloth) nd.cloth = cl.slice(0, 200); if(d.book && !cur.book) nd.book = d.book;
+  setDress(nd); done.push("お客さんの女装（" + [d.h && "身長", d.w && "体重", (d.cloth || d.wigText) && "服", d.wig && "ウィッグ"].filter(Boolean).join("・") + "）");
+}
 function mailOfficialMore(t, o){
   if(!/希望オプション/.test(t)) return;
   const N = s => String(s || "").normalize("NFKC");
@@ -618,6 +645,7 @@ function mailOfficialMore(t, o){
   if(!sec) return;
   const opts = [], notes = [];
   let af = null, raf = null;
+  mailDressParse(t, o);
   const yesv = v => /^[〇○◯]/.test(v) || /^はい/.test(v);
   const gq = /AF希望ですか？?（入門/.test(t) || /叩かれたいですか/.test(t);   // 極門の質問の形
   // 1行にならぶ（逆AF倶楽部）
@@ -630,6 +658,7 @@ function mailOfficialMore(t, o){
   }
   // 1行ずつ「項目: 中身」
   sec[2].split("\n").forEach(l => {
+    if(o.dress && MAIL_DRESS_RE.test(l)) return;   // 12/16 キューティーの身長・体重・お洋服・ウィッグは「お客さんの女装」へ
     const m = l.match(/^(.*?):[ \t]?(.*)$/); if(!m) return;
     const label = m[1].trim(), v = N(m[2]).trim(), nl = N(label);
     if(!label || !v) return;
@@ -660,6 +689,7 @@ function mailOfficialMore(t, o){
   const tm = (t.match(/\n時間[：:][ \t]*(\d+)\s*分/) || [])[1];
   if(tm) o.course = tm;
   if(!o.course){ const mm = N(ct).match(/(\d+)\s*分/); if(mm) o.course = mm[1]; }
+  if(/女装レズ/.test(ct) && o.course) o.courseName = "女レ" + o.course;   // 12/16 キューティー：「女装レズコース」＋「時間: 120分」→ コース「女レ120」
   if(ct && !/^\s*\d+\s*分(コース)?\s*$/.test(ct)) notes.unshift("コース：" + ct.trim() + (tm ? "（" + tm + "分）" : ""));
   // お店の形
   if(!o.storeKey){
