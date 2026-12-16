@@ -1,6 +1,7 @@
 /* 🏷 割引の理由：よく使うものをボタンで（2026/12/16 店長）
    ・この180日の予約から「割引の理由」を数えて、「▼ よく使う割引」を押すと多い順にずらっと出る（12/16 店長：ボタンは幅をとるので）
-   ・押すと 理由＋その理由でいちばん多い金額 が入る（金額はあとで変えてよい） */
+   ・押すと 理由＋その理由でいちばん多い金額 が入る（金額はあとで変えてよい）
+   ・12/17：自分で足した・直したものもまぜて、使った回数の多い順 */
 let DQ_LIST = null;
 function dqCount(rows){
   const m = {};
@@ -34,7 +35,7 @@ function dqPick(x){
 }
 function dqBtn(x, wide){
   const b = document.createElement("button"); b.type = "button"; b.className = "dqBtn";
-  b.textContent = x.note + (x.amount ? "　−" + x.amount.toLocaleString() : "") + (wide ? (x.mine ? "　⭐" : "（" + x.n + "回）") : "");
+  b.textContent = x.note + (x.amount ? "　−" + x.amount.toLocaleString() : "") + (wide ? (x.n ? "（" + x.n + "回）" : "") + (x.mine && !x.n ? "　⭐" : "") : "");
   b.title = x.n + "回つかった"; b.onclick = () => { dqPick(x); const h = $("dqHist"); if(h) h.style.display = "none"; const hb = $("dqHistBtn"); if(hb) hb.textContent = hb.textContent.replace("▲", "▼"); };
   return b;
 }
@@ -70,9 +71,10 @@ async function dqSetLoad(){
   return DQ_SET;
 }
 function dqMerge(counted, set){
-  const items = (set.items || []).filter(x => x && String(x.note || "").trim()).map(x => ({ note: String(x.note).trim(), amount: Number(x.amount) || 0, n: (counted.find(c => c.note === String(x.note).trim()) || {}).n || 0, mine: true }));
+  const cnt = s => (counted.find(c => c.note === s) || {}).n || 0;   // 12/17 店長：自分で入れたものも、使った回数で並べる（名前を直したものは、もとの名前の回数も）
+  const items = (set.items || []).filter(x => x && String(x.note || "").trim()).map(x => { const note = String(x.note).trim(); return { note, amount: Number(x.amount) || 0, from: x.from || "", n: cnt(note) + (x.from && x.from !== note ? cnt(x.from) : 0), mine: true }; });
   const skip = new Set([...(set.hide || []), ...items.map(x => x.note)]);
-  return items.concat(counted.filter(c => !skip.has(c.note)));
+  return items.concat(counted.filter(c => !skip.has(c.note))).sort((a, b) => b.n - a.n || a.note.localeCompare(b.note, "ja"));
 }
 async function dqSetSave(set){
   DQ_SET = set;
@@ -90,7 +92,7 @@ function dqEditOpen(){
     const rowsBox = document.createElement("div"); hist.appendChild(rowsBox);
     const addRow = (x) => {
       const d = document.createElement("div"); d.className = "dqEd"; d.style.cssText = "display:flex;gap:4px;margin:2px 0;align-items:center";
-      d.dataset.orig = x ? x.note : "";
+      d.dataset.orig = x ? x.note : ""; d.dataset.from = x && x.from ? x.from : "";
       d.innerHTML = '<input class="dqN" placeholder="理由" style="flex:1;min-width:0;font-size:13px"><input class="dqA" type="number" placeholder="金額" style="width:80px;font-size:13px"><button type="button" class="dqDel" title="一覧から消す">🗑</button>';
       d.querySelector(".dqN").value = x ? x.note : ""; d.querySelector(".dqA").value = x && x.amount ? x.amount : "";
       d.querySelector(".dqDel").onclick = () => { d.dataset.del = "1"; d.style.display = "none"; };
@@ -110,7 +112,8 @@ function dqEditOpen(){
         if(!note || seen.has(note)) { if(orig && !note) hide.add(orig); return; }
         seen.add(note); hide.delete(note);
         if(orig && orig !== note) hide.add(orig);
-        items.push({ note, amount });
+        const from = d.dataset.from || (orig && orig !== note ? orig : "");
+        items.push(from && from !== note ? { note, amount, from } : { note, amount });
       });
       if(await dqSetSave({ items, hide: [...hide] })) dqPaint(true);
     };
