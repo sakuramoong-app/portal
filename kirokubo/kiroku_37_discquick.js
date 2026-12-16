@@ -35,7 +35,7 @@ function dqPick(x){
 }
 function dqBtn(x, wide){
   const b = document.createElement("button"); b.type = "button"; b.className = "dqBtn";
-  b.textContent = x.note + (x.amount ? "　−" + x.amount.toLocaleString() : "") + (wide ? (x.n ? "（" + x.n + "回）" : "") + (x.mine && !x.n ? "　⭐" : "") : "");
+  b.textContent = x.note + (x.amount ? "　−" + x.amount.toLocaleString() : "") + (wide ? (x.n ? "（" + x.n + "回）" : "") : "");
   b.title = x.n + "回つかった"; b.onclick = () => { dqPick(x); const h = $("dqHist"); if(h) h.style.display = "none"; const hb = $("dqHistBtn"); if(hb) hb.textContent = hb.textContent.replace("▲", "▼"); };
   return b;
 }
@@ -74,7 +74,11 @@ function dqMerge(counted, set){
   const cnt = s => (counted.find(c => c.note === s) || {}).n || 0;   // 12/17 店長：自分で入れたものも、使った回数で並べる（名前を直したものは、もとの名前の回数も）
   const items = (set.items || []).filter(x => x && String(x.note || "").trim()).map(x => { const note = String(x.note).trim(); return { note, amount: Number(x.amount) || 0, from: x.from || "", n: cnt(note) + (x.from && x.from !== note ? cnt(x.from) : 0), mine: true }; });
   const skip = new Set([...(set.hide || []), ...items.map(x => x.note)]);
-  return items.concat(counted.filter(c => !skip.has(c.note))).sort((a, b) => b.n - a.n || a.note.localeCompare(b.note, "ja"));
+  const all = items.concat(counted.filter(c => !skip.has(c.note))).sort((a, b) => b.n - a.n || a.note.localeCompare(b.note, "ja"));
+  // 12/17 店長：手で並べたら、その順（回数は見ない）。あとから増えた理由は、そのうしろに回数順
+  const ord = Array.isArray(set.order) ? set.order : null; if(!ord || !ord.length) return all;
+  const pos = x => { const i = ord.indexOf(x.note); return i < 0 ? 1e9 : i; };
+  return all.map((x, i) => [x, i]).sort((a, b) => pos(a[0]) - pos(b[0]) || a[1] - b[1]).map(a => a[0]);
 }
 async function dqSetSave(set){
   DQ_SET = set;
@@ -93,17 +97,20 @@ function dqEditOpen(){
     const addRow = (x) => {
       const d = document.createElement("div"); d.className = "dqEd"; d.style.cssText = "display:flex;gap:4px;margin:2px 0;align-items:center";
       d.dataset.orig = x ? x.note : ""; d.dataset.from = x && x.from ? x.from : "";
-      d.innerHTML = '<input class="dqN" placeholder="理由" style="flex:1;min-width:0;font-size:13px"><input class="dqA" type="number" placeholder="金額" style="width:80px;font-size:13px"><button type="button" class="dqDel" title="一覧から消す">🗑</button>';
+      d.innerHTML = '<input class="dqN" placeholder="理由" style="flex:1;min-width:0;font-size:13px"><input class="dqA" type="number" placeholder="金額" style="width:80px;font-size:13px"><button type="button" class="dqUp" title="上へ">▲</button><button type="button" class="dqDn" title="下へ">▼</button><button type="button" class="dqDel" title="一覧から消す">🗑</button>';
       d.querySelector(".dqN").value = x ? x.note : ""; d.querySelector(".dqA").value = x && x.amount ? x.amount : "";
       d.querySelector(".dqDel").onclick = () => { d.dataset.del = "1"; d.style.display = "none"; };
+      d.querySelector(".dqUp").onclick = () => { let p = d.previousElementSibling; while(p && p.dataset.del === "1") p = p.previousElementSibling; if(p){ p.before(d); rowsBox.dataset.moved = "1"; } };
+      d.querySelector(".dqDn").onclick = () => { let n = d.nextElementSibling; while(n && n.dataset.del === "1") n = n.nextElementSibling; if(n){ n.after(d); rowsBox.dataset.moved = "1"; } };
       rowsBox.appendChild(d);
     };
     list.forEach(addRow);
     const bar = document.createElement("div"); bar.style.cssText = "display:flex;gap:6px;margin-top:6px";
-    bar.innerHTML = '<button type="button" class="dqBtn" id="dqAdd">＋ 追加</button><button type="button" class="dqBtn" id="dqSave" style="background:#e8f5e9">💾 保存</button><button type="button" class="dqBtn" id="dqCancel">やめる</button>';
+    bar.innerHTML = '<button type="button" class="dqBtn" id="dqAdd">＋ 追加</button><button type="button" class="dqBtn" id="dqSave" style="background:#e8f5e9">💾 保存</button><button type="button" class="dqBtn" id="dqCancel">やめる</button>' + (set.order && set.order.length ? '<button type="button" class="dqBtn" id="dqReord" title="手で並べた順をやめて、使った回数の多い順にもどす">回数順にもどす</button>' : "");
     hist.appendChild(bar);
     $("dqAdd").onclick = () => { addRow(null); const ns = rowsBox.querySelectorAll(".dqN"); ns[ns.length - 1].focus(); };
     $("dqCancel").onclick = () => dqPaint(true);
+    if($("dqReord")) $("dqReord").onclick = async () => { const s = Object.assign({}, set); delete s.order; if(await dqSetSave(s)) dqPaint(true); };
     $("dqSave").onclick = async () => {
       const items = [], hide = new Set(set.hide || []), seen = new Set();
       rowsBox.querySelectorAll(".dqEd").forEach(d => {
@@ -115,7 +122,10 @@ function dqEditOpen(){
         const from = d.dataset.from || (orig && orig !== note ? orig : "");
         items.push(from && from !== note ? { note, amount, from } : { note, amount });
       });
-      if(await dqSetSave({ items, hide: [...hide] })) dqPaint(true);
+      const out = { items, hide: [...hide] };
+      if(rowsBox.dataset.moved === "1") out.order = items.map(x => x.note);   // ▲▼で動かしたら、この順で固定
+      else if(Array.isArray(set.order) && set.order.length) out.order = items.map(x => x.note);   // もう手で並べていたら、そのまま
+      if(await dqSetSave(out)) dqPaint(true);
     };
   });
 }
