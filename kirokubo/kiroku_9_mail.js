@@ -91,7 +91,8 @@ function mailApply(o, quiet){
     const pick = code => { const m = M.media.find(x => x.code === code); if(m && !mediaSel.includes(code)) toggleMedia(code); return !!m; };
     if(o.media){ const m = M.media.find(x => x.code === o.media); if(pick(o.media)) done.push("媒体（" + (m ? m.label : o.media) + "）"); else left.push("媒体（" + o.media + "）"); }   // ヘブン・ぴゅあらば・じゃぱんのネット予約
     else if(pick("official_mail")) done.push("媒体（公式メール予約）");
-    if(o.site){ const code = mailSiteCode(o.site); if(code && pick(code)) done.push("媒体（" + o.site + "）"); else left.push("媒体（" + o.site + "）"); }
+    // 公式WEB予約（「公式HP」を見た）は「公式メール予約」だけ。「公式」は足さない（2026/12/16 店長）
+    if(o.site){ const code = mailSiteCode(o.site); if(code === "official" && mediaSel.includes("official_mail")) done.push("媒体（公式HPを見た → 公式メール予約だけ）"); else if(code && pick(code)) done.push("媒体（" + o.site + "）"); else left.push("媒体（" + o.site + "）"); }
   }
   // 売上店舗：メールにお店の名前があれば、えらぶ（ネット予約のメール。2026/11/29）
   if((o.store || o.storeKey) && $("f_store") && !$("f_store").value){
@@ -349,7 +350,9 @@ const NR_DEF = {
 ※①②共に他割引併用不可` }
 };
 // ① の返信先（12/1 店長：ヘブンのチャットと公式メールで文がちがう）
-let NR_CH = "chat";
+let NR_CH = "chat", NR_CH_HAND = false;   // NR_CH_HAND：内勤が返信先を手でえらんだ（えらんでいなければ媒体から自動。12/16）
+// 返信先の自動：公式メール予約だけならメール・ほか（ヘブンネット予約など）はチャット（2026/12/16 店長：公式WEB予約なのにヘブンのチャットの文になっていた）
+function nrChAuto(){ if(NR_CH_HAND) return; const ms = (typeof mediaSel !== "undefined" && mediaSel) || []; NR_CH = ms.includes("official_mail") && !ms.some(m => /_net$/.test(m)) ? "mail" : "chat"; }
 const NR_CH_TXT = { chat: { to: "本チャット", note: "★ヘブンに登録されている電話番号が実際の番号と異なる場合は必ずお申し出ください。\n" },
                     mail: { to: "本メール", note: "★迷惑メールフィルターなどによって本メールが届かないトラブルが稀にございます。\n" } };
 let NR_KIND = "kakunin";
@@ -371,12 +374,12 @@ function nrBarPaint(){
   const T = nrTpls(), uses = NR_KIND !== "kakunin" && /\{提案\}/.test(T[NR_KIND] ? T[NR_KIND].text : "");
   const keep = $("nrSuggest") ? $("nrSuggest").value : "";
   b.innerHTML = `<label>📩 返信の種類 <select id="nrKind" onchange="NR_KIND=this.value;nrBarPaint();netReply()"><option value="kakunin" ${NR_KIND === "kakunin" ? "selected" : ""}>① 予約の確認（いつもの文）</option>${Object.keys(T).map(k => `<option value="${k}" ${NR_KIND === k ? "selected" : ""}>${esc(T[k].name)}</option>`).join("")}</select></label>
-    ${NR_KIND === "kakunin" ? `<label>返信先 <select id="nrCh" onchange="NR_CH=this.value;netReply()"><option value="chat" ${NR_CH === "chat" ? "selected" : ""}>💬 チャット（ヘブン）</option><option value="mail" ${NR_CH === "mail" ? "selected" : ""}>✉ メール（公式）</option></select></label>` : ""}
+    ${NR_KIND === "kakunin" ? `<label>返信先 <select id="nrCh" onchange="NR_CH=this.value;NR_CH_HAND=true;netReply()"><option value="chat" ${NR_CH === "chat" ? "selected" : ""}>💬 チャット（ヘブン）</option><option value="mail" ${NR_CH === "mail" ? "selected" : ""}>✉ メール（公式）</option></select></label>` : ""}
     ${NR_KIND !== "kakunin" && KB.CAN_EDIT ? `<button type="button" class="btn btn-ghost btn-sm" onclick="nrEdit()">✏️ この文を直す</button>` : ""}
     <div id="nrSugWrap" style="${uses ? "" : "display:none"};width:100%"><label style="display:block;font-size:12.5px;font-weight:800">提案・案内する内容（{提案} に入ります）</label>
       <textarea id="nrSuggest" rows="2" style="width:100%" placeholder="例：15：00～16：30で鶯谷でのご予約でしたら90分／かんなさん、朝倉りかさん" oninput="netReply()">${esc(keep)}</textarea></div>`;
 }
-{ const __netReplyNR = netReply; netReply = function(){ try{ if(!$("nrBar")) nrBarPaint(); }catch(e){} return __netReplyNR.apply(this, arguments); }; }
+{ const __netReplyNR = netReply; netReply = function(){ try{ nrChAuto(); if(!$("nrBar")) nrBarPaint(); else if($("nrCh") && $("nrCh").value !== NR_CH) $("nrCh").value = NR_CH; }catch(e){} return __netReplyNR.apply(this, arguments); }; }
 function nrEdit(){
   const k = NR_KIND, T = nrTpls(); if(!T[k]) return;
   let bg = $("nrEdBg");
@@ -395,7 +398,8 @@ async function nrSave(k){
     M.set.net_reply_tpls = v; $("nrEdBg").classList.remove("show"); toast("保存しました"); netReply(); }
   catch(e){ toast("保存できませんでした：" + (e.message || e)); }
 }
-{ const __ofNR = openForm; openForm = function(){ NR_KIND = "kakunin"; const r = __ofNR.apply(this, arguments); try{ const b = $("nrBar"); if(b) b.remove(); }catch(e){} return r; }; }
+// 12/16 店長（意見箱）：開いたときに返信の種類・返信先のバーを消したままで、媒体を入れなおすまで選べなかった → 消したらすぐ描きなおす
+{ const __ofNR = openForm; openForm = function(){ NR_KIND = "kakunin"; NR_CH_HAND = false; const r = __ofNR.apply(this, arguments); const redo = () => { try{ const b = $("nrBar"); if(b) b.remove(); netReply(); }catch(e){} }; redo(); if(r && typeof r.then === "function") r.then(redo, () => {}); return r; }; }
 document.head.insertAdjacentHTML("beforeend", `<style>
   .nrbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:6px;font-weight:800;font-size:13px}
   .nrbar select{font-family:inherit;font-size:13px;font-weight:700;padding:5px 8px;border-radius:10px}
