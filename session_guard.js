@@ -210,7 +210,7 @@
   const get = () => { try { return localStorage.getItem(KEY) === "1"; } catch (e) { return false; } };
   const css = document.createElement("style");
   css.textContent = `
-    html.kb-dark{color-scheme:dark;background:#17171B}
+    html.kb-dark{color-scheme:dark;background:#17171B !important}   /* 12/17：在籍ルームは html に白を !important でつけていて、下が白いままだった */
     html.kb-dark.kb-pending body{visibility:hidden}
     html.kb-dark *,html.kb-dark *::before,html.kb-dark *::after{transition-property:transform,opacity !important}
     html.kb-dark ::placeholder{color:#8E8E98 !important}
