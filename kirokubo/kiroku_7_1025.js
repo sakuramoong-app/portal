@@ -1407,15 +1407,14 @@ async function fsPaint(){
     const gapTxt = m => `（間${m}分${need && m < need ? "・⚠️足りない" : ""}）`;
     let here = "";
     if(nowH != null){ const w = js.find(j => j.a <= nowH && nowH < j.b), last = js.filter(j => j.b <= nowH).pop(), cd = castDays[c.id] || {};
-      here = w ? `💼 ${esc(w.where)}で${w.r.status === "moving" ? "移動中" : "仕事中"}（〜${hm(w.r.end_at)}）` : nowH < r.x.sh.start ? "🕒 出勤前" : last ? `📍 さっき ${esc(last.where)}（${hm(last.r.end_at)}まで）` : cd.status === "お茶" ? "☕ お茶" : "🏠 待機"; }
+      here = w ? `💼 ${esc(w.where)}で${w.r.status === "moving" ? "移動中" : "仕事中"}（〜${hm(w.r.end_at)}）` : nowH < r.x.sh.start ? "🕒 出勤前" : last ? `📍 さっき ${esc(last.where)}（${hm(last.r.end_at)}まで）` : cd.status === "お茶" ? "☕ お茶" : fsWaitTxt(c.id); }
     const w2 = went.get(c.id);
     return `<div class="fsrow fscard ${r.ok ? "ok" : "ng"} ${c.id === cur ? "cur" : ""}" data-cid="${esc(c.id)}">
       ${w2 ? `<span class="cg-went">🔁 行った ${w2.n}回</span>` : ""}
       <div class="fsc-top">${typeof KBF !== "undefined" ? KBF.img(c, 52, store) : ""}<div class="fsc-n"><b>${esc(castName(c.id))}</b><small>出勤 ${fmtHour(r.x.sh.start)}〜${fmtHour(r.x.sh.end)}</small>
-        <span class="fsc-st ${r.ok ? "ok" : "ng"}">${r.ok ? (s != null ? `✅ ${fmtHour(s)}から行ける` : `✅ 空き ${r.fr.map(([a, b]) => fmtHour(a) + "〜" + fmtHour(b)).join("・")}`) : "✖ " + esc(r.why)}</span></div></div>
+        <span class="fsc-st ${r.ok ? "ok" : "ng"}">${r.ok ? (s != null ? `✅ ${fmtHour(s)}から行ける` : "✅ 行ける") : "✖ " + esc(r.why)}</span></div></div>
       ${here ? `<div class="fsc-l now">${here}</div>` : ""}
-      ${ref != null ? `<div class="fsc-l">⬅ 前：${prev ? `<b>${esc(prev.where)}</b> 〜${hm(prev.r.end_at)}${s != null ? gapTxt(Math.round((s - prev.b) * 60)) : ""}` : `<span class="no">なし</span>`}</div>
-      <div class="fsc-l">➡ 次：${next ? `<b>${esc(next.where)}</b> ${hm(next.r.start_at)}〜${s != null ? gapTxt(Math.round((next.a - end) * 60)) : ""}` : `<span class="no">なし</span>`}</div>` : ""}
+      ${js.length ? `<div class="fsc-l fsc-jobs">📅 ${js.map(j => `<span class="${j.r.status === "done" ? "dn" : ""}">${hm(j.r.start_at)}〜${hm(j.r.end_at)} ${esc(j.where)}</span>`).join("")}</div>` : `<div class="fsc-l"><span class="no">📅 予約なし</span></div>`}
       ${r.marks ? `<div class="fsc-l">${esc(r.marks)}</div>` : ""}
       ${r.ok ? (c.id === cur ? `<span class="fscur">✔ この子にしています</span>` : `<button type="button" class="btn btn-primary btn-sm" onclick="fsPick('${c.id}')">この子にする</button>`) : ""}</div>`; };
   out.innerHTML = `<div class="fshead">${bd !== day ? `📅 ${esc(bd.slice(5).replace("-", "/"))} の` : ""}${s != null ? `${fmtHour(s)}〜${fmtHour(s + len)} に` : ""}対応できるキャスト <b>${okL.length}人</b></div>`

@@ -32,3 +32,16 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   #castGrid .cg-jobs i.cg-done{text-decoration:line-through;opacity:.6}
   #castGrid .cg-wait{flex-basis:100%;text-align:center;background:#FFF6D6;color:#8A6100;border-radius:6px;padding:0 4px}
 </style>`);
+// 🔎 探すのカード（12/17 店長）：前・次のかわりに、その日の予約の一覧（場所 時刻〜時刻。完了は横線）・待機中は場所も
+function fsWaitTxt(cid){
+  try{
+    const x = typeof tlRows === "function" ? tlRows().find(r => r.c && r.c.id === cid) : null; if(!x) return "🏠 待機";
+    const st = boardState(x), col = st === "wait" ? (boardCol(x, st) || "") : "";
+    return st === "wait" ? `⏳ ${esc(col ? col + "で" : "")}待機中` : "🏠 待機";
+  }catch(e){ return "🏠 待機"; }
+}
+document.head.insertAdjacentHTML("beforeend", `<style>
+  .fscard .fsc-jobs{display:flex;flex-wrap:wrap;gap:3px;align-items:center}
+  .fscard .fsc-jobs span{background:#EEF4FF;color:#2b5aa8;border-radius:6px;padding:0 5px;font-weight:800;font-size:12px}
+  .fscard .fsc-jobs span.dn{text-decoration:line-through;opacity:.6}
+</style>`);
