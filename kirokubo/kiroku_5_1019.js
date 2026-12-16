@@ -1651,12 +1651,13 @@ function fillCastSel(){
   const dayLbl = bd === day ? "今日" : Number(bd.slice(5, 7)) + "/" + Number(bd.slice(8));
   // 🚫 その日に欠勤・精算ずみの子は出さない（選んである子はそのまま）2026/11/12 店長
   // 🕘 退勤のあと（2026/12/16 店長：21時の予約なのに 12〜18時の子が出ていた）：受付の開始時刻が、シフトの終わり（延長したらその時刻）と、その子の最後の予約の終わりの、どちらよりもあと → 今いない
-  const fStartH = (() => { const v = $("f_start") && $("f_start").value; if(!v) return null; const [h, m] = v.split(":").map(Number); return (h < 6 ? h + 24 : h) + (m || 0) / 60; })();
+  const fStartH = (() => { const v = $("f_start") && $("f_start").value; if(!v) return bd === KB.bizDateOf() && typeof nowHour === "function" ? nowHour() : null;   // 12/17 店長：開始がまだ空なら、今の時刻で（退勤ずみの子が出ていた）
+    const [h, m] = v.split(":").map(Number); return (h < 6 ? h + 24 : h) + (m || 0) / 60; })();
   const endedOff = id => { if(bd !== day || id === cur || fStartH == null) return false; const c = M.casts.find(x => x.id === id), so = c && shiftOf(c); if(!so) return false;
     const cd = (typeof castDays !== "undefined" && castDays[id]) || {}, end = cd.shift_end_ov != null ? Number(cd.shift_end_ov) : Number(so.s.end);
     const last = (typeof bookingsOf === "function" ? bookingsOf(id) : []).filter(b => !(editing && b.id === editing.id)).reduce((a, b) => Math.max(a, b.e), 0);
     return fStartH >= Math.max(end, last); };
-  const castOff = id => { if(bd !== day || id === cur) return false; const cd = (typeof castDays !== "undefined" && castDays[id]) || {}; return cd.status === "欠勤" || !!cd.settled || endedOff(id); };
+  const castOff = id => { if(bd !== day || id === cur) return false; const cd = (typeof castDays !== "undefined" && castDays[id]) || {}; return cd.status === "欠勤" || !!cd.settled || (!!cd.full_at && !editing) || endedOff(id); };   // 🈵 満了の子も（新しい予約は受けない。12/17 店長）
   const showAll = !!($("f_castAll") && $("f_castAll").checked);   // 👤 今いないキャストも出す（精算ずみ・欠勤・退勤のあとでも予約を受けることがある。2026/11/21 店長）
   const shiftOf = c => { const nm = Object.keys(sh).find(n=>n === c.shift_name || n === c.official_name); return nm ? { c, s: sh[nm] } : null; };
   const gone = showAll ? M.casts.filter(c => castOff(c.id)).map(shiftOf).filter(Boolean).sort((a, b)=>a.s.start - b.s.start) : [];

@@ -97,9 +97,11 @@ function dqEditOpen(){
     const addRow = (x) => {
       const d = document.createElement("div"); d.className = "dqEd"; d.style.cssText = "display:flex;gap:4px;margin:2px 0;align-items:center";
       d.dataset.orig = x ? x.note : ""; d.dataset.from = x && x.from ? x.from : "";
-      d.innerHTML = '<input class="dqN" placeholder="理由" style="flex:1;min-width:0;font-size:13px"><input class="dqA" type="number" placeholder="金額" style="width:80px;font-size:13px"><button type="button" class="dqUp" title="上へ">▲</button><button type="button" class="dqDn" title="下へ">▼</button><button type="button" class="dqDel" title="一覧から消す">🗑</button>';
+      d.innerHTML = '<input class="dqN" placeholder="理由" style="flex:1;min-width:0;font-size:13px"><input class="dqA" type="number" placeholder="金額" style="width:80px;font-size:13px"><button type="button" class="dqTop" title="いちばん上へ">⤒</button><button type="button" class="dqUp" title="上へ">▲</button><button type="button" class="dqDn" title="下へ">▼</button><button type="button" class="dqBot" title="いちばん下へ">⤓</button><button type="button" class="dqDel" title="一覧から消す">🗑</button>';
       d.querySelector(".dqN").value = x ? x.note : ""; d.querySelector(".dqA").value = x && x.amount ? x.amount : "";
       d.querySelector(".dqDel").onclick = () => { d.dataset.del = "1"; d.style.display = "none"; };
+      d.querySelector(".dqTop").onclick = () => { rowsBox.prepend(d); rowsBox.dataset.moved = "1"; };
+      d.querySelector(".dqBot").onclick = () => { rowsBox.append(d); rowsBox.dataset.moved = "1"; };
       d.querySelector(".dqUp").onclick = () => { let p = d.previousElementSibling; while(p && p.dataset.del === "1") p = p.previousElementSibling; if(p){ p.before(d); rowsBox.dataset.moved = "1"; } };
       d.querySelector(".dqDn").onclick = () => { let n = d.nextElementSibling; while(n && n.dataset.del === "1") n = n.nextElementSibling; if(n){ n.after(d); rowsBox.dataset.moved = "1"; } };
       rowsBox.appendChild(d);
