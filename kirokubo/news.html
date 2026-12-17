@@ -607,8 +607,8 @@ function hdInit(){ if(hdInited) return; hdInited = true; if(!$("hdRun").value) $
 const TP_KINDS = [["chat", "💬 ヘブンチャット"], ["mag", "📧 メルマガ"], ["nhf", "📣 NHF速報文"]];
 const TP_SHOP = { sakuramoon: "サクラムーン", lana: "ラナ" };
 const HV_PUB = { sakuramoon: "https://www.cityheaven.net/tokyo/A1305/A130506/sakura_moon/", lana: "https://www.cityheaven.net/tokyo/A1312/A131205/josou-lana/" };
-// ヘブンチャット一括送信の画面（店長に住所を教えてもらったら直す）。いまはヘブンの管理画面のトップ
-const HV_CHAT_URL = { sakuramoon: "https://newmanager.cityheaven.net/", lana: "https://newmanager.cityheaven.net/" };
+// ヘブンチャット一括送信の画面（12/18 店長のスクショ）。お店は画面の上の店名で切りかえる（URLは同じ）
+const HV_CHAT_URL = { sakuramoon: "https://pro-manager.cityheaven.net/chat/bulk/", lana: "https://pro-manager.cityheaven.net/chat/bulk/" };
 const TU_MENU = [["🌙 トップ", ""], ["🌙 出勤", "attend/"], ["🌙 女の子", "girllist/"], ["🌙 写メ日記", "diarylist/"], ["🌙 動画", "shopmovie/"], ["🌙 割引", "coupon/"], ["口コミ", "reviews/"], ["イベント", "shopevent/"]];
 let TP_KIND = "chat", TP_ROWS = [], TP_CUR = null, TP_BUSY = false, TU_GIRLS = { sakuramoon: null, lana: null }, DECO_FOCUS = null;
 const tpLen = s => [...String(s || "")].length;   // 絵文字も1文字
@@ -623,7 +623,7 @@ async function tpLoad(){
 }
 function tpPaint(){
   $("tpKinds").innerHTML = TP_KINDS.map(([k, l]) => `<button class="${k === TP_KIND ? "on" : ""}" onclick="tpKind('${k}')">${l}</button>`).join("");
-  $("tpHead").innerHTML = TP_KIND === "chat" ? `ヘブンチャット一括送信の画面を開く：${Object.keys(TP_SHOP).map(s => `<a class="btn btn-sm" href="${HV_CHAT_URL[s]}" target="_blank" rel="noopener">🚀 ${TP_SHOP[s]}</a>`).join(" ")}`
+  $("tpHead").innerHTML = TP_KIND === "chat" ? `ヘブンチャット一括送信の画面を開く：${Object.keys(TP_SHOP).map(s => `<a class="btn btn-sm" href="${HV_CHAT_URL[s]}" target="_blank" rel="noopener">🚀 ${TP_SHOP[s]}</a>`).join(" ")}<br>※開いたら、画面の上の店名で <b>サクラムーン／ラナ</b> を切りかえてください。ヘブンの「あとで送信」は 30日先・3件まで です。`
     : TP_KIND === "nhf" ? `NHF速報文は <b>100文字まで</b>。ここに入れた文は「店長作業ログ → 🤝 社長と共有」にも出ます。送ったら ✓ をつけてください。`
     : `メルマガの文を保管します（HTMLもそのまま保管できます）。`;
   const list = TP_ROWS.filter(r => r.kind === TP_KIND);
