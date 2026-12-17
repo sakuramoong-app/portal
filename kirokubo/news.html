@@ -69,6 +69,13 @@
   .hdgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px} @media (max-width:700px){ .hdgrid{grid-template-columns:1fr} }
   .hdprev{display:block;max-width:100%;max-height:160px;margin-top:6px;border-radius:8px;background:#f6f1f3}
   .hdrow{border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:8px;background:#fff}
+  .tpk{display:flex;gap:6px;flex-wrap:wrap} .tpk button{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:6px 14px;font-weight:800;cursor:pointer;font-family:inherit} .tpk button.on{background:#d6336c;color:#fff;border-color:#d6336c}
+  .tprow{border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:8px;background:#fff} .tprow.done{opacity:.6} .tpb{white-space:pre-wrap;font-size:13px;line-height:1.6;max-height:9em;overflow:auto;margin-top:4px}
+  .tpchips{display:flex;gap:6px;flex-wrap:wrap} .tpchip{border:1.5px solid var(--line);background:#fff;border-radius:8px;padding:5px 10px;cursor:pointer;font-family:inherit;font-size:13px} .tpchip:hover{background:#ffe6ef}
+  .tpdeco{display:inline-flex;align-items:center} .tpx{border:none;background:none;color:#b88;cursor:pointer;font-size:11px}
+  .decofab{position:fixed;right:16px;bottom:16px;width:48px;height:48px;border-radius:50%;border:none;background:#d6336c;color:#fff;font-size:24px;box-shadow:0 3px 10px rgba(0,0,0,.25);cursor:pointer;z-index:50}
+  .decopop{position:fixed;right:16px;bottom:74px;width:min(360px,calc(100vw - 32px));max-height:50vh;overflow:auto;background:#fff;border:1.5px solid var(--line);border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.2);padding:10px;z-index:50}
+  .decoh{display:flex;gap:6px;align-items:center;font-weight:900;margin-bottom:8px} .decoh button{margin-left:auto;border:none;background:none;font-size:16px;cursor:pointer}
   .evcal summary{cursor:pointer} .evt{width:100%;border-collapse:collapse;font-size:13px}
   .evt th{width:64px;text-align:left;padding:5px 6px;border-bottom:1px solid var(--line);white-space:nowrap} .evt td{padding:5px 6px;border-bottom:1px solid var(--line);line-height:1.6}
   .evt tr.now{background:#ffe6ef;font-weight:800} .evt tr.next{background:#fff6dc}
@@ -98,7 +105,7 @@
         <tr data-m="12"><th>12月</th><td></td></tr>
       </table>
     </details>
-    <div class="mtabs" id="mtabs"><button class="on" data-t="info" onclick="setTab('info')">📰 インフォ</button><button data-t="slider" onclick="setTab('slider')">🖼 スライダー</button><button data-t="header" onclick="setTab('header')">🎌 ヘッダー（池袋）</button></div>
+    <div class="mtabs" id="mtabs"><button class="on" data-t="info" onclick="setTab('info')">📰 インフォ</button><button data-t="slider" onclick="setTab('slider')">🖼 スライダー</button><button data-t="header" onclick="setTab('header')">🎌 ヘッダー（池袋）</button><button data-t="tpl" onclick="setTab('tpl')">💬 テンプレ・URL</button></div>
     <div id="tabInfo">
     <div class="card">
       <p class="leg" style="margin:0">公式HPの「ニュース・インフォメーション」に入れる文を、お店ごとに保管して、<b>日時を決めて予約</b>できます（例：1/1 12:00）。時間になったら、ロボットが「新規作成 → 掲載有効 → 保存 → 更新」まで入れます（1店ずつ・サクラGの5店は5分くらいで全部）。
@@ -153,6 +160,27 @@
       </div>
       <div class="card"><h2>📋 ヘッダーの予約</h2><div id="hdList" class="leg">読み込み中…</div></div>
     </div>
+    <div id="tabTpl" style="display:none">
+      <div class="card">
+        <div class="tpk" id="tpKinds"></div>
+        <div id="tpHead" class="leg" style="margin-top:8px"></div>
+      </div>
+      <div class="card"><h2 id="tpListH">📚 保管している文</h2><div id="tpList" class="leg">読み込み中…</div></div>
+      <div class="card frm" id="tpEdit"></div>
+      <div class="card"><h2>🔗 ヘブンのURLコピー <small class="leg">（押すとコピー）</small></h2>
+        <div class="slrow">お店 <select id="tuShop" onchange="tuPaint()"><option value="sakuramoon">ヘブン サクラムーン</option><option value="lana">ヘブン ラナ</option></select></div>
+        <div id="tuMenu" class="tpchips" style="margin-top:8px"></div>
+        <div class="slrow" style="margin-top:10px">女の子 <select id="tuGirl" style="min-width:160px"><option value="">（読みこむと選べます）</option></select>
+          <button class="btn btn-sm btn-ghost" onclick="tuLoadGirls()">🔄 ヘブンから読む</button></div>
+        <div id="tuGirlBtns" class="tpchips" style="margin-top:8px"></div>
+      </div>
+      <div class="card"><h2>😀 絵文字・装飾・区切り線 <small class="leg">（押すとコピー。右下の「😀」でいつでも小窓で出せます）</small></h2>
+        <div id="tpDeco" class="tpchips"></div>
+        <div class="slrow" style="margin-top:10px"><input type="text" id="tdName" placeholder="名前（例：区切り線 ハート）" style="max-width:200px"><input type="text" id="tdBody" placeholder="中身（絵文字・AA・線）" style="max-width:320px"><button class="btn btn-sm btn-primary" onclick="tdAdd()">＋ 足す</button></div>
+      </div>
+    </div>
+    <button id="decoFab" class="decofab" onclick="decoToggle()" title="絵文字・装飾の小窓">😀</button>
+    <div id="decoPop" class="decopop" style="display:none"><div class="decoh">😀 装飾 <span class="leg">押すとコピー（書いている欄にも入ります）</span><button onclick="decoToggle()">✕</button></div><div id="decoPopList" class="tpchips"></div></div>
   </div>
 </div>
 <script>
@@ -213,7 +241,7 @@ async function init(){
   const g = new URLSearchParams(location.search).get("g"); if(g && GRPS.some(x => x[0] === g)) GRP = g;
   $("gate").style.display = "none"; $("main").style.display = "";
   await loadAll();
-  { const tb = new URLSearchParams(location.search).get("tab"); if(tb === "slider" || tb === "header") setTab(tb); }
+  { const tb = new URLSearchParams(location.search).get("tab"); if(tb === "slider" || tb === "header" || tb === "tpl") setTab(tb); }
 }
 async function loadAll(keepId){
   POSTS = q(await sb.from("hp_news_posts").select("*").order("updated_at", { ascending: false }).range(0, 999)) || [];
@@ -481,13 +509,15 @@ const SL_STORES = ["sakuramoon", "lana_uguisu", "lana_kinshi", "dressgarden", "p
 let TAB = "info", SL_FILE = null, SL_LIST = null, SL_BUSY = false;
 function setTab(t){
   if(BUSY || SL_BUSY || HD_BUSY) return;
-  TAB = t === "slider" || t === "header" ? t : "info";
+  TAB = t === "slider" || t === "header" || t === "tpl" ? t : "info";
   $("tabInfo").style.display = TAB === "info" ? "" : "none";
   $("tabSlider").style.display = TAB === "slider" ? "" : "none";
   $("tabHeader").style.display = TAB === "header" ? "" : "none";
+  $("tabTpl").style.display = TAB === "tpl" ? "" : "none";
   document.querySelectorAll("#mtabs button").forEach(b => b.classList.toggle("on", b.dataset.t === TAB));
   if(TAB === "slider") slInit();
   if(TAB === "header") hdInit();
+  if(TAB === "tpl") tpInit();
 }
 // ===== 🖼 ヘッダー画像（12/18・池袋だけ）：hp_header_jobs（SQL 1059）。ロボットは hd_peek（ためし）／hd_run（今すぐ）／予約は nw_due のついで =====
 const HD_SIZE = { pc: [1280, 450], sp: [600, 400] };
@@ -573,6 +603,116 @@ async function hdPeek(){
 }
 let hdInited = false;
 function hdInit(){ if(hdInited) return; hdInited = true; if(!$("hdRun").value) $("hdRun").value = hdNextFirst(); hdLoad(); }
+// ===== 💬 発信テンプレ（12/18・SQL 1060 hp_msg_tpl）：ヘブンチャット／メルマガ／NHF速報文／装飾、ヘブンのURLコピー =====
+const TP_KINDS = [["chat", "💬 ヘブンチャット"], ["mag", "📧 メルマガ"], ["nhf", "📣 NHF速報文"]];
+const TP_SHOP = { sakuramoon: "サクラムーン", lana: "ラナ" };
+const HV_PUB = { sakuramoon: "https://www.cityheaven.net/tokyo/A1305/A130506/sakura_moon/", lana: "https://www.cityheaven.net/tokyo/A1312/A131205/josou-lana/" };
+// ヘブンチャット一括送信の画面（店長に住所を教えてもらったら直す）。いまはヘブンの管理画面のトップ
+const HV_CHAT_URL = { sakuramoon: "https://newmanager.cityheaven.net/", lana: "https://newmanager.cityheaven.net/" };
+const TU_MENU = [["🌙 トップ", ""], ["🌙 出勤", "attend/"], ["🌙 女の子", "girllist/"], ["🌙 写メ日記", "diarylist/"], ["🌙 動画", "shopmovie/"], ["🌙 割引", "coupon/"], ["口コミ", "reviews/"], ["イベント", "shopevent/"]];
+let TP_KIND = "chat", TP_ROWS = [], TP_CUR = null, TP_BUSY = false, TU_GIRLS = { sakuramoon: null, lana: null }, DECO_FOCUS = null;
+const tpLen = s => [...String(s || "")].length;   // 絵文字も1文字
+function tpCopy(t, msg){ navigator.clipboard.writeText(String(t)).then(() => toast(msg || "📋 コピーしました"), () => toast("コピーできませんでした")); }
+async function tpLoad(){
+  try{
+    const r = await sb.from("hp_msg_tpl").select("*").order("sort").order("id").range(0, 999);
+    if(r.error) throw r.error;
+    TP_ROWS = r.data || [];
+  }catch(e){ $("tpList").innerHTML = `<span class="ng">読めませんでした：${esc(e.message || e)}</span>（SQL 1060 を Run してください）`; return; }
+  tpPaint(); tdPaint();
+}
+function tpPaint(){
+  $("tpKinds").innerHTML = TP_KINDS.map(([k, l]) => `<button class="${k === TP_KIND ? "on" : ""}" onclick="tpKind('${k}')">${l}</button>`).join("");
+  $("tpHead").innerHTML = TP_KIND === "chat" ? `ヘブンチャット一括送信の画面を開く：${Object.keys(TP_SHOP).map(s => `<a class="btn btn-sm" href="${HV_CHAT_URL[s]}" target="_blank" rel="noopener">🚀 ${TP_SHOP[s]}</a>`).join(" ")}`
+    : TP_KIND === "nhf" ? `NHF速報文は <b>100文字まで</b>。ここに入れた文は「店長作業ログ → 🤝 社長と共有」にも出ます。送ったら ✓ をつけてください。`
+    : `メルマガの文を保管します（HTMLもそのまま保管できます）。`;
+  const list = TP_ROWS.filter(r => r.kind === TP_KIND);
+  $("tpListH").textContent = `📚 保管している文（${TP_KINDS.find(x => x[0] === TP_KIND)[1]}・${list.length}こ）`;
+  $("tpList").innerHTML = list.length ? list.map(r => { const n = tpLen(r.body), over = TP_KIND === "nhf" && n > 100;
+    return `<div class="tprow${r.done ? " done" : ""}"><div class="tpt"><b>${esc(r.title || "（題なし）")}</b>${r.store ? ` <span class="st draft">${esc(TP_SHOP[r.store] || r.store)}</span>` : ""}
+      <span class="leg ${over ? "ng" : ""}">${n}文字${over ? "（100文字をこえています）" : ""}</span>${r.done ? ` <span class="st done">✓ 社長に送った</span>` : ""}</div>
+      <div class="tpb">${esc(r.body)}</div>
+      <div class="acts" style="margin-top:4px"><button class="btn btn-sm btn-primary" onclick="tpCopyRow(${r.id})">📋 コピー</button><button class="btn btn-sm btn-ghost" onclick="tpOpen(${r.id})">✏️ 直す</button>
+        ${TP_KIND === "nhf" ? `<button class="btn btn-sm btn-ghost" onclick="tpDone(${r.id})">${r.done ? "↩ ✓をはずす" : "✓ 社長に送った"}</button>` : ""}
+        <button class="btn btn-sm btn-ghost" onclick="tpMove(${r.id},-1)">▲</button><button class="btn btn-sm btn-ghost" onclick="tpMove(${r.id},1)">▼</button>
+        <button class="btn btn-sm btn-ghost" onclick="tpDel(${r.id})">🗑</button></div></div>`; }).join("") : "まだありません。下から足してください。";
+  tpEditPaint();
+}
+function tpKind(k){ TP_KIND = k; TP_CUR = null; tpPaint(); }
+function tpEditPaint(){
+  const r = TP_CUR || { id: null, title: "", body: "", store: "" };
+  $("tpEdit").innerHTML = `<h2>${r.id ? "✏️ 直す" : "➕ 新しく足す"}（${TP_KINDS.find(x => x[0] === TP_KIND)[1]}）</h2>
+    <label class="k">題（自分たちが見分ける名前）</label><input type="text" id="tpTitle" value="${esc(r.title)}" maxlength="60">
+    ${TP_KIND === "chat" ? `<label class="k">お店</label><select id="tpStore"><option value="">どちらでも</option>${Object.keys(TP_SHOP).map(s => `<option value="${s}"${r.store === s ? " selected" : ""}>${TP_SHOP[s]}</option>`).join("")}</select>` : ""}
+    <label class="k">本文 <span class="leg" id="tpCnt"></span> <button type="button" class="btn btn-sm btn-ghost" onclick="decoToggle(true)">😀 装飾を出す</button></label>
+    <textarea id="tpBody" rows="8" oninput="tpCount()" onfocus="DECO_FOCUS=this">${esc(r.body)}</textarea>
+    <div class="acts"><button class="btn btn-primary" onclick="tpSave()">💾 保存</button>${r.id ? `<button class="btn" onclick="TP_CUR=null;tpEditPaint()">やめる（新しく足すにもどる）</button>` : ""}</div>`;
+  tpCount();
+}
+function tpCount(){ const el = $("tpBody"); if(!el) return; const n = tpLen(el.value), over = TP_KIND === "nhf" && n > 100; $("tpCnt").innerHTML = `<span class="${over ? "ng" : ""}">${n}文字${TP_KIND === "nhf" ? " / 100" : ""}</span>`; }
+function tpCopyRow(id){ const r = TP_ROWS.find(x => x.id === id); if(r) tpCopy(r.body); }
+function tpOpen(id){ TP_CUR = Object.assign({}, TP_ROWS.find(x => x.id === id)); tpEditPaint(); $("tpEdit").scrollIntoView({ behavior: "smooth", block: "start" }); }
+async function tpSave(){
+  if(TP_BUSY) return;
+  const body = $("tpBody").value.replace(/\s+$/, ""), title = $("tpTitle").value.trim();
+  if(!body){ toast("本文を入れてください"); return; }
+  if(TP_KIND === "nhf" && tpLen(body) > 100 && !confirm(`${tpLen(body)}文字です（100文字をこえています）。このまま保存しますか？`)) return;
+  const row = { kind: TP_KIND, title, body, store: $("tpStore") ? $("tpStore").value : "", updated_by: KB.operatorName(), updated_at: new Date().toISOString() };
+  TP_BUSY = true;
+  try{
+    if(TP_CUR && TP_CUR.id) q(await sb.from("hp_msg_tpl").update(row).eq("id", TP_CUR.id));
+    else { const mx = Math.max(0, ...TP_ROWS.filter(r => r.kind === TP_KIND).map(r => r.sort || 0)); q(await sb.from("hp_msg_tpl").insert(Object.assign({ sort: mx + 1, created_by: KB.operatorName() }, row)).select("id").single()); }
+    toast("保存しました"); TP_CUR = null;
+  }catch(e){ toast("保存できませんでした：" + (e.message || e)); }
+  TP_BUSY = false; await tpLoad();
+}
+async function tpDel(id){ const r = TP_ROWS.find(x => x.id === id); if(!r || !confirm(`「${r.title || r.body.slice(0, 20)}」を消しますか？`)) return; q(await sb.from("hp_msg_tpl").delete().eq("id", id)); await tpLoad(); }
+async function tpDone(id){ const r = TP_ROWS.find(x => x.id === id); if(!r) return; q(await sb.from("hp_msg_tpl").update({ done: !r.done, updated_by: KB.operatorName(), updated_at: new Date().toISOString() }).eq("id", id)); await tpLoad(); }
+async function tpMove(id, d){
+  const list = TP_ROWS.filter(r => r.kind === TP_KIND), i = list.findIndex(r => r.id === id), j = i + d;
+  if(i < 0 || j < 0 || j >= list.length) return;
+  [list[i], list[j]] = [list[j], list[i]];
+  for(let k = 0; k < list.length; k++) if(list[k].sort !== k + 1) q(await sb.from("hp_msg_tpl").update({ sort: k + 1 }).eq("id", list[k].id));
+  await tpLoad();
+}
+// 😀 装飾
+function decoChips(ins){ return TP_ROWS.filter(r => r.kind === "deco").map(r => `<button class="tpchip" title="${esc(r.title)}" onclick="decoUse(${r.id},${ins ? 1 : 0})">${esc(r.body)}</button>`).join("") || `<span class="leg">まだありません</span>`; }
+function tdPaint(){ $("tpDeco").innerHTML = TP_ROWS.filter(r => r.kind === "deco").map(r => `<span class="tpdeco"><button class="tpchip" title="${esc(r.title)}" onclick="decoUse(${r.id},0)">${esc(r.body)}</button><button class="tpx" title="消す" onclick="tpDel(${r.id})">✕</button></span>`).join("") || `<span class="leg">まだありません</span>`;
+  if($("decoPop").style.display !== "none") $("decoPopList").innerHTML = decoChips(true); }
+function decoUse(id, ins){
+  const r = TP_ROWS.find(x => x.id === id); if(!r) return;
+  tpCopy(r.body, "📋 " + r.body + " をコピーしました");
+  const el = DECO_FOCUS; if(ins && el && document.body.contains(el)){ const a = el.selectionStart ?? el.value.length, b = el.selectionEnd ?? a; el.value = el.value.slice(0, a) + r.body + el.value.slice(b); el.selectionStart = el.selectionEnd = a + r.body.length; el.focus(); el.dispatchEvent(new Event("input")); }
+}
+function decoToggle(open){ const p = $("decoPop"), show = open === true || p.style.display === "none"; p.style.display = show ? "" : "none"; if(show){ if(!TP_ROWS.length) tpLoad(); $("decoPopList").innerHTML = decoChips(true); } }
+async function tdAdd(){
+  const t = $("tdName").value.trim(), b = $("tdBody").value; if(!b.trim()){ toast("中身を入れてください"); return; }
+  const mx = Math.max(0, ...TP_ROWS.filter(r => r.kind === "deco").map(r => r.sort || 0));
+  q(await sb.from("hp_msg_tpl").insert({ kind: "deco", title: t, body: b, sort: mx + 1, created_by: KB.operatorName() }).select("id").single());
+  $("tdName").value = ""; $("tdBody").value = ""; await tpLoad();
+}
+// 🔗 URLコピー
+function tuPaint(){
+  const sh = $("tuShop").value, base = HV_PUB[sh];
+  $("tuMenu").innerHTML = TU_MENU.map(([l, p]) => `<button class="tpchip" onclick="tpCopy('${base + p}','📋 ${l.replace(/'/g, "")} のURLをコピーしました')">${l}</button>`).join("");
+  const g = TU_GIRLS[sh];
+  $("tuGirl").innerHTML = g ? `<option value="">女の子をえらぶ（${g.length}人）</option>` + g.map(x => `<option value="${esc(x.gid)}">${esc(x.name)}</option>`).join("") : `<option value="">（「ヘブンから読む」を押してください）</option>`;
+  $("tuGirl").onchange = tuGirlPaint; tuGirlPaint();
+}
+function tuGirlPaint(){
+  const sh = $("tuShop").value, gid = $("tuGirl").value, base = HV_PUB[sh];
+  if(!gid){ $("tuGirlBtns").innerHTML = ""; return; }
+  const nm = ($("tuGirl").selectedOptions[0] || {}).textContent || "";
+  $("tuGirlBtns").innerHTML = [["👤 プロフ", ""], ["📷 写メ日記", "diary/"], ["🎥 動画", "movie/"]].map(([l, p]) => `<button class="tpchip" onclick="tpCopy('${base}girlid-${gid}/${p}','📋 ${esc(nm)} の ${l.slice(2)} のURLをコピーしました')">${l}</button>`).join("");
+}
+async function tuLoadGirls(){
+  const sh = $("tuShop").value; toast("ヘブンから読んでいます…");
+  const r = await hpFn({ action: "hv_girls", shop: sh });
+  if(!r.ok){ toast("読めませんでした：" + (r.error || "")); return; }
+  TU_GIRLS[sh] = r.girls || []; tuPaint(); toast(`${TU_GIRLS[sh].length}人 読みました`);
+}
+let tpInited = false;
+function tpInit(){ if(tpInited) return; tpInited = true; tuPaint(); tpLoad(); }
 let slInited = false;
 function slInit(){
   if(slInited) return; slInited = true;

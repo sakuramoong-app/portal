@@ -78,6 +78,7 @@
   .shrow input[type=checkbox]{width:18px;height:18px;flex:0 0 auto;cursor:pointer;} .shrow .t{flex:1;font-size:13.5px;line-height:1.5;word-break:break-word;} .shrow .t.can{cursor:text;}
   .shsubs{margin:0 0 6px 26px;padding-left:10px;border-left:3px solid #F7C6D9;} .shsubs .shrow{padding:3px 4px;} .shsubs .shrow .t{font-size:12.5px;} .shsubs .add input{font-size:12.5px;padding:4px 8px;} .shprog{font-size:11px;font-weight:800;color:#e5638c;background:#FFE6EF;border-radius:99px;padding:1px 8px;} .shprog.all{color:#1a7f37;background:#E3F6E8;}   /* 12/10：小項目 */
   .shrow.dn .t{color:var(--sub);text-decoration:line-through;text-decoration-color:#E5484D;text-decoration-thickness:2.5px;} .shrow .d{font-size:11px;color:var(--sub);}
+.nhfbox{margin-top:12px} .nhfrow{border:1px solid #eadde2;border-radius:10px;padding:8px 10px;margin:0 0 8px;background:#fff} .nhfrow.dn{opacity:.6} .nhfb{white-space:pre-wrap;font-size:14px;line-height:1.6;margin:4px 0} .nhfa .btn{font-size:12px;padding:4px 10px}
 </style>
 </head>
 <body>
@@ -306,8 +307,45 @@ function renderShare(){
     <div class="card shgoal"><div class="card-h" style="cursor:default"><span>🎯 全体の目標</span></div><div class="card-b show"><img class="shmap" src="sakura_map.png?v=7" alt="サクラムーン アプリ全体の地図" title="押すと大きく見られます" onclick="wZoom(this.src)">${shGoalImgsHtml()}${g.map(shRowHtml).join("") || `<div class="none">（まだありません）</div>`}${shAddHtml(shApp())}</div></div>
     <div class="shcols">${SH_WHO.map(w => `<div class="card shcol"><div class="card-h" style="cursor:default"><span>${w === "社長" ? "👑" : "🌸"} ${w}</span></div><div class="card-b show">
       ${SH_SEC.map(([k, l]) => { const a = shApp(w, k), ls = k === "help" ? shList(a).concat(shList(shApp(w, "swap"))) : shList(a); l = shSecLabel(w, k, l); return `<div class="sec">${l} <small>${ls.filter(r => r.kind !== "done").length}</small></div>${ls.map(shRowHtml).join("") || `<div class="none">（なし）</div>`}${shAddHtml(a)}`; }).join("")}
-    </div></div>`).join("")}</div>${shTrashHtml()}`;
+    </div></div>`).join("")}</div>${nhfHtml()}${shTrashHtml()}`;
 }
+// 📣 12/18 店長：NHF速報文の保管場所（記録簿「月初更新 → 💬 テンプレ・URL」と同じ hp_msg_tpl の kind nhf。SQL 1060）
+let NHF_ROWS = null, NHF_LOADING = false, NHF_EDIT = 0;
+const nhfLen = s => [...String(s || "")].length;
+async function nhfLoad(){
+  if(NHF_LOADING) return; NHF_LOADING = true;
+  try{ const r = await sb.from("hp_msg_tpl").select("*").eq("kind", "nhf").order("sort").order("id").range(0, 499); NHF_ROWS = r.error ? [] : (r.data || []); if(r.error) NHF_ROWS.err = r.error.message; }
+  catch(e){ NHF_ROWS = []; NHF_ROWS.err = String(e.message || e); }
+  NHF_LOADING = false; renderShare();
+}
+function nhfHtml(){
+  if(NHF_ROWS === null){ nhfLoad(); return `<div class="card nhfbox"><div class="card-h" style="cursor:default"><span>📣 NHF速報文</span></div><div class="card-b show">読み込み中…</div></div>`; }
+  const one = r => { const n = nhfLen(r.body), over = n > 100;
+    if(NHF_EDIT === r.id) return `<div class="nhfrow"><input type="text" id="nhfT" value="${esc(r.title || "")}" placeholder="題" style="width:100%;margin-bottom:4px"><textarea id="nhfB" rows="3" style="width:100%" oninput="nhfCnt()">${esc(r.body)}</textarea><div><span id="nhfC" class="leg"></span> <button type="button" class="btn" onclick="nhfSave(${r.id})">💾 保存</button> <button type="button" class="btn" onclick="NHF_EDIT=0;renderShare()">やめる</button></div></div>`;
+    return `<div class="nhfrow${r.done ? " dn" : ""}"><div><b>${esc(r.title || "（題なし）")}</b> <small style="color:${over ? "#c0392b" : "#888"}">${n}文字${over ? "（100文字をこえています）" : ""}</small>${r.done ? ` <small style="color:#1e7b45">✓ 社長に送った</small>` : ""}</div>
+      <div class="nhfb">${esc(r.body)}</div>
+      <div class="nhfa"><button type="button" class="btn" onclick="nhfCopy(${r.id})">📋 コピー</button>${SH_CAN ? ` <button type="button" class="btn" onclick="NHF_EDIT=${r.id};renderShare();nhfCnt()">✏️ 直す</button> <button type="button" class="btn" onclick="nhfDone(${r.id})">${r.done ? "↩ ✓をはずす" : "✓ 送った"}</button>` : ""}</div></div>`; };
+  const open = NHF_ROWS.filter(r => !r.done), dn = NHF_ROWS.filter(r => r.done);
+  return `<div class="card nhfbox"><div class="card-h" style="cursor:default"><span>📣 NHF速報文 <small>（100文字まで・${open.length}こ）</small></span></div><div class="card-b show">
+    ${NHF_ROWS.err ? `<p style="color:#c0392b">読めませんでした：${esc(NHF_ROWS.err)}</p>` : ""}
+    ${open.map(one).join("") || `<p class="leg">まだありません。</p>`}
+    ${SH_CAN ? (NHF_EDIT === -1 ? one({ id: -1, title: "", body: "" }) : `<button type="button" class="btn" onclick="NHF_EDIT=-1;renderShare();nhfCnt()">＋ 速報文を足す</button>`) : ""}
+    ${dn.length ? `<details style="margin-top:8px"><summary>✓ 送ったもの（${dn.length}）</summary>${dn.map(one).join("")}</details>` : ""}
+    <p class="leg" style="margin:6px 0 0">記録簿の「📰 月初更新 → 💬 テンプレ・URL → 📣 NHF速報文」と同じものです。</p></div></div>`;
+}
+function nhfCnt(){ const b = document.getElementById("nhfB"), c = document.getElementById("nhfC"); if(!b || !c) return; const n = nhfLen(b.value); c.innerHTML = `<span style="color:${n > 100 ? "#c0392b" : "#888"}">${n} / 100文字</span>`; }
+function nhfCopy(id){ const r = NHF_ROWS.find(x => x.id === id); if(r) navigator.clipboard.writeText(r.body).then(() => alert("📋 コピーしました"), () => alert("コピーできませんでした")); }
+async function nhfSave(id){
+  const t = document.getElementById("nhfT").value.trim(), b = document.getElementById("nhfB").value.replace(/\s+$/, "");
+  if(!b){ alert("本文を入れてください"); return; }
+  if(nhfLen(b) > 100 && !confirm(`${nhfLen(b)}文字です（100文字をこえています）。このまま保存しますか？`)) return;
+  const now = new Date().toISOString();
+  const r = id > 0 ? await sb.from("hp_msg_tpl").update({ title: t, body: b, updated_by: operator || "", updated_at: now }).eq("id", id)
+    : await sb.from("hp_msg_tpl").insert({ kind: "nhf", title: t, body: b, sort: Math.max(0, ...NHF_ROWS.map(x => x.sort || 0)) + 1, created_by: operator || "", updated_by: operator || "" });
+  if(r.error){ alert("保存できませんでした：" + r.error.message); return; }
+  NHF_EDIT = 0; NHF_ROWS = null; renderShare();
+}
+async function nhfDone(id){ const r = NHF_ROWS.find(x => x.id === id); if(!r) return; const x = await sb.from("hp_msg_tpl").update({ done: !r.done, updated_by: operator || "", updated_at: new Date().toISOString() }).eq("id", id); if(x.error){ alert(x.error.message); return; } NHF_ROWS = null; renderShare(); }
 // 🖼 12/14 店長：全体の目標に、社長も画像を貼れる（コピーして Ctrl＋V／📷 ファイルから）。mgr_items の1行（app「🤝目標画像」）の imgs に入れる
 const SH_GIMG_APP = "🤝目標画像", SH_GIMG_MAX = 12, shGTried = new Set();
 const shGoalRow = () => shRows.find(r => r.app === SH_GIMG_APP) || null;
