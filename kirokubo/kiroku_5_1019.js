@@ -1256,14 +1256,14 @@ function openOptEdit(){
   $("optTitle").textContent = "⚙️ 有料オプションの一覧を直す・消す（店長）";
   $("optBody").innerHTML = `<div class="hint2" style="font-size:12px;color:var(--sub);margin-bottom:6px">直したら「保存」。消しても、今までの予約の記録はそのまま残ります。</div>`
     + list.map(o=>`<div class="optadm" data-code="${esc(o.code)}">
-      <input class="l" value="${esc(o.label)}" maxlength="40"><input class="p" type="number" value="${o.price}" title="料金"><input class="b" type="number" value="${o.back}" title="バック">
+      <input class="l" value="${esc(o.label)}" maxlength="40"><input class="p" type="number" value="${o.price}" title="料金"><input class="b" type="number" value="${o.back}" title="バック"><input class="n" value="${esc(o.note || "")}" maxlength="100" placeholder="メモ（足したときのメモ）" title="メモ" style="flex:1 1 100%">
       <button class="btn btn-ghost btn-sm" onclick="saveOptEdit('${g}','${esc(o.code)}',this)">保存</button><button class="btn btn-ghost btn-sm" onclick="delOpt('${g}','${esc(o.code)}')">🗑</button></div>`).join("");
   $("optBg").classList.add("show");
 }
 async function saveOptEdit(g, code, btn){
   const box = btn.closest(".optadm"), label = box.querySelector(".l").value.trim();
   if(!label) return;
-  const patch = { label, price: Math.max(0, +box.querySelector(".p").value || 0), back: Math.max(0, +box.querySelector(".b").value || 0) };
+  const patch = { label, price: Math.max(0, +box.querySelector(".p").value || 0), back: Math.max(0, +box.querySelector(".b").value || 0), ...(box.querySelector(".n") ? { note: box.querySelector(".n").value.trim() } : {}) };   // 12/18 店長：メモも直せる
   try{ q(await sb.from("kb_options").update(patch).eq("store_group", g).eq("code", code)); Object.assign(M.options.find(o=>o.store_group === g && o.code === code), patch); rerenderOpts(); toast("保存しました"); }
   catch(e){ toast("保存できませんでした：" + (e.message || e)); }
 }

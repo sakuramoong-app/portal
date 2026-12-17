@@ -1762,6 +1762,7 @@ async function saveRes(){
       status: $("f_status").value || (KARI ? (resDayOf() > KB.bizDateOf() ? "pre_call" : "hour_call") : ""),   /* 12/15 店長：仮予約は「確認中（旧）」ではなく、前日確認（明日以降）／1H前確認（今日） */ confirm_call: $("f_confirm").value.trim(), note: $("f_note").value, updated_by: by,
       ...formStatusAtPatch(),   // ⏰ この状態の時刻（SQL 182）
       ...(() => { const v = $("f_castnote") ? $("f_castnote").value.trim() : ""; return v || rows.some(x => "cast_note" in x) || (editing && "cast_note" in editing) ? { cast_note: v } : {}; })(),   // 📝 キャストに伝える特記事項（SQL 187）
+      ...(rows.some(x => "cast_msg" in x) || (editing && "cast_msg" in editing) ? { cast_msg: ($("msg") ? $("msg").value : "").slice(0, 4000) } : {}),   // 📱 LINEで送る予約の詳細を、そのままキャストアプリにも（SQL 1056。12/18 店長）
       ...(() => { const lg = statusLog(editing ? (rows.find(x => x.id === editing.id) || editing) : null, $("f_status").value, by); const all = editing ? lg : (lg || []).concat(formPendingNow()); return all && all.length ? { memo_log: all } : {}; })(),   // 備考に状態の経緯
     };
     // 🔒 精算済の予約・エクセルから取りこんだ予約は、お金の数字を前のまま残す（料金表を変えても、過去の売上・バック・店落ちが変わらないように）2026/11/6 店長

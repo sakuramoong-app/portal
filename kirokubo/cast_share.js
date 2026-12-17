@@ -26,8 +26,7 @@ function castShareLines(id){
     if(off) return;   // 12/10 店長：キャンセル・流れた・トビはキャストに出さない
     L.push(`・${hm(r.start_at)} ${storeLabel(r.store_key)} ${r.course}${/^\d+$/.test(r.course) ? "分" : ""}${r.extension_count ? " 延長" + r.extension_count : ""}　${off ? (r.status === "cancel" ? "キャンセル" : r.status === "flowed" ? "流れた" : "トビ") : "報酬 " + yen(backOf(r))}`);
   });
-  L.push("", `報酬　${yen(c.reward)}`);
-  if(c.option) L.push(`OP　${yen(c.option)}`);
+  L.push("", `報酬（OP込み）　${yen(c.reward + c.option)}`);   // 12/18 店長：報酬はOP込みで1行
   if(c.bonus) L.push(`${KBM.bonusLabel(c.plusItems)}　＋${yen(c.bonus)}`);   // 12/11 プラスではなく報酬に
   if(c.transportBack) L.push(`交通費バック　＋${yen(c.transportBack)}`);
   c.plusItems.forEach(x => { if(Number(x.amount) && !KBM.KB_BONUS_RX.test(String(x.label || ""))) L.push(`${x.label || "プラス"}　＋${yen(x.amount)}`); });
