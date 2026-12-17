@@ -66,6 +66,10 @@
   .res{font-size:12.5px;line-height:1.8;margin-top:6px}
   .res .ng{color:#c0392b;font-weight:800} .res .ok{color:#1e7b45;font-weight:800}
   .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
+  .evcal summary{cursor:pointer} .evt{width:100%;border-collapse:collapse;font-size:13px}
+  .evt th{width:64px;text-align:left;padding:5px 6px;border-bottom:1px solid var(--line);white-space:nowrap} .evt td{padding:5px 6px;border-bottom:1px solid var(--line);line-height:1.6}
+  .evt tr.now{background:#ffe6ef;font-weight:800} .evt tr.next{background:#fff6dc}
+  .evt .tg{font-size:11px;margin-left:4px;padding:1px 6px;border-radius:8px;background:#d6336c;color:#fff} .evt tr.next .tg{background:#c98a00}
 </style>
 </head>
 <body>
@@ -73,6 +77,24 @@
   <header class="kbh"><h1>📰 月初更新</h1><div id="navArea" class="navinhead"></div></header>
   <div id="gate" class="gate">読み込み中…</div>
   <div id="main" style="display:none">
+    <details class="card evcal" id="evCal" open>
+      <summary><h2 style="display:inline">📅 年間イベントカレンダー <small class="leg">（2027・日にちなし。月ごとのイベント予定）</small></h2></summary>
+      <div class="leg" style="margin:4px 0 6px">🔴＝大きいイベント　🟡＝イベント　×＝なし　／　<b>今月</b>と<b>来月</b>に色がつきます</div>
+      <table class="evt">
+        <tr data-m="1"><th>1月</th><td>あけおめバナー</td></tr>
+        <tr data-m="2"><th>2月</th><td>🔴 フリー限定＋無料パンティ付／新規平日限定（60分12000円）　★既存のまんぞくまほのバナー　文字付け加える</td></tr>
+        <tr data-m="3"><th>3月</th><td></td></tr>
+        <tr data-m="4"><th>4月</th><td>🟡 メルマガ会員限定／新しい出会いをフリー限定（60分12000円）＋無料パンティ付</td></tr>
+        <tr data-m="5"><th>5月</th><td></td></tr>
+        <tr data-m="6"><th>6月</th><td>🟡 水着系無料◆既存ナイトプール</td></tr>
+        <tr data-m="7"><th>7月</th><td>🟡 水着系無料◆既存ナイトプール</td></tr>
+        <tr data-m="8"><th>8月</th><td>×</td></tr>
+        <tr data-m="9"><th>9月</th><td>🔴 14時～17時限定　メルマガ会員限定／3,000円割引　※Aランク以下★なし</td></tr>
+        <tr data-m="10"><th>10月</th><td>🔴 ハロウィンイベント　コスプレ無料</td></tr>
+        <tr data-m="11"><th>11月</th><td></td></tr>
+        <tr data-m="12"><th>12月</th><td></td></tr>
+      </table>
+    </details>
     <div class="mtabs" id="mtabs"><button class="on" data-t="info" onclick="setTab('info')">📰 インフォ</button><button data-t="slider" onclick="setTab('slider')">🖼 スライダー</button></div>
     <div id="tabInfo">
     <div class="card">
@@ -158,8 +180,13 @@ async function hpFn(body){
   if(error){ try{ r = await error.context.json(); }catch(e){ r = { ok: false, error: error.message }; } }
   return r || { ok: false, error: "返事がありません" };
 }
+function evMark(){ // 年間イベントカレンダー：今月・来月に色（日本時間）
+  const m = new Date(Date.now() + 9*3600e3).getUTCMonth() + 1, n = m % 12 + 1;
+  document.querySelectorAll("#evCal tr[data-m]").forEach(tr => { const k = +tr.dataset.m; tr.classList.remove("now","next"); const th = tr.querySelector("th"); th.querySelectorAll(".tg").forEach(x => x.remove()); if(k === m || k === n){ tr.classList.add(k === m ? "now" : "next"); th.insertAdjacentHTML("beforeend", `<span class="tg">${k === m ? "今月" : "来月"}</span>`); } });
+}
 async function init(){
   $("navArea").innerHTML = KB.nav("news.html");
+  evMark();
   if(!(await KB.staffSession())){ $("gate").innerHTML = `ログインしてください。<br><a class="btn btn-primary" style="display:inline-block;margin-top:12px" href="../index.html">🔑 ポータルへ</a>`; return; }
   CAN = !!KB.CAN_EDIT;
   const g = new URLSearchParams(location.search).get("g"); if(g && GRPS.some(x => x[0] === g)) GRP = g;
