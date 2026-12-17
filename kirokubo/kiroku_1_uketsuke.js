@@ -828,7 +828,7 @@ function renderPops(sel){
   const list = cast ? (M.pops || []).filter(p => p.cast_id === cast.id) : [];
   const keep = {};
   if(Array.isArray(sel)) sel.filter(o => /^pop_\d+$/.test(o.code || "")).forEach(o => { keep[o.code] = o; });
-  else list.forEach(p => { const cb = $("pp_" + p.id); if(cb && cb.checked) keep["pop_" + p.id] = { qty: +$("ppq_" + p.id).value || 1, price: +$("ppp_" + p.id).value || 0, back: +$("ppb_" + p.id).value || 0 }; });
+  else list.forEach(p => { const cb = $("pp_" + p.id); if(cb && cb.checked) keep["pop_" + p.id] = { qty: +$("ppq_" + p.id).value || 1, price: +$("ppp_" + p.id).value || 0, back: +$("ppb_" + p.id).value || 0, memo: $("ppm_" + p.id) ? $("ppm_" + p.id).value : "" }; });   // 12/17：メモも残す（描きなおすとメモが消えていた）
   el.innerHTML = list.length ? `<div style="margin-top:6px;font-weight:800;font-size:13px">🎁 ${esc(cast.official_name || cast.temp_name || "")}の個人オプション</div>` + list.map(p => {
     const s = keep["pop_" + p.id];
     return `<div class="opt">

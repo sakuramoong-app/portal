@@ -114,9 +114,11 @@ async function init(){
       sb.from("master_casts").select("*"),
       sb.from("master_stores").select("key,label"),
       sb.from("kb_cast_rules").select("*").eq("active", true),
+      sb.from("kb_settings").select("key,value").in("key", ["extension", "date", "back_ranks"]),   // 🧾 精算明細の内訳（延長・デートのバック）12/17
     ]);
-    const [casts, stores, rules] = r.map(q);
-    M = { casts, stores, rules };
+    const [casts, stores, rules] = r.slice(0, 3).map(q), set = {};
+    try{ (r[3] && r[3].data || []).forEach(s => { set[s.key] = s.value; }); }catch(e){}
+    M = { casts, stores, rules, set };
   }catch(e){ $("gate").textContent = "読み込みに失敗しました：" + (e.message || e); return; }
   $("gate").style.display = "none"; $("main").style.display = ""; $("mainTop").style.display = "";
   try{ new ResizeObserver(() => document.documentElement.style.setProperty("--stickyH", (window.innerWidth > 700 ? $("stickyTop").offsetHeight : 0) + "px")).observe($("stickyTop")); }catch(e){}
@@ -513,7 +515,7 @@ init();
 <!-- ポータルに戻るボタン（全アプリ共通） --><a href="https://sakuramoong-app.github.io/portal/" title="ポータルに戻る" style="position:fixed;left:12px;bottom:12px;z-index:950;background:#fff;color:#e5638c;border:1.5px solid #ffc2d1;border-radius:99px;padding:8px 14px;font-size:13px;font-weight:800;text-decoration:none;box-shadow:0 4px 14px rgba(229,99,140,.2);font-family:inherit;">🏠 ポータル</a>
 <script src="cast_share.js?v=10"></script><!-- 📲 テストのキャストは精算をアプリに送る -->
 <script src="kb_cal.js?v=1"></script>
-<script src="unsettled.js?v=100"></script>
+<script src="unsettled.js?v=101"></script>
 <script src="settle_parttabs.js?v=5"></script><!-- 🗂 ①②の精算をタブで（12/17） -->
 <script src="settle_fix.js?v=3"></script><!-- ✏️ 精算済を修正する（12/5） -->
 </body>
