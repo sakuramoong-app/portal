@@ -66,6 +66,9 @@
   .res{font-size:12.5px;line-height:1.8;margin-top:6px}
   .res .ng{color:#c0392b;font-weight:800} .res .ok{color:#1e7b45;font-weight:800}
   .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
+  .hdgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px} @media (max-width:700px){ .hdgrid{grid-template-columns:1fr} }
+  .hdprev{display:block;max-width:100%;max-height:160px;margin-top:6px;border-radius:8px;background:#f6f1f3}
+  .hdrow{border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:8px;background:#fff}
   .evcal summary{cursor:pointer} .evt{width:100%;border-collapse:collapse;font-size:13px}
   .evt th{width:64px;text-align:left;padding:5px 6px;border-bottom:1px solid var(--line);white-space:nowrap} .evt td{padding:5px 6px;border-bottom:1px solid var(--line);line-height:1.6}
   .evt tr.now{background:#ffe6ef;font-weight:800} .evt tr.next{background:#fff6dc}
@@ -95,7 +98,7 @@
         <tr data-m="12"><th>12月</th><td></td></tr>
       </table>
     </details>
-    <div class="mtabs" id="mtabs"><button class="on" data-t="info" onclick="setTab('info')">📰 インフォ</button><button data-t="slider" onclick="setTab('slider')">🖼 スライダー</button></div>
+    <div class="mtabs" id="mtabs"><button class="on" data-t="info" onclick="setTab('info')">📰 インフォ</button><button data-t="slider" onclick="setTab('slider')">🖼 スライダー</button><button data-t="header" onclick="setTab('header')">🎌 ヘッダー（池袋）</button></div>
     <div id="tabInfo">
     <div class="card">
       <p class="leg" style="margin:0">公式HPの「ニュース・インフォメーション」に入れる文を、お店ごとに保管して、<b>日時を決めて予約</b>できます（例：1/1 12:00）。時間になったら、ロボットが「新規作成 → 掲載有効 → 保存 → 更新」まで入れます（1店ずつ・サクラGの5店は5分くらいで全部）。
@@ -131,6 +134,24 @@
         <div class="slrow">お店 <select id="slLStore"></select> <select id="slLDev"><option value="pc">💻 PC</option><option value="smt">📱 スマホ</option></select>
           <button class="btn btn-sm btn-primary" onclick="slLoad()">👀 読む</button><span class="leg" style="margin:0">読むだけ（何も変わりません）</span></div>
         <div id="slList"></div></div>
+    </div>
+    <div id="tabHeader" style="display:none">
+      <div class="card"><h2>🖼 ヘッダー画像 <small class="leg">（サクラムーン池袋だけ・毎月の月初）</small></h2>
+        <p class="leg" style="margin:0">PC画像（<b>1280×450</b>）とスマホ画像（<b>600×400</b>）をえらんで、日時を決めて予約します。時間になったらロボットが、管理画面「タイトル・背景設定」の
+          <b>PC版INDEXタイトル(認証ページ)</b>・<b>PC版タイトル上</b>（PC画像）と <b>スマホ版タイトル</b>（スマホ画像）に入れて、最後に「更新」まで押します。<br>
+          ※入れたあと、その画面の画像を読みなおして 入ったか確かめます。朝5:50〜6:30は入れられないので、そのあとに入ります。</p>
+        <div class="acts"><button class="btn" id="hdPeekBtn" onclick="hdPeek()">🔎 ためし（管理画面を開くだけ・入れない）</button><span id="hdPeekRes" class="res"></span></div>
+      </div>
+      <div class="card frm"><h2>➕ 新しく予約する</h2>
+        <div class="hdgrid">
+          <div><label class="k">💻 PC画像（1280×450）</label><input type="file" id="hdPc" accept="image/jpeg,image/png,image/gif" onchange="hdPick('pc')"><div id="hdPcInfo" class="leg"></div><img id="hdPcImg" class="hdprev" alt=""></div>
+          <div><label class="k">📱 スマホ画像（600×400）</label><input type="file" id="hdSp" accept="image/jpeg,image/png,image/gif" onchange="hdPick('sp')"><div id="hdSpInfo" class="leg"></div><img id="hdSpImg" class="hdprev" alt=""></div>
+        </div>
+        <label class="k">📝 メモ（なくてもOK・例「2027年1月」）</label><input type="text" id="hdLabel" maxlength="40" style="max-width:300px">
+        <label class="k">⏰ 入れる日時（日本時間）</label><input type="datetime-local" id="hdRun" style="max-width:260px">
+        <div class="acts"><button class="btn btn-primary" style="background:#1f5fa8" id="hdSaveBtn" onclick="hdSave()">⏰ この日時で予約する</button><span id="hdSaveRes" class="res"></span></div>
+      </div>
+      <div class="card"><h2>📋 ヘッダーの予約</h2><div id="hdList" class="leg">読み込み中…</div></div>
     </div>
   </div>
 </div>
@@ -192,7 +213,7 @@ async function init(){
   const g = new URLSearchParams(location.search).get("g"); if(g && GRPS.some(x => x[0] === g)) GRP = g;
   $("gate").style.display = "none"; $("main").style.display = "";
   await loadAll();
-  if(new URLSearchParams(location.search).get("tab") === "slider") setTab("slider");
+  { const tb = new URLSearchParams(location.search).get("tab"); if(tb === "slider" || tb === "header") setTab(tb); }
 }
 async function loadAll(keepId){
   POSTS = q(await sb.from("hp_news_posts").select("*").order("updated_at", { ascending: false }).range(0, 999)) || [];
@@ -459,13 +480,99 @@ async function delPost(){
 const SL_STORES = ["sakuramoon", "lana_uguisu", "lana_kinshi", "dressgarden", "peachmoon", "cutie", "eighteen", "gokumon"];
 let TAB = "info", SL_FILE = null, SL_LIST = null, SL_BUSY = false;
 function setTab(t){
-  if(BUSY || SL_BUSY) return;
-  TAB = t === "slider" ? "slider" : "info";
+  if(BUSY || SL_BUSY || HD_BUSY) return;
+  TAB = t === "slider" || t === "header" ? t : "info";
   $("tabInfo").style.display = TAB === "info" ? "" : "none";
   $("tabSlider").style.display = TAB === "slider" ? "" : "none";
+  $("tabHeader").style.display = TAB === "header" ? "" : "none";
   document.querySelectorAll("#mtabs button").forEach(b => b.classList.toggle("on", b.dataset.t === TAB));
   if(TAB === "slider") slInit();
+  if(TAB === "header") hdInit();
 }
+// ===== 🖼 ヘッダー画像（12/18・池袋だけ）：hp_header_jobs（SQL 1059）。ロボットは hd_peek（ためし）／hd_run（今すぐ）／予約は nw_due のついで =====
+const HD_SIZE = { pc: [1280, 450], sp: [600, 400] };
+const HD_FILE = { pc: null, sp: null };
+let HD_BUSY = false, HD_ROWS = [];
+const HD_SLOT = { pcIndex: "PC版INDEXタイトル(認証ページ)", pcTop: "PC版タイトル上", sp: "スマホ版タイトル" };
+function hdNextFirst(){ // 来月1日 12:00（日本時間）
+  const j = new Date(Date.now() + 9 * 3600000); const y = j.getUTCMonth() === 11 ? j.getUTCFullYear() + 1 : j.getUTCFullYear(), m = (j.getUTCMonth() + 1) % 12 + 1;
+  return `${y}-${pad(m)}-01T12:00`;
+}
+function hdImgSize(f){ return new Promise(ok => { const u = URL.createObjectURL(f), im = new Image(); im.onload = () => { ok([im.naturalWidth, im.naturalHeight, u]); }; im.onerror = () => ok([0, 0, u]); im.src = u; }); }
+async function hdPick(d){
+  const inp = $(d === "pc" ? "hdPc" : "hdSp"), f = inp.files && inp.files[0], info = $(d === "pc" ? "hdPcInfo" : "hdSpInfo"), img = $(d === "pc" ? "hdPcImg" : "hdSpImg");
+  HD_FILE[d] = null; info.innerHTML = ""; img.removeAttribute("src");
+  if(!f) return;
+  if(!/^image\/(jpeg|png|gif)$/.test(f.type)){ info.innerHTML = `<span class="ng">JPEG・PNG・GIF をえらんでください</span>`; inp.value = ""; return; }
+  if(f.size > 3000000){ info.innerHTML = `<span class="ng">画像が大きすぎます（3MBまで）</span>`; inp.value = ""; return; }
+  const [w, h, u] = await hdImgSize(f), [W, H] = HD_SIZE[d];
+  HD_FILE[d] = { f, w, h }; img.src = u;
+  info.innerHTML = w === W && h === H ? `<span class="ok">✅ ${w}×${h}（ぴったり）</span>` : `<span class="ng">⚠️ ${w}×${h}（${W}×${H} ではありません）</span>`;
+}
+async function hdLoad(){
+  try{
+    const r = await sb.from("hp_header_jobs").select("id,label,run_at,status,result,created_by,created_at,pc_type,sp_type").order("id", { ascending: false }).range(0, 49);
+    if(r.error) throw r.error;
+    HD_ROWS = r.data || [];
+  }catch(e){ $("hdList").innerHTML = `<span class="ng">読めませんでした：${esc(e.message || e)}</span>（SQL 1059 を Run してください）`; return; }
+  hdPaint();
+}
+function hdResText(res){
+  if(!res || !res.at) return "";
+  const parts = Object.keys(HD_SLOT).map(k => res[k] ? `${res[k].ok ? "✅" : "❌"} ${HD_SLOT[k]}${res[k].ok ? "" : "：" + esc(res[k].error || "")}` : "").filter(Boolean);
+  if(res.error) parts.push(`❌ ${esc(res.error)}`);
+  parts.push(res.published ? "✅ 更新（HPの生成）" : "❌ 更新できていません");
+  return `<div class="res">${parts.join("<br>")}<br><span class="leg">${esc(jstText(res.at))}・${esc(res.by || "")}・${Number(res.tries) || 1}回目</span></div>`;
+}
+function hdPaint(){
+  if(!HD_ROWS.length){ $("hdList").innerHTML = "まだありません。"; return; }
+  $("hdList").innerHTML = HD_ROWS.map(x => `<div class="hdrow">
+    <div><span class="st ${x.status}">${x.status === "error" ? "⚠️ 入れられなかった" : (STLABEL[x.status] || x.status)}</span> <b>${esc(x.label || "ヘッダー")}</b>
+      <span class="leg">${x.run_at ? "予約 " + esc(jstText(x.run_at)) : ""}・${esc(x.created_by || "")}</span></div>
+    ${hdResText(x.result)}
+    <div class="acts" style="margin-top:6px">${x.status !== "done" ? `<button class="btn" onclick="hdRunNow(${x.id})">⚡ 今すぐ入れる</button>` : ""}
+      ${x.status === "scheduled" ? `<button class="btn" onclick="hdCancel(${x.id})">⏹ 予約をやめる</button>` : ""}
+      ${x.status !== "scheduled" ? `<button class="btn" onclick="hdDel(${x.id})">🗑 消す</button>` : ""}</div></div>`).join("");
+}
+async function hdSave(){
+  if(HD_BUSY) return;
+  if(!CAN){ toast("店長だけ使えます"); return; }
+  if(!HD_FILE.pc || !HD_FILE.sp){ toast("PC画像とスマホ画像を、両方えらんでください"); return; }
+  const v = $("hdRun").value; if(!v){ toast("入れる日時を入れてください"); return; }
+  const at = fromLocalInput(v), bad = ["pc", "sp"].filter(d => HD_FILE[d].w !== HD_SIZE[d][0] || HD_FILE[d].h !== HD_SIZE[d][1]);
+  const past = Date.parse(at) <= Date.now();
+  if(!confirm(`${jstText(at)} に、サクラムーン池袋のヘッダー画像を入れる予約をします。${bad.length ? `\n\n⚠️ ${bad.map(d => d === "pc" ? "PC画像" : "スマホ画像").join("と")}の大きさがちがいます。このまま入れますか？` : ""}${past ? "\n（もう過ぎている時間なので、1〜2分で入ります）" : ""}`)) return;
+  HD_BUSY = true; $("hdSaveRes").textContent = "保存しています…";
+  try{
+    const [pc, sp] = [await b64Of(HD_FILE.pc.f), await b64Of(HD_FILE.sp.f)];
+    q(await sb.from("hp_header_jobs").insert({ store: "sakuramoon", label: $("hdLabel").value.trim(), run_at: at, status: "scheduled", pc_type: HD_FILE.pc.f.type, pc_b64: pc, sp_type: HD_FILE.sp.f.type, sp_b64: sp, created_by: KB.operatorName() }).select("id").single());
+    $("hdSaveRes").innerHTML = `<span class="ok">✅ 予約しました</span>`; toast("予約しました");
+    ["hdPc", "hdSp", "hdLabel"].forEach(k => $(k).value = ""); HD_FILE.pc = HD_FILE.sp = null; ["hdPcInfo", "hdSpInfo"].forEach(k => $(k).innerHTML = ""); ["hdPcImg", "hdSpImg"].forEach(k => $(k).removeAttribute("src"));
+  }catch(e){ $("hdSaveRes").innerHTML = `<span class="ng">保存できませんでした：${esc(e.message || e)}</span>`; }
+  HD_BUSY = false; await hdLoad();
+}
+async function hdRunNow(id){
+  if(HD_BUSY) return;
+  if(!CAN){ toast("店長だけ使えます"); return; }
+  if(!confirm("いますぐ、サクラムーン池袋の公式HPのヘッダー画像を入れかえて「更新」まで押します。いいですか？")) return;
+  HD_BUSY = true; toast("入れています…（1〜2分かかります）");
+  const r = await hpFn({ action: "hd_run", id, by: KB.operatorName() });
+  HD_BUSY = false;
+  toast(r.ok ? "✅ 入れました" : "❌ " + (r.error || "入れられないところがありました（下の結果を見てください）"));
+  await hdLoad();
+}
+async function hdCancel(id){ if(!CAN || !confirm("この予約をやめますか？（画像は保管したまま）")) return; q(await sb.from("hp_header_jobs").update({ status: "draft" }).eq("id", id)); await hdLoad(); }
+async function hdDel(id){ if(!CAN || !confirm("この予約を消しますか？")) return; q(await sb.from("hp_header_jobs").delete().eq("id", id)); await hdLoad(); }
+async function hdPeek(){
+  if(HD_BUSY) return; HD_BUSY = true; $("hdPeekRes").textContent = "管理画面を開いています…";
+  const r = await hpFn({ action: "hd_peek" });
+  HD_BUSY = false;
+  if(!r.slots){ $("hdPeekRes").innerHTML = `<span class="ng">❌ ${esc(r.error || "開けませんでした")}</span>`; return; }
+  $("hdPeekRes").innerHTML = (r.ok ? `<span class="ok">✅ 3か所とも、アップロードの画面まで開けました</span>` : `<span class="ng">⚠️ 開けないところがあります</span>`) + "<br>" +
+    r.slots.map(s => `${s.ok ? "✅" : "❌"} ${esc(s.label)}${s.ok ? `（今の画像 ${s.imgs}枚）` : "：" + esc(s.error || "アップロードの欄が見つかりません")}`).join("<br>");
+}
+let hdInited = false;
+function hdInit(){ if(hdInited) return; hdInited = true; if(!$("hdRun").value) $("hdRun").value = hdNextFirst(); hdLoad(); }
 let slInited = false;
 function slInit(){
   if(slInited) return; slInited = true;
