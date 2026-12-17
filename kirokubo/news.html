@@ -166,7 +166,7 @@
         <div class="tpk" id="tpKinds"></div>
         <div id="tpHead" style="margin-top:8px;font-size:13px"></div>
       </div>
-      <div class="card" id="hvqCard" style="display:none"><h2>📅 ヘブンチャットの予約（何件でも）</h2><p class="leg" style="margin:0 0 8px">ここに入れておくと、ロボットが1時間ごとに見て、送る日の30日前から、ヘブンの「あとで送信」の空いた枠（3件まで）に順番に入れます。ヘブンに入ったら「✅ ヘブンに入れた」になります。</p><div id="hvqForm"></div><h2 style="margin-top:14px">🗓 送る予定</h2><div id="hvqList" class="leg">読み込み中…</div></div>
+      <div class="card" id="hvqCard" style="display:none"><h2>📅 ヘブンチャットの予約（何件でも）</h2><p class="leg" style="margin:0 0 8px">ここに入れておくと、ロボットが1時間ごとに見て、送る日の30日前から、ヘブンの「あとで送信」の空いた枠（3件まで）に順番に入れます。ヘブンに入ったら「✅ ヘブンに入れた」になります。</p><div id="hvqForm"></div><div id="hvqRaw" class="res" style="font-size:11px;word-break:break-all"></div><h2 style="margin-top:14px">🗓 送る予定</h2><div id="hvqList" class="leg">読み込み中…</div></div>
       <div class="card"><h2 id="tpListH">📚 保管している文</h2><div id="tpList" class="leg">読み込み中…</div></div>
       <div class="card frm" id="tpEdit"></div>
       <div class="card"><h2>🔗 ヘブンのURLコピー <small class="leg">（押すとコピー）</small></h2>
@@ -813,7 +813,9 @@ async function hvqNow(){
   const r = await hpFn({ action: "hvc_now", by: KB.operatorName() });
   HVQ_BUSY = false;
   const placed = (r.runs || []).filter(x => x.placed).length, full = (r.runs || []).some(x => x.full);
-  toast(r.ok === false && r.error ? "❌ " + r.error : placed ? `✅ ${placed}件 ヘブンに入れました` : full ? "ヘブンの枠（3件）がいっぱいです。空いたら入れます" : "いま入れられるもの（30日以内）はありません");
+  const errs = (r.runs || []).filter(x => x.ok === false).map(x => x.error);
+  toast(r.error ? "❌ " + r.error : errs.length ? "❌ " + errs.join(" / ") : placed ? `✅ ${placed}件 ヘブンに入れました` : full ? "ヘブンの枠（3件）がいっぱいです。空いたら入れます" : "いま入れられるもの（30日以内）はありません");
+  $("hvqRaw").textContent = "ロボットの返事：" + JSON.stringify(r).slice(0, 600);
   await hvqLoad();
 }
 async function hvqCancel(id){
