@@ -28,6 +28,7 @@
   td.out{color:#c0392b;font-weight:800} td.in{color:#2e8b57;font-weight:800} td.bal{font-weight:900}
   tr.carry td{background:#F7F7F7;font-weight:800} tr.chk td{background:#F3FAF5;color:#2e8b57;font-size:12.5px} tr.chk.ng td{background:#FFF1F1;color:#c0392b}
   .sg{font-size:12px;color:#6b5a5f;white-space:normal;max-width:340px}
+  .dnk{font-size:11.5px;font-weight:800;color:#2e7d32;white-space:nowrap}
   .sgc{display:inline-block;margin:0 8px 0 0;padding:0;border:none;background:none;color:#a7a0a2;font-size:11px;font-weight:500;white-space:nowrap;line-height:1.6}   /* 12/15 店長：日時サインは薄い文字で目立たなく */ .sgc.rf{border-color:#f2c38b;background:#fff6ea;color:#b26a00}
   .frm{display:grid;grid-template-columns:120px 1fr;gap:8px 10px;align-items:center;max-width:640px}
   .frm input,.frm select{font-family:inherit;font-size:15px;padding:6px 10px;border:1.5px solid #E0CCD3;border-radius:10px;width:100%;box-sizing:border-box}
@@ -360,11 +361,11 @@ async function loadKiki(){
   const now = KIKI_BASE - openOut + advIn;
   // 入出金表（KIKI_FROM から）。o：同じ日の中の順（出た → 入った → 数えた）
   const sn = x => staffNames[x.staff_id] || x.staff_id, ev = [];
-  paid.filter(x => kikiAmt(x) > 0).forEach(x => ev.push({ d: x.biz_date, t: x.paid_at, o: 1, v: -kikiAmt(x), memo: `${md(x.biz_date)} ${sn(x)}日払い${x.pay_source === "split" ? `（${num(x.day_paid)}のうちキキララの分）` : ""}`, who: x.paid_by || "" }));
+  paid.filter(x => kikiAmt(x) > 0).forEach(x => ev.push({ d: x.biz_date, t: x.paid_at, o: 1, done: x.kiki_returned_on ? "返金ずみ " + md(x.kiki_returned_on) : "", v: -kikiAmt(x), memo: `${md(x.biz_date)} ${sn(x)}日払い${x.pay_source === "split" ? `（${num(x.day_paid)}のうちキキララの分）` : ""}`, who: x.paid_by || "" }));
   ret.filter(x => kikiAmt(x) > 0).forEach(x => ev.push({ d: x.kiki_returned_on, t: x.kiki_returned_at, o: 2, v: kikiAmt(x), memo: `${md(x.biz_date)} ${sn(x)}日払いの返金完了（売上から補充）`, who: x.kiki_returned_by ? "💴" + md(x.kiki_returned_on) + (x.kiki_returned_at ? " " + hm(x.kiki_returned_at) : "") + x.kiki_returned_by : "" }));
-  rfAll.filter(c => c.biz_date >= KIKI_FROM).forEach(c => ev.push({ d: c.biz_date, o: 1, v: -Number(rfOf(c).amount), memo: `${md(c.biz_date)} ${names[c.cast_id] || c.cast_id} カード精算分など（お店からキャストへ）`, who: "" }));
+  rfAll.filter(c => c.biz_date >= KIKI_FROM).forEach(c => ev.push({ d: c.biz_date, o: 1, done: rfOf(c).kiki_returned_on ? "返金ずみ " + md(rfOf(c).kiki_returned_on) : "", v: -Number(rfOf(c).amount), memo: `${md(c.biz_date)} ${names[c.cast_id] || c.cast_id} カード精算分など（お店からキャストへ）`, who: "" }));
   rfAll.filter(c => rfOf(c).kiki_returned_on && rfOf(c).kiki_returned_on >= KIKI_FROM).forEach(c => ev.push({ d: rfOf(c).kiki_returned_on, t: rfOf(c).kiki_returned_at, o: 2, v: Number(rfOf(c).amount), memo: `${md(c.biz_date)} ${names[c.cast_id] || c.cast_id} カード精算分などの返金完了（売上から補充）`, who: rfOf(c).kiki_returned_by ? "💴" + md(rfOf(c).kiki_returned_on) + (rfOf(c).kiki_returned_at ? " " + hm(rfOf(c).kiki_returned_at) : "") + rfOf(c).kiki_returned_by : "" }));
-  adv.filter(x => (x.on || x.biz) >= KIKI_FROM).forEach(x => ev.push({ d: x.on || x.biz, t: x.at, o: 0, v: Number(x.amount), memo: `売上金から立て替え（${md(x.biz)}の売上金から${x.memo ? "・" + x.memo : ""}）`, who: (x.by ? "立替：" + x.by : "") + (x.from ? "（" + x.from + "）" : "") }));   // 12/18 店長：日付は立て替えた日（on）・だれが立て替えたか（by）
+  adv.filter(x => (x.on || x.biz) >= KIKI_FROM).forEach(x => ev.push({ d: x.on || x.biz, t: x.at, o: 0, done: x.settled ? "立替精算ずみ " + md(x.settled_on || (x.settled_at ? KB.realBizDateOf(new Date(x.settled_at)) : x.biz)) : "", v: Number(x.amount), memo: `売上金から立て替え（${md(x.biz)}の売上金から${x.memo ? "・" + x.memo : ""}）`, who: (x.by ? "立替：" + x.by : "") + (x.from ? "（" + x.from + "）" : "") }));   // 12/18 店長：日付は立て替えた日（on）・だれが立て替えたか（by）
   // 立て替え精算した日：記録（settled_on）がなければ、✓した時刻の営業日（12/18：12/8の立て替えを12/17に返したのに12/8になっていた）
   const advSetDay = x => x.settled_on || (x.settled_at ? KB.realBizDateOf(new Date(x.settled_at)) : x.biz);
   adv.filter(x => x.settled && advSetDay(x) >= KIKI_FROM).forEach(x => ev.push({ d: advSetDay(x), t: x.settled_at, o: 3, v: -Number(x.amount), memo: `売上金立替精算（${md(x.biz)}の立て替えを売上金へもどした）`, who: x.settled_by || "" }));
@@ -403,7 +404,7 @@ function kikiHtml(){
       <tr><th class="l">日付</th><th>時間</th><th class="l">理由</th><th>出金</th><th>入金</th><th>現状金額</th><th class="l">だれ・確認サイン</th></tr>
       <tr class="carry"><td class="l">${md(PER.from)}</td><td></td><td class="l">${PER.from.endsWith("-01") ? carryName().replace("繰越金", "の残り（繰越）") : carryName()}</td><td></td><td></td><td class="bal">${num(open)}</td><td></td></tr>
       ${lines.map(e => e.chk ? `<tr class="chk"><td class="l">${md(e.d)}</td><td></td><td class="l" colspan="3">確認サイン</td><td class="bal">${num(e.bal)}</td><td class="l sg">${sgOf(e)}</td></tr>`
-        : `<tr><td class="l">${md(e.d)}</td><td>${hm(e.t)}</td><td class="l w">${esc(e.memo)}</td><td class="out">${e.v < 0 ? num(-e.v) : ""}</td><td class="in">${e.v > 0 ? num(e.v) : ""}</td><td class="bal">${num(e.bal)}</td><td class="l sg">${sgOf(e)}</td></tr>`).join("")}
+        : `<tr><td class="l">${md(e.d)}</td><td>${hm(e.t)}</td><td class="l w">${e.done ? `<s style="opacity:.65">${esc(e.memo)}</s> <span class="dnk">✅ ${esc(e.done)}</span>` : esc(e.memo)}</td><td class="out">${e.v < 0 ? num(-e.v) : ""}</td><td class="in">${e.v > 0 ? num(e.v) : ""}</td><td class="bal">${num(e.bal)}</td><td class="l sg">${sgOf(e)}</td></tr>`).join("")}
       ${!rows.length ? `<tr><td class="l" colspan="7" style="color:var(--sub)">この期間はまだありません${PER.to < KIKI_FROM ? `（${md(KIKI_FROM)}より前はエクセルを見てください）` : ""}</td></tr>` : ""}
     </table></div></div>
     ${ed ? `<div style="margin:10px 0"><button class="btn btn-primary" onclick="addCheck('kiki', ${k.now})">✅ お金が合っているか確認した（日付サインを足す）</button></div>` : ""}
@@ -466,7 +467,7 @@ function exportCsv(){
     const rows = K.ev.filter(e => inPer(e.d)), before = K.ev.filter(e => e.d < PER.from), open = before.length ? before[before.length - 1].bal : K.startBal;
     lines.push(["日付", "時間", "理由", "出金", "入金", "現状金額", "だれ・確認サイン"]);
     lines.push([PER.from, "", "前の残り", "", "", open, ""]);
-    rows.forEach(e => lines.push([e.d, hm(e.t), e.chk ? "確認サイン " + e.memo : e.memo, e.v < 0 ? -e.v : "", e.v > 0 ? e.v : "", e.bal, e.who || ""]));
+    rows.forEach(e => lines.push([e.d, hm(e.t), e.chk ? "確認サイン " + e.memo : e.memo + (e.done ? "（✅" + e.done + "）" : ""), e.v < 0 ? -e.v : "", e.v > 0 ? e.v : "", e.bal, e.who || ""]));
     name = `キキララ_${PER.from}_${PER.to}.csv`;
   }
   const blob = new Blob(["﻿" + lines.map(l => l.map(cell).join(",")).join("\r\n")], { type: "text/csv" });
