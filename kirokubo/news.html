@@ -623,15 +623,16 @@ async function tpLoad(){
 }
 function tpPaint(){
   $("tpKinds").innerHTML = TP_KINDS.map(([k, l]) => `<button class="${k === TP_KIND ? "on" : ""}" onclick="tpKind('${k}')">${l}</button>`).join("");
-  $("tpHead").innerHTML = TP_KIND === "chat" ? `<span class="leg">ヘブンチャット一括送信の画面を開く</span> ${Object.keys(TP_SHOP).map(s => `<a class="btn btn-sm" href="${HV_CHAT_URL[s]}" target="_blank" rel="noopener">🚀 ${TP_SHOP[s]}</a>`).join(" ")}<br><span class="leg">※開いたら、画面の上の店名で サクラムーン／ラナ を切りかえてください。ヘブンの「あとで送信」は 30日先・3件まで です。</span>`
+  $("tpHead").innerHTML = TP_KIND === "chat" ? `<span class="leg">ヘブンチャット一括送信の画面を開く</span> ${Object.keys(TP_SHOP).map(s => `<a class="btn btn-sm" href="${HV_CHAT_URL[s]}" target="_blank" rel="noopener">🚀 ${TP_SHOP[s]}</a>`).join(" ")}<br><span class="leg">※開いたら、画面の上の店名で サクラムーン／ラナ を切りかえてください。ヘブンの「あとで送信」は 30日先・3件まで です。</span>
+      <div class="acts" style="margin-top:6px"><button class="btn btn-sm" onclick="robotPeek('hvc_peek','sakuramoon')">🔎 ためし サクラムーン（ロボットが画面を読むだけ・送らない）</button><button class="btn btn-sm" onclick="robotPeek('hvc_peek','lana')">🔎 ためし ラナ</button></div>${PEEK_BOX}`
     : TP_KIND === "nhf" ? `<span class="leg">NHF速報文は 100文字まで。ここに入れた文は「店長作業ログ → 🤝 社長と共有」にも出ます。送ったら ✓ をつけてください。</span>`
-    : `<span class="leg">メルマガの文を保管します（HTMLもそのまま保管できます）。</span><div class="acts" style="margin-top:6px"><button class="btn btn-sm" onclick="mgPeekRun()">🔎 公式メルマガ ためし（ロボットが画面を読むだけ・送らない）</button><button class="btn btn-sm btn-ghost" id="mgPeekCopy" style="display:none" onclick="tpCopy($('mgPeekOut').value)">📋 結果をコピー</button></div><textarea id="mgPeekOut" rows="6" readonly style="display:none;width:100%;font-size:11px;margin-top:6px"></textarea>`;
+    : `<span class="leg">公式メルマガ（サクラムーン池袋）。まず「🧪 テスト送信」で 会員GP8（テスト用）に送って中身を確かめ → 「📅 本予約」で 会員GP1（お客さん）のカレンダーに予約します。件名に絵文字は使えません。テキストメールは本文も絵文字なし。</span><div class="acts" style="margin-top:6px"><button class="btn btn-sm btn-ghost" onclick="robotPeek('mg_peek')">🔎 ためし（画面を読むだけ）</button></div>${PEEK_BOX}`;
   const list = TP_ROWS.filter(r => r.kind === TP_KIND);
   $("tpListH").textContent = `📚 保管している文（${TP_KINDS.find(x => x[0] === TP_KIND)[1]}・${list.length}こ）`;
   $("tpList").innerHTML = list.length ? list.map(r => { const n = tpLen(r.body), over = TP_KIND === "nhf" && n > 100;
     return `<div class="tprow${r.done ? " done" : ""}"><div class="tpt"><b>${esc(r.title || "（題なし）")}</b>${r.store ? ` <span class="st draft">${esc(TP_SHOP[r.store] || r.store)}</span>` : ""}
       <span class="leg ${over ? "ng" : ""}">${n}文字${over ? "（100文字をこえています）" : ""}</span>${r.done ? ` <span class="st done">✓ 社長に送った</span>` : ""}</div>
-      <div class="tpb">${esc(r.body)}</div>
+      <div class="tpb">${esc(r.body)}</div>${TP_KIND === "mag" ? mgRowHtml(r) : ""}
       <div class="acts" style="margin-top:4px"><button class="btn btn-sm btn-primary" onclick="tpCopyRow(${r.id})">📋 コピー</button><button class="btn btn-sm btn-ghost" onclick="tpOpen(${r.id})">✏️ 直す</button>
         ${TP_KIND === "nhf" ? `<button class="btn btn-sm btn-ghost" onclick="tpDone(${r.id})">${r.done ? "↩ ✓をはずす" : "✓ 社長に送った"}</button>` : ""}
         <button class="btn btn-sm btn-ghost" onclick="tpMove(${r.id},-1)">▲</button><button class="btn btn-sm btn-ghost" onclick="tpMove(${r.id},1)">▼</button>
@@ -643,6 +644,7 @@ function tpEditPaint(){
   const r = TP_CUR || { id: null, title: "", body: "", store: "" };
   $("tpEdit").innerHTML = `<h2>${r.id ? "✏️ 直す" : "➕ 新しく足す"}（${TP_KINDS.find(x => x[0] === TP_KIND)[1]}）</h2>
     <label class="k">題（自分たちが見分ける名前）</label><input type="text" id="tpTitle" value="${esc(r.title)}" maxlength="60">
+    ${TP_KIND === "mag" ? `<label class="k">メールの件名（絵文字なし）</label><input type="text" id="tpSubj" value="${esc(r.subject || "")}" maxlength="100"><label class="k">メールの形</label><select id="tpMType"><option value="html"${r.mag_type !== "text" ? " selected" : ""}>HTML</option><option value="text"${r.mag_type === "text" ? " selected" : ""}>テキスト</option></select>` : ""}
     ${TP_KIND === "chat" ? `<label class="k">お店</label><select id="tpStore"><option value="">どちらでも</option>${Object.keys(TP_SHOP).map(s => `<option value="${s}"${r.store === s ? " selected" : ""}>${TP_SHOP[s]}</option>`).join("")}</select>` : ""}
     <label class="k">本文 <span class="leg" id="tpCnt"></span> <button type="button" class="btn btn-sm btn-ghost" onclick="decoToggle(true)">😀 装飾を出す</button></label>
     <textarea id="tpBody" rows="8" oninput="tpCount()" onfocus="DECO_FOCUS=this">${esc(r.body)}</textarea>
@@ -658,6 +660,7 @@ async function tpSave(){
   if(!body){ toast("本文を入れてください"); return; }
   if(TP_KIND === "nhf" && tpLen(body) > 100 && !confirm(`${tpLen(body)}文字です（100文字をこえています）。このまま保存しますか？`)) return;
   const row = { kind: TP_KIND, title, body, store: $("tpStore") ? $("tpStore").value : "", updated_by: KB.operatorName(), updated_at: new Date().toISOString() };
+  if(TP_KIND === "mag"){ row.subject = $("tpSubj").value.trim(); row.mag_type = $("tpMType").value; if(/\p{Extended_Pictographic}/u.test(row.subject)){ toast("件名に絵文字は使えません"); return; } }
   TP_BUSY = true;
   try{
     if(TP_CUR && TP_CUR.id) q(await sb.from("hp_msg_tpl").update(row).eq("id", TP_CUR.id));
@@ -711,12 +714,46 @@ async function tuLoadGirls(){
   if(!r.ok){ toast("読めませんでした：" + (r.error || "")); return; }
   TU_GIRLS[sh] = r.girls || []; tuPaint(); toast(`${TU_GIRLS[sh].length}人 読みました`);
 }
-// 📧 公式メルマガ ためし（12/18）：ロボットが メルマガ送信管理 の画面を開いて、形を読むだけ（送信・保存はしない）。結果をコピーしてチャットに貼ってもらう
-async function mgPeekRun(){
+// 🔎 ロボットのためし（12/18）：画面を読むだけ（送らない）。結果をコピーしてチャットに貼ってもらう
+const PEEK_BOX = `<div class="acts"><button class="btn btn-sm btn-ghost" id="mgPeekCopy" style="display:none" onclick="tpCopy($('mgPeekOut').value)">📋 結果をコピー</button></div><textarea id="mgPeekOut" rows="6" readonly style="display:none;width:100%;font-size:11px;margin-top:6px"></textarea>`;
+async function robotPeek(action, shop){
   const o = $("mgPeekOut"); o.style.display = ""; o.value = "管理画面を開いています…（30秒くらい）";
-  const r = await hpFn({ action: "mg_peek" });
+  const r = await hpFn(Object.assign({ action }, shop ? { shop } : {}));
   o.value = JSON.stringify(r, null, 1);
   $("mgPeekCopy").style.display = "";
+}
+async function mgPeekRun(){ return robotPeek("mg_peek"); }
+// 📧 メルマガ：🧪 テスト送信（会員GP8）／📅 本予約（会員GP1 のカレンダー）
+const MG_TESTED = r => { const t = ((r.mag_log || {}).test) || {}; return !!t.ok && Date.parse(t.at || 0) >= Date.parse(r.updated_at || 0) - 2000; };
+function mgRowHtml(r){
+  const lg = r.mag_log || {}, t = lg.test || {}, v = lg.reserve || {}, tested = MG_TESTED(r);
+  const hrs = Array.from({ length: 16 }, (_, i) => i + 8);
+  return `<div class="leg" style="margin-top:4px">件名：<b>${esc(r.subject || "（件名なし）")}</b>　形：${r.mag_type === "text" ? "テキスト" : "HTML"}</div>
+    <div class="res">${t.at ? `${t.ok ? "✅" : "❌"} テスト送信（GP8） ${esc(jstText(t.at))} ${esc(t.by || "")}${t.error ? "：" + esc(t.error) : ""}${t.ok && !tested ? `<span class="ng">（そのあと直したので、もう一度テストしてください）</span>` : ""}<br>` : ""}
+      ${v.at ? `${v.ok ? "✅" : "❌"} 本予約（GP1） ${esc(v.when || "")}（${esc(jstText(v.at))} ${esc(v.by || "")}）${v.error ? "：" + esc(v.error) : ""}` : ""}</div>
+    <div class="acts" style="margin-top:4px"><button class="btn btn-sm" onclick="mgTest(${r.id})">🧪 テスト送信（会員GP8）</button>
+      <input type="date" id="mgD${r.id}" style="max-width:150px"><select id="mgH${r.id}">${hrs.map(h => `<option value="${h}"${h === 12 ? " selected" : ""}>${h}時</option>`).join("")}</select>
+      <button class="btn btn-sm btn-primary" ${tested ? "" : `disabled title="先にテスト送信してください"`} onclick="mgReserve(${r.id})">📅 本予約（会員GP1）</button></div>`;
+}
+async function mgTest(id){
+  const r = TP_ROWS.find(x => x.id === id); if(!r) return;
+  if(!r.subject){ toast("先に「✏️ 直す」で件名を入れてください"); return; }
+  if(!confirm(`会員GP8（テスト用）に、今すぐ送ります。\n件名：${r.subject}`)) return;
+  toast("送っています…（30秒くらい）");
+  const x = await hpFn({ action: "mg_test", id, by: KB.operatorName() });
+  toast(x.ok ? "✅ GP8に送りました。メールを確かめてください" : "❌ " + (x.error || "送れませんでした"));
+  await tpLoad();
+}
+async function mgReserve(id){
+  const r = TP_ROWS.find(x => x.id === id); if(!r) return;
+  if(!MG_TESTED(r)){ toast("先にテスト送信して、中身を確かめてください"); return; }
+  const d = $("mgD" + id).value, h = Number($("mgH" + id).value);
+  if(!d){ toast("送る日をえらんでください"); return; }
+  if(!confirm(`⚠️ 本番です\n会員GP1（お客さん）に ${d.slice(5).replace("-", "/")} ${h}:00 に送る予約を入れます。\n件名：${r.subject}\nいいですか？`)) return;
+  toast("予約しています…（30秒くらい）");
+  const x = await hpFn({ action: "mg_reserve", id, at: `${d}T${String(h).padStart(2, "0")}`, by: KB.operatorName() });
+  toast(x.ok ? `✅ ${x.at} に予約しました` : "❌ " + (x.error || "予約できませんでした"));
+  await tpLoad();
 }
 let tpInited = false;
 function tpInit(){ if(tpInited) return; tpInited = true; tuPaint(); tpLoad(); }
