@@ -28,7 +28,7 @@ function castShareLines(id){
   });
   L.push("", `報酬（OP込み）　${yen(c.reward + c.option)}`);   // 12/18 店長：報酬はOP込みで1行
   if(c.bonus) L.push(`${KBM.bonusLabel(c.plusItems)}　＋${yen(c.bonus)}`);   // 12/11 プラスではなく報酬に
-  if(c.transportBack) L.push(`交通費バック　＋${yen(c.transportBack)}`);
+  if(c.transportBack) L.push(`交通費バック${c.tbReward ? "（報酬）" : ""}　＋${yen(c.transportBack)}`);
   c.plusItems.forEach(x => { if(Number(x.amount) && !KBM.KB_BONUS_RX.test(String(x.label || ""))) L.push(`${x.label || "プラス"}　＋${yen(x.amount)}`); });
   L.push(`雑費　−${yen(c.zappi)}`);
   c.minusItems.forEach(x => { if(Number(x.amount)) L.push(`${x.label || "マイナス"}　−${yen(x.amount)}`); });

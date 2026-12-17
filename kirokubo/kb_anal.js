@@ -57,7 +57,7 @@
       const zappi = cd.settle_snapshot && cd.settle_snapshot.zappi != null ? n0(cd.settle_snapshot.zappi)
                   : cd.zappi_override != null ? n0(cd.zappi_override) : (exempt || !rs.length ? 0 : Math.min(3000, Math.floor(reward / 10500) * 500));
       { const nm = rs.filter(r => !pend(r)).length; zapOf[k] = nm ? zappi / nm : 0; }   // 振込待ちの予約には雑費を分けない
-      const bonus = window.KBM && KBM.KB_BONUS_RX ? (Array.isArray(cd.plus_items) ? cd.plus_items : []).filter(b => KBM.KB_BONUS_RX.test(String(b && b.label || ""))).reduce((a, b) => a + n0(b.amount), 0) : 0;   // 🏠 待機場所ボーナスは報酬（12/4）
+      const bonus = window.KBM && KBM.KB_BONUS_RX ? (Array.isArray(cd.plus_items) ? cd.plus_items : []).filter(b => KBM.KB_BONUS_RX.test(String(b && b.label || ""))).reduce((a, b) => a + n0(b.amount), 0) + (KBM.tbRewardOf ? KBM.tbRewardOf(id, cd, rs.filter(r => !pend(r)), rules, d) : 0) : 0;   // 🚃 12/18 交通費バックも報酬 🏠 待機場所ボーナスは報酬（12/4）
       bonOf[k] = rs.length ? bonus / rs.length : 0;
       D.push({ d, cast_id: id, cast: nameOf(id), hours: absent || !real ? 0 : Math.max(0, real.end - real.start), absent, ocha: !absent && !rs.length,
                // 🏦 振込待ち（完了前）は売上に入れない（12/10 店長）

@@ -11,7 +11,7 @@
 <script src="/portal/session_guard.js"></script><!-- 退勤時刻で自動ログアウト -->
 <script src="kb_common.js?v=37"></script>
 <script src="kb_face.js?v=9"></script><!-- 🖼 キャストの写真アイコン -->
-<script src="kb_money.js?v=12"></script><!-- 💴 お金の計算はここ1か所 -->
+<script src="kb_money.js?v=13"></script><!-- 💴 お金の計算はここ1か所 -->
 <style>
   body{font-size:14.5px;}
   .wrap{max-width:1180px;}
@@ -298,6 +298,7 @@ function rowsFor(day, R){
     } else {
       shop = mine.reduce((a, r) => a + (Number(r.total) || 0) - backOf(r), 0) + zappiOf(id, day, cd, mine);   // 雑費も入れる（精算と同じ）
       shop -= (Array.isArray(cd.plus_items) ? cd.plus_items : []).filter(b => KBM.KB_BONUS_RX.test(String(b && b.label || ""))).reduce((a, b) => a + (Number(b.amount) || 0), 0);   // 🏠 待機場所ボーナスは報酬（12/4）
+      shop -= KBM.tbRewardOf(id, cd, mine, ZRULES, day);   // 🚃 固有ルールの交通費バックも報酬（12/18 店長。12/1 から・まだ精算していない日）
       card = mine.reduce((a, r) => a + ((r.payment === "card" || r.payment === "card_paid") ? (Number(r.total) || 0) : (Number(r.card_total) || 0)), 0);   // 現金＋カードはカードの分だけ
       tr = mine.filter(r => r.transfer_status && Number(r.transfer_amount)).reduce((a, r) => a + (Number(r.transfer_amount) || 0), 0);
       exact = false;
@@ -323,12 +324,12 @@ function rowsFor(day, R){
 //   → 記録にないときは、その日の予約と台帳の交通費バックの条件から計算する（記録は変えない）
 function tbOf(r){
   const s = r.s || {};
-  if(s.transportBack != null || s.plus != null) return { v: Number(s.transportBack || 0) + Number(s.plus || 0), calc: false };
+  if(s.transportBack != null || s.plus != null) return { v: Number(s.transportBack || 0) + Number(s.plus || 0) - Number(s.tbReward || 0), calc: false };   // 12/18：報酬にした交通費バックは売上金から（キャッシュフローではない）
   if(!r.R || !r.R.resv) return { v: 0, calc: false };
   try{
     const all = r.R.resv.filter(x => x.biz_date === r.day && x.cast_id === r.id);
     const c = KBM.calcCast({ all, cd: Object.assign({}, r.cd, { settled: false }), rules: KBM.rulesOn(ZRULES, r.id, r.day), day: r.day });
-    return { v: Number(c.transportBack || 0) + Number(c.plus || 0), calc: true };
+    return { v: Number(c.transportBack || 0) + Number(c.plus || 0) - Number(c.tbReward || 0), calc: true };
   }catch(e){ return { v: 0, calc: false }; }
 }
 // 項目ごとに { key（処理✓のキー。空＝チェックなし）, html }
@@ -1615,7 +1616,7 @@ async function setBag(v){
   loadDay(true);   // 保存のあと：画面を消さずに、今の場所のまま描きなおす
 }
 const exList = () => ((HO() && Array.isArray(HO().expenses)) ? HO().expenses : []).map(x => Object.assign({}, x));
-function addExp(type){ const l = exList(); l.push(type === "bagin" ? { type, memo: "", amount: 0 } : type === "transfer" ? { type, memo: "キャンセル料", amount: 0 } :type === "advance" ? { type, memo: "両替が足りない", amount: 0, from: "", settled: false, on: KB.bizDateOf(), at: new Date().toISOString() } : { memo: "キャッシュフロー補充", amount: 0, from: "", taken: false }); saveHo({ expenses: l }); }
+function addExp(type){ const l = exList(); l.push(type === "bagin" ? { type, memo: "", amount: 0 } : type === "transfer" ? { type, memo: "キャンセル料", amount: 0 } :type === "advance" ? { type, memo: "両替が足りない", amount: 0, from: "", settled: false, on: KB.bizDateOf(), at: new Date().toISOString(), by: KB.operatorName() } : { memo: "キャッシュフロー補充", amount: 0, from: "", taken: false }); saveHo({ expenses: l }); }
 function delExp(i){ const l = exList(); if(/^c/.test((l[i] || {}).k || "")){ alert("この経費は、キャッシュフローで入れた補充です。\n消すときは、キャッシュフローのページの 🗑 で消してください（ここも自動で消えます）。"); return; } if(!confirm("この行を消しますか？" + (/^h/.test((l[i] || {}).k || "") ? "\n（キャッシュフローの補充からも自動で消えます）" : ""))) return; l.splice(i, 1); saveHo({ expenses: l }); }
 function setExp(i, k, v){
   const l = exList(); if(!l[i]) return;

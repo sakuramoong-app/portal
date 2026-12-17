@@ -22,6 +22,11 @@
   // 源泉（報酬÷9・四捨五入）
   const gensen = v => Math.round(n0(v) / 9);
   // その日に効いているキャストのルール
+  const TB_REWARD_FROM = "2026-12-01";   // 🚃 この日から、固有ルールの交通費バックは報酬（源泉・店落ちに入る）
+  // 集計・回収明細用：その日の交通費バック（報酬の分）。精算済なら精算したときの額
+  const tbRewardOf = (castId, cd, rs, rules, day) => { if(!day || day < TB_REWARD_FROM) return 0; cd = cd || {}; const s = cd.settle_snapshot;
+    if(cd.settled && s) return n0(s.tbReward);   // 精算済：精算したときの額（前のしくみで精算した日は 0＝経費のまま）
+    try{ return n0(calcCast({ all: rs || [], cd: Object.assign({}, cd, { settled: false }), rules: rulesOn(rules, castId, day), day }).transportBack); }catch(e){ return 0; } };
   const rulesOff = (rules, cd) => { const off = cd && Array.isArray(cd.rule_off) ? cd.rule_off.map(String) : []; return off.length ? (rules || []).filter(x => !off.includes(String(x.id))) : (rules || []); };
   const rulesOn = (rules, castId, day) => (rules || []).filter(r => r.cast_id === castId && (r.valid_from || "2000-01-01") <= day && (!r.valid_to || r.valid_to > day));
   // 雑費なしの曜日か
@@ -93,15 +98,17 @@
     // 🏦 振込（SQL 173）：あとで振り込んでもらう分は、カードと同じでキャストの手元にない
     const trList = live.filter(r => r.transfer_status && Number(r.transfer_amount)), transferPaid = trList.reduce((a, r) => a + n0(r.transfer_amount), 0), trIds = trList.map(r => r.id);
     const drop = total - takeHome - cardPaid - transferPaid;
-    const withholding = gensen(reward + option + bonus);   // 源泉：エクセルと同じく四捨五入（待機場所ボーナスも報酬なので入れる 12/4）
-    const provisional = total - reward - option - bonus;  // 暫定残額（総額 − 報酬。待機場所ボーナスも報酬）
-    const shopDrop = total - reward - option - bonus + zappi;   // 店落ち＝総額−報酬＋雑費（交通費・プラスマイナスは経費なので入れない。待機場所ボーナスだけは報酬なので引く）
+    const snapOld = !!(cd.settled && cd.settle_snapshot && !("tbReward" in cd.settle_snapshot) && !prevParts.length);   // もう精算済で前のしくみ（経費）の日は、そのまま
+    const tbR = day >= TB_REWARD_FROM && !snapOld ? transportBack : 0;   // 🚃 12/18 店長：台帳の固有ルールの交通費バックも報酬（りぃの待機場所ボーナスと同じ。2026/12/1 から）
+    const withholding = gensen(reward + option + bonus + tbR);   // 源泉：エクセルと同じく四捨五入（待機場所ボーナスも報酬なので入れる 12/4）
+    const provisional = total - reward - option - bonus - tbR;  // 暫定残額（総額 − 報酬。待機場所ボーナスも報酬）
+    const shopDrop = total - reward - option - bonus - tbR + zappi;   // 店落ち＝総額−報酬＋雑費（交通費・プラスマイナスは経費なので入れない。待機場所ボーナスだけは報酬なので引く）
     const realDrop = provisional - withholding;           // 実質的な店落ち（暫定残額 − 源泉）
     // 投函した額：精算済にすると空にもどす（②の精算で前の額が残らないように）。精算済の枠では、精算したときの額を出す（2026/11/5）
     const snapDep = cd.settled && !prevParts.length && cd.settle_snapshot ? cd.settle_snapshot.deposited : null;
     const deposited = cd.deposited != null ? cd.deposited : snapDep != null ? Number(snapDep) : null;
     const diff = deposited != null ? deposited - drop : null;   // マイナス＝未精算／プラス＝お釣り
-    return { rulesAll, ruleOff: Array.isArray(cd.rule_off) ? cd.rule_off.map(String) : [], partNo: prevParts.length + 1, prevParts, allLive, transferPaid, trIds, trPendIds, all, live, cd, reward, option, transportBack, why, exempt, zappiAuto: zappiA, zappi, plusItems, minusItems, plusNewItems, minusNewItems, plusPaidItems, minusPaidItems, plus, bonus, minus, takeHome, total, cardPaid, cardUnconfirmed, drop, withholding, provisional, shopDrop, realDrop, deposited, diff };
+    return { tbReward: tbR, rulesAll, ruleOff: Array.isArray(cd.rule_off) ? cd.rule_off.map(String) : [], partNo: prevParts.length + 1, prevParts, allLive, transferPaid, trIds, trPendIds, all, live, cd, reward, option, transportBack, why, exempt, zappiAuto: zappiA, zappi, plusItems, minusItems, plusNewItems, minusNewItems, plusPaidItems, minusPaidItems, plus, bonus, minus, takeHome, total, cardPaid, cardUnconfirmed, drop, withholding, provisional, shopDrop, realDrop, deposited, diff };
   }
   /* 🌞🌙 店落ちを「受けた内勤」で分ける（2026/11/14 店長）：🌞＝きゃ・らん・すや が受けた予約／🌙＝わか・かみ が受けた予約
      ・予約の created_by（受付した人）で分ける。合計は今までの店落ち（暫定＋雑費）と同じ（どちらでもない人の分は other）
@@ -131,5 +138,5 @@
   }
   // 振込待ち（完了前）の予約の、まだ入っていない額（総額から引く。集計・分析の「売上」用）
   const trPending = r => isLive(r) && r.transfer_status && r.transfer_status !== "done" ? Math.min(n0(r.transfer_amount), n0(r.total)) : 0;
-  window.KBM = { KB_BONUS_RX, bonusLabel, rulesOff, isLive, backOf, zappiAuto, gensen, rulesOn, zappiExempt, calcCast, dropByTeam, teamOf, trSalesAdj, trPending };
+  window.KBM = { KB_BONUS_RX, bonusLabel, rulesOff, TB_REWARD_FROM, tbRewardOf, isLive, backOf, zappiAuto, gensen, rulesOn, zappiExempt, calcCast, dropByTeam, teamOf, trSalesAdj, trPending };
 })();

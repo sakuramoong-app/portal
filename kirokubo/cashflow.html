@@ -364,11 +364,14 @@ async function loadKiki(){
   ret.filter(x => kikiAmt(x) > 0).forEach(x => ev.push({ d: x.kiki_returned_on, t: x.kiki_returned_at, o: 2, v: kikiAmt(x), memo: `${md(x.biz_date)} ${sn(x)}日払いの返金完了（売上から補充）`, who: x.kiki_returned_by ? "💴" + md(x.kiki_returned_on) + (x.kiki_returned_at ? " " + hm(x.kiki_returned_at) : "") + x.kiki_returned_by : "" }));
   rfAll.filter(c => c.biz_date >= KIKI_FROM).forEach(c => ev.push({ d: c.biz_date, o: 1, v: -Number(rfOf(c).amount), memo: `${md(c.biz_date)} ${names[c.cast_id] || c.cast_id} カード精算分など（お店からキャストへ）`, who: "" }));
   rfAll.filter(c => rfOf(c).kiki_returned_on && rfOf(c).kiki_returned_on >= KIKI_FROM).forEach(c => ev.push({ d: rfOf(c).kiki_returned_on, t: rfOf(c).kiki_returned_at, o: 2, v: Number(rfOf(c).amount), memo: `${md(c.biz_date)} ${names[c.cast_id] || c.cast_id} カード精算分などの返金完了（売上から補充）`, who: rfOf(c).kiki_returned_by ? "💴" + md(rfOf(c).kiki_returned_on) + (rfOf(c).kiki_returned_at ? " " + hm(rfOf(c).kiki_returned_at) : "") + rfOf(c).kiki_returned_by : "" }));
-  adv.filter(x => (x.on || x.biz) >= KIKI_FROM).forEach(x => ev.push({ d: x.on || x.biz, t: x.at, o: 0, v: Number(x.amount), memo: `売上金から立て替え（${md(x.biz)}の売上金から${x.memo ? "・" + x.memo : ""}）`, who: x.from || "" }));   // 12/18 店長：日付は立て替えた日（on）。どの日の売上金からかは（）に
-  adv.filter(x => x.settled && (x.settled_on || x.biz) >= KIKI_FROM).forEach(x => ev.push({ d: x.settled_on || x.biz, t: x.settled_at, o: 3, v: -Number(x.amount), memo: `売上金立替精算（${md(x.biz)}の立て替えを売上金へもどした）`, who: x.settled_by || "" }));
+  adv.filter(x => (x.on || x.biz) >= KIKI_FROM).forEach(x => ev.push({ d: x.on || x.biz, t: x.at, o: 0, v: Number(x.amount), memo: `売上金から立て替え（${md(x.biz)}の売上金から${x.memo ? "・" + x.memo : ""}）`, who: (x.by ? "立替：" + x.by : "") + (x.from ? "（" + x.from + "）" : "") }));   // 12/18 店長：日付は立て替えた日（on）・だれが立て替えたか（by）
+  // 立て替え精算した日：記録（settled_on）がなければ、✓した時刻の営業日（12/18：12/8の立て替えを12/17に返したのに12/8になっていた）
+  const advSetDay = x => x.settled_on || (x.settled_at ? KB.realBizDateOf(new Date(x.settled_at)) : x.biz);
+  adv.filter(x => x.settled && advSetDay(x) >= KIKI_FROM).forEach(x => ev.push({ d: advSetDay(x), t: x.settled_at, o: 3, v: -Number(x.amount), memo: `売上金立替精算（${md(x.biz)}の立て替えを売上金へもどした）`, who: x.settled_by || "" }));
   chk.filter(c => c.kind === "check").forEach(c => ev.push({ d: c.d, t: c.created_at, o: 9, v: 0, chk: c, memo: c.memo, who: c.created_by }));
-  // 12/18 店長：同じ日の中は入力した時刻の順（時刻がない古い行はその日のはじめ・その中は 出た→入った→数えた）
-  ev.sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : String(a.t || "").localeCompare(String(b.t || "")) || a.o - b.o);
+  // 12/18 店長：入力した時刻の順（日付をまたいでも）。サインは「足したときにいちばん新しかった行」のすぐ下に来る。時刻がない古い行は、その営業日のはじめ
+  const evMs = e => { const t = e.t ? Date.parse(e.t) : NaN; return isNaN(t) ? Date.parse(e.d + "T06:00:00+09:00") : t; };
+  ev.sort((a, b) => evMs(a) - evMs(b) || a.o - b.o);
   // 残高：今の額から、うしろへもどして出す
   let bal = now; for(let i = ev.length - 1; i >= 0; i--){ ev[i].bal = bal; bal -= ev[i].v; }
   ev.forEach(e => { if(e.chk) e.diff = Number(e.chk.amount) - e.bal; });
