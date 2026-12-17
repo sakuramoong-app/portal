@@ -625,7 +625,7 @@ function tpPaint(){
   $("tpKinds").innerHTML = TP_KINDS.map(([k, l]) => `<button class="${k === TP_KIND ? "on" : ""}" onclick="tpKind('${k}')">${l}</button>`).join("");
   $("tpHead").innerHTML = TP_KIND === "chat" ? `ヘブンチャット一括送信の画面を開く：${Object.keys(TP_SHOP).map(s => `<a class="btn btn-sm" href="${HV_CHAT_URL[s]}" target="_blank" rel="noopener">🚀 ${TP_SHOP[s]}</a>`).join(" ")}<br>※開いたら、画面の上の店名で <b>サクラムーン／ラナ</b> を切りかえてください。ヘブンの「あとで送信」は 30日先・3件まで です。`
     : TP_KIND === "nhf" ? `NHF速報文は <b>100文字まで</b>。ここに入れた文は「店長作業ログ → 🤝 社長と共有」にも出ます。送ったら ✓ をつけてください。`
-    : `メルマガの文を保管します（HTMLもそのまま保管できます）。`;
+    : `メルマガの文を保管します（HTMLもそのまま保管できます）。<div class="acts" style="margin-top:6px"><button class="btn btn-sm" onclick="mgPeekRun()">🔎 公式メルマガ ためし（ロボットが画面を読むだけ・送らない）</button><button class="btn btn-sm btn-ghost" id="mgPeekCopy" style="display:none" onclick="tpCopy($('mgPeekOut').value)">📋 結果をコピー</button></div><textarea id="mgPeekOut" rows="6" readonly style="display:none;width:100%;font-size:11px;margin-top:6px"></textarea>`;
   const list = TP_ROWS.filter(r => r.kind === TP_KIND);
   $("tpListH").textContent = `📚 保管している文（${TP_KINDS.find(x => x[0] === TP_KIND)[1]}・${list.length}こ）`;
   $("tpList").innerHTML = list.length ? list.map(r => { const n = tpLen(r.body), over = TP_KIND === "nhf" && n > 100;
@@ -710,6 +710,13 @@ async function tuLoadGirls(){
   const r = await hpFn({ action: "hv_girls", shop: sh });
   if(!r.ok){ toast("読めませんでした：" + (r.error || "")); return; }
   TU_GIRLS[sh] = r.girls || []; tuPaint(); toast(`${TU_GIRLS[sh].length}人 読みました`);
+}
+// 📧 公式メルマガ ためし（12/18）：ロボットが メルマガ送信管理 の画面を開いて、形を読むだけ（送信・保存はしない）。結果をコピーしてチャットに貼ってもらう
+async function mgPeekRun(){
+  const o = $("mgPeekOut"); o.style.display = ""; o.value = "管理画面を開いています…（30秒くらい）";
+  const r = await hpFn({ action: "mg_peek" });
+  o.value = JSON.stringify(r, null, 1);
+  $("mgPeekCopy").style.display = "";
 }
 let tpInited = false;
 function tpInit(){ if(tpInited) return; tpInited = true; tuPaint(); tpLoad(); }
