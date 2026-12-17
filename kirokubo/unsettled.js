@@ -919,6 +919,24 @@ const PLACE_COLOR = { "池袋": "#FFC966", "鶯谷": "#CCCCFF", "五反田": "#C
 // プラスの名前：「✏️ ほかを書く」なら自由に書く
 // 12/18 店長：残業手当・特別ボーナス（報酬あつかい。KBM.KB_BONUS_RX）を足す
 const BONUS_HINT = "↑ 残業手当・特別ボーナスは報酬あつかい：売上（店落ち）に反映します・源泉にも入ります。交通費などの「プラス」は経費なので売上には入りません";
+// 📜 12/18 店長：キャストの固有ルール（交通費バック・雑費なしの曜日）を精算画面に出して、「今回は適用しない」にできる（kb_cast_days.rule_off。SQL 1057）
+function ruleBoxHtml(id, c, dis){
+  const L = c.rulesAll || []; if(!L.length) return "";
+  const has = c.cd && "rule_off" in c.cd, off = c.ruleOff || [];
+  const dow = new Date(day + "T12:00:00Z").getUTCDay();
+  const on = x => x.kind === "zappi_exempt" ? ((x.params || {}).days || []).includes(dow) : (c.why || []).some(w => w === "交通費バック：" + x.note);
+  return `<div class="rbx"><div class="rbh">📜 このキャストの固有ルール（精算に効くもの）</div>${L.map(x => { const o = off.includes(String(x.id));
+    return `<label class="rbr ${o ? "off" : ""}"><input type="checkbox" ${o ? "checked" : ""} ${dis || !has ? "disabled" : ""} onchange="ruleToggle('${id}','${x.id}',this.checked)"> 今回は適用しない　<span>${esc(x.note || x.kind)}</span>
+      <b>${o ? "✋ 今回は外した" : on(x) ? "✅ 今日の精算に入っている" : "（今日は当てはまらない）"}</b></label>`; }).join("")}
+    ${has ? "" : `<div class="hint2" style="font-size:11.5px">※ SQL 1057 を流すと「今回は適用しない」が使えます</div>`}</div>`;
+}
+function ruleToggle(id, ruleId, isOff){
+  const cd = (typeof castDays !== "undefined" && castDays[id]) || (typeof days !== "undefined" && days[id]) || {};
+  const l = (Array.isArray(cd.rule_off) ? cd.rule_off.map(String) : []).filter(x => x !== String(ruleId));
+  if(isOff) l.push(String(ruleId));
+  saveDay(id, { rule_off: l });
+}
+document.head.insertAdjacentHTML("beforeend", `<style>.rbx{border:1.5px solid #E6CFD8;border-radius:10px;padding:6px 10px;margin:8px 0;background:#FFFBF4}.rbh{font-weight:800;font-size:13px;margin-bottom:4px}.rbr{display:block;font-size:12.5px;padding:3px 0;border-top:1px dashed #EEDDE3}.rbr span{font-weight:700}.rbr b{display:block;font-size:11.5px;color:#2e7d32;margin-left:22px}.rbr.off b{color:#c0392b}.rbr.off span{text-decoration:line-through;opacity:.7}</style>`);
 function addBonus(id, label){ const l = curItems(id, "plus"); l.push({ label, amount: 0 }); saveDay(id, { plus_items: l }); }
 function plusLabel(id, i, sel){
   let v = sel.value;
@@ -972,6 +990,7 @@ cardHtml = function(id, c){
     </details>
     </div><div class="svr ${need ? "need" : ""}">
     ${need ? `<div class="needmsg">👇「精算済にする」か「🏠 直帰」のどちらかを押してください</div>` : ""}
+    ${ruleBoxHtml(id, c, dis)}
     ${dis ? "" : `<div class="pmz"><div class="pmzh">✏️ プラス・マイナス・雑費を直す</div>
       ${c.plusItems.some(isBon) ? `<div class="hint2" style="margin-top:6px">🏠 報酬に足すもの（待機場所ボーナス・残業手当・特別ボーナス）：売上（店落ち）に反映します・源泉にも入ります</div><div class="items">${items(c.plusItems, "plus", x => isBon(x) && !pPaid.has(x))}</div>` : ""}
       ${paidLine}<div class="hint2" style="margin-top:6px">② プラス（交通費など）</div><div class="items">${items(c.plusItems, "plus", x => !isBon(x) && !pPaid.has(x))}</div>

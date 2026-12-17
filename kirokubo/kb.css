@@ -46,3 +46,9 @@ body.readonly .edit-only{display:none !important;}
 .gate{text-align:center;padding:80px 20px;color:var(--sub);font-weight:800;}
 .warn{background:var(--red-soft);color:#b02a37;border-radius:12px;padding:9px 12px;font-size:13px;font-weight:800;margin:6px 0;}
 .info{background:var(--lav-soft);color:#5a4690;border-radius:12px;padding:9px 12px;font-size:12.5px;margin:6px 0;white-space:pre-wrap;line-height:1.6;}
+/* 12/18 店長：上のメニューを小さく・よく使う4つ＋「▾ ほか」で開く */
+.kbnav.kbnav2{gap:5px;margin-bottom:8px;align-items:center}
+body .kbnav.kbnav2 a{padding:4px 11px;font-size:12.5px}
+.kbnav2 .kbmore{font-family:inherit;font-size:12px;font-weight:800;color:var(--sub);background:transparent;border:1.5px dashed var(--line);border-radius:99px;padding:4px 10px;cursor:pointer}
+.kbnav2 .kbrest{display:none;gap:5px;flex-wrap:wrap}
+.kbnav2.open .kbrest{display:inline-flex}

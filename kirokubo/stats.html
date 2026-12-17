@@ -6,11 +6,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>集計│サクラG</title>
 <link rel="icon" type="image/png" href="fav_kiroku.png?v=1">
-<link rel="stylesheet" href="kb.css"><link rel="stylesheet" href="kb_theme.css?v=1">
+<link rel="stylesheet" href="kb.css?v=2"><link rel="stylesheet" href="kb_theme.css?v=1">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/portal/session_guard.js"></script><!-- 退勤時刻で自動ログアウト -->
-<script src="kb_common.js?v=35"></script>
-<script src="kb_money.js?v=11"></script><!-- 💴 お金の計算はここ1か所 -->
+<script src="kb_common.js?v=37"></script>
+<script src="kb_money.js?v=12"></script><!-- 💴 お金の計算はここ1か所 -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx-populate/1.21.0/xlsx-populate.min.js"></script>
@@ -283,7 +283,7 @@ async function loadLive(){
       const pend = r => !!r.transfer_status && r.transfer_status !== "done" && n0(r.transfer_amount) > 0, rsM = rs.filter(r => !pend(r));
       rsM.forEach(r=>{ total += n0(r.total); if(r.back_override != null) reward += n0(r.back_override); else { reward += n0(r.course_back) + n0(r.extra_back); option += n0(r.option_back); } });
       // 雑費：精算済ならそのときの額。まだなら 手で直した額 → 自動（免除の曜日は0）
-      const exempt = KBM.zappiExempt(KBM.rulesOn(rules, id, d), d);   // 💴 計算は kb_money.js の1か所に
+      const exempt = KBM.zappiExempt(KBM.rulesOff(KBM.rulesOn(rules, id, d), cd), d);   // 💴 計算は kb_money.js の1か所に
       const zappi = cd.settle_snapshot && cd.settle_snapshot.zappi != null ? n0(cd.settle_snapshot.zappi)
                   : cd.zappi_override != null ? n0(cd.zappi_override) : (exempt || !rs.length ? 0 : KBM.zappiAuto(reward + option));
       const bonus = (Array.isArray(cd.plus_items) ? cd.plus_items : []).filter(b => KBM.KB_BONUS_RX.test(String(b && b.label || ""))).reduce((a, b) => a + n0(b.amount), 0);   // 🏠 待機場所ボーナスは報酬（12/4）

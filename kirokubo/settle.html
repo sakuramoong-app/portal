@@ -6,13 +6,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>精算│記録簿</title>
 <link rel="icon" type="image/png" href="fav_kiroku.png?v=1">
-<link rel="stylesheet" href="kb.css"><link rel="stylesheet" href="kb_theme.css?v=1">
+<link rel="stylesheet" href="kb.css?v=2"><link rel="stylesheet" href="kb_theme.css?v=1">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/portal/session_guard.js"></script><!-- 退勤時刻で自動ログアウト -->
 <script src="kb_live.js?v=4"></script><!-- いっしょに使う（保存の合図・入力中）。kb_common より前 -->
-<script src="kb_common.js?v=35"></script>
+<script src="kb_common.js?v=37"></script>
 <script src="kb_face.js?v=9"></script><!-- 🖼 キャストの写真アイコン -->
-<script src="kb_money.js?v=11"></script><!-- 💴 お金の計算はここ1か所 -->
+<script src="kb_money.js?v=12"></script><!-- 💴 お金の計算はここ1か所 -->
 <style>
   .daybar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px;}
   .daybar input[type=date]{font-family:inherit;font-size:14px;padding:8px 12px;border:1.5px solid var(--line);border-radius:99px;background:#fff;color:var(--ink);}
@@ -515,7 +515,7 @@ init();
 <!-- ポータルに戻るボタン（全アプリ共通） --><a href="https://sakuramoong-app.github.io/portal/" title="ポータルに戻る" style="position:fixed;left:12px;bottom:12px;z-index:950;background:#fff;color:#e5638c;border:1.5px solid #ffc2d1;border-radius:99px;padding:8px 14px;font-size:13px;font-weight:800;text-decoration:none;box-shadow:0 4px 14px rgba(229,99,140,.2);font-family:inherit;">🏠 ポータル</a>
 <script src="cast_share.js?v=12"></script><!-- 📲 テストのキャストは精算をアプリに送る -->
 <script src="kb_cal.js?v=1"></script>
-<script src="unsettled.js?v=103"></script>
+<script src="unsettled.js?v=104"></script>
 <script src="settle_parttabs.js?v=5"></script><!-- 🗂 ①②の精算をタブで（12/17） -->
 <script src="settle_fix.js?v=3"></script><!-- ✏️ 精算済を修正する（12/5） -->
 </body>

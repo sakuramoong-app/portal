@@ -191,8 +191,16 @@
     // スマホでは、スマホで開けるページだけ（session_guard.js と同じ：受付・精算・キャスト台帳。回収明細は店長・社長）
     const phone = /iPhone|iPod|Android.+Mobile/i.test(navigator.userAgent) || matchMedia("(max-width:640px)").matches;
     const shown = phone ? items.filter(([h]) => ["kiroku.html", "settle.html", "index.html", "customers.html", "cashflow.html", "cashflow.html?kiki"].includes(h) || (h === "kaishu.html" && IS_BOSS)) : items;
-    return `<nav class="kbnav">${shown.map(([h,l])=>`<a href="${h}" target="_blank" rel="opener" class="${h===active?"on":""}">${l}</a>`).join("")}<a href="kiroku.html?practice=1" target="_blank" rel="opener">🧪 練習</a><a href="../guide.html" target="_blank" rel="opener">📖 使い方</a>${window.KBF && KBF.staffEditor ? `<a href="javascript:void 0" onclick="KBF.staffEditor()">👤 自分のアイコン</a>` : ""}</nav>`;
+    // 12/18 店長：メニューが多くて場所をとる → 小さめにして、よく使う4つ（＋今のページ）だけ出す。ほかは「▾ ほか」で開く（開いたかは覚える）
+    const MAIN = ["kiroku.html", "settle.html", "index.html", "customers.html"];
+    const a = ([h,l]) => `<a href="${h}" target="_blank" rel="opener" class="${h===active?"on":""}">${l}</a>`;
+    const extra = [`<a href="kiroku.html?practice=1" target="_blank" rel="opener">🧪 練習</a>`, `<a href="../guide.html" target="_blank" rel="opener">📖 使い方</a>`].concat(window.KBF && KBF.staffEditor ? [`<a href="javascript:void 0" onclick="KBF.staffEditor()">👤 自分のアイコン</a>`] : []);
+    const main = shown.filter(([h]) => MAIN.includes(h) || h === active), rest = shown.filter(x => !main.includes(x));
+    let open = false; try{ open = localStorage.getItem("kbNavOpen") === "1"; }catch(e){}
+    return `<nav class="kbnav kbnav2 ${open ? "open" : ""}">${main.map(a).join("")}<button type="button" class="kbmore" onclick="KB.navMore(this)">${open ? "▴ とじる" : "▾ ほか（" + (rest.length + extra.length) + "）"}</button><span class="kbrest">${rest.map(a).join("")}${extra.join("")}</span></nav>`;
   }
+  function navMore(btn){ const n = btn.closest(".kbnav"); const open = !n.classList.contains("open"); n.classList.toggle("open", open); try{ localStorage.setItem("kbNavOpen", open ? "1" : "0"); }catch(e){}
+    btn.textContent = open ? "▴ とじる" : "▾ ほか（" + n.querySelectorAll(".kbrest a").length + "）"; }
   // 🚧「作成中です」の帯は、本番で使いはじめたので出さない（2026/11/5 店長の希望）
   function wipBanner(){ return ""; }
   // 外側を押したら閉じる小窓（押すのも離すのも外のときだけ。中で押し始めた・文字を選んでいる間は閉じない）
@@ -260,7 +268,7 @@
     document.head.insertAdjacentHTML("beforeend", `<style>.kbnbadge{display:inline-block;min-width:18px;height:18px;line-height:18px;padding:0 5px;margin-left:5px;border-radius:99px;background:#E5484D;color:#fff;font-size:11px;font-weight:900;text-align:center;vertical-align:1px;box-sizing:border-box}</style>`);
     setTimeout(navBadge, 2500); setTimeout(navBadge, 10000); setInterval(navBadge, 300000);
   }
-  window.KB = { navBadge, sb, staffSession, deviceStatus, operatorName, CAN_EDIT, IS_BOSS, MANAGER_NAME, IS_OWNER, OWNER_NAME, q, esc, yen, toast, busy, errBox, bizDateOf, realBizDateOf, rememberDay, startDay, nav, wipBanner, closeOnBackdrop, passGate, PRACTICE, PRACTICE_DAY };
+  window.KB = { navBadge, navMore, sb, staffSession, deviceStatus, operatorName, CAN_EDIT, IS_BOSS, MANAGER_NAME, IS_OWNER, OWNER_NAME, q, esc, yen, toast, busy, errBox, bizDateOf, realBizDateOf, rememberDay, startDay, nav, wipBanner, closeOnBackdrop, passGate, PRACTICE, PRACTICE_DAY };
 
   /* ---------- 🐞 画面のエラーを見えるように・記録に残す（2026/11/29：精算済を押して OK しても何も起きなかった → 原因が見えない）
      ・ボタンを押したあとに、プログラムのまちがいで止まると、今までは何も出なかった（だまって止まる）

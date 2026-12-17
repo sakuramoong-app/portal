@@ -53,7 +53,7 @@
       const real = p ? { start: cd.shift_start_ov != null ? Number(cd.shift_start_ov) : p.start, end: cd.shift_end_ov != null ? Number(cd.shift_end_ov) : p.end } : null;
       let reward = 0, total = 0;
       rs.filter(r => !pend(r)).forEach(r => { total += n0(r.total); reward += backOf(r); });
-      const exempt = window.KBM ? KBM.zappiExempt(KBM.rulesOn(rules, id, d), d) : false;
+      const exempt = window.KBM ? KBM.zappiExempt(KBM.rulesOff ? KBM.rulesOff(KBM.rulesOn(rules, id, d), cd) : KBM.rulesOn(rules, id, d), d) : false;
       const zappi = cd.settle_snapshot && cd.settle_snapshot.zappi != null ? n0(cd.settle_snapshot.zappi)
                   : cd.zappi_override != null ? n0(cd.zappi_override) : (exempt || !rs.length ? 0 : Math.min(3000, Math.floor(reward / 10500) * 500));
       { const nm = rs.filter(r => !pend(r)).length; zapOf[k] = nm ? zappi / nm : 0; }   // 振込待ちの予約には雑費を分けない

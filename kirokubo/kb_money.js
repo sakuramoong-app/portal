@@ -22,6 +22,7 @@
   // 源泉（報酬÷9・四捨五入）
   const gensen = v => Math.round(n0(v) / 9);
   // その日に効いているキャストのルール
+  const rulesOff = (rules, cd) => { const off = cd && Array.isArray(cd.rule_off) ? cd.rule_off.map(String) : []; return off.length ? (rules || []).filter(x => !off.includes(String(x.id))) : (rules || []); };
   const rulesOn = (rules, castId, day) => (rules || []).filter(r => r.cast_id === castId && (r.valid_from || "2000-01-01") <= day && (!r.valid_to || r.valid_to > day));
   // 雑費なしの曜日か
   const zappiExempt = (rulesOfDay, day) => { const dow = new Date(day + "T12:00:00Z").getUTCDay(); return (rulesOfDay || []).some(x => x.kind === "zappi_exempt" && ((x.params || {}).days || []).includes(dow)); };
@@ -30,6 +31,9 @@
      all＝その日のそのキャストの予約（キャンセルなども入れて渡す）／cd＝kb_cast_days の行／rules＝rulesOn で、その日のルール／skip＝今日は精算しない予約の id の Set */
   function calcCast({ all, cd, rules, day, skip }){
     all = all || []; cd = cd || {};
+    // 12/18 店長：キャストの固有ルールは、精算画面で「今回は適用しない」にできる（kb_cast_days.rule_off＝ルールの id。SQL 1057）
+    const rulesAll = (rules || []).filter(x => x.kind === "zappi_exempt" || (x.kind === "transport_back" && !(x.params && x.params.daily)));
+    rules = rulesOff(rules, cd);
     const allLive = all.filter(isLive);
     // ② 先精算のあとの追加分：前の精算（①…）に入った予約は数えない（unsettled.js の kbSnapParts・kbPartIds）2026/11/4
     //   精算済のあとでふえた予約があるときも、ふえた予約だけで計算する（チェックを外した予約＝今日は精算しない も入れない）
@@ -97,7 +101,7 @@
     const snapDep = cd.settled && !prevParts.length && cd.settle_snapshot ? cd.settle_snapshot.deposited : null;
     const deposited = cd.deposited != null ? cd.deposited : snapDep != null ? Number(snapDep) : null;
     const diff = deposited != null ? deposited - drop : null;   // マイナス＝未精算／プラス＝お釣り
-    return { partNo: prevParts.length + 1, prevParts, allLive, transferPaid, trIds, trPendIds, all, live, cd, reward, option, transportBack, why, exempt, zappiAuto: zappiA, zappi, plusItems, minusItems, plusNewItems, minusNewItems, plusPaidItems, minusPaidItems, plus, bonus, minus, takeHome, total, cardPaid, cardUnconfirmed, drop, withholding, provisional, shopDrop, realDrop, deposited, diff };
+    return { rulesAll, ruleOff: Array.isArray(cd.rule_off) ? cd.rule_off.map(String) : [], partNo: prevParts.length + 1, prevParts, allLive, transferPaid, trIds, trPendIds, all, live, cd, reward, option, transportBack, why, exempt, zappiAuto: zappiA, zappi, plusItems, minusItems, plusNewItems, minusNewItems, plusPaidItems, minusPaidItems, plus, bonus, minus, takeHome, total, cardPaid, cardUnconfirmed, drop, withholding, provisional, shopDrop, realDrop, deposited, diff };
   }
   /* 🌞🌙 店落ちを「受けた内勤」で分ける（2026/11/14 店長）：🌞＝きゃ・らん・すや が受けた予約／🌙＝わか・かみ が受けた予約
      ・予約の created_by（受付した人）で分ける。合計は今までの店落ち（暫定＋雑費）と同じ（どちらでもない人の分は other）
@@ -127,5 +131,5 @@
   }
   // 振込待ち（完了前）の予約の、まだ入っていない額（総額から引く。集計・分析の「売上」用）
   const trPending = r => isLive(r) && r.transfer_status && r.transfer_status !== "done" ? Math.min(n0(r.transfer_amount), n0(r.total)) : 0;
-  window.KBM = { KB_BONUS_RX, bonusLabel, isLive, backOf, zappiAuto, gensen, rulesOn, zappiExempt, calcCast, dropByTeam, teamOf, trSalesAdj, trPending };
+  window.KBM = { KB_BONUS_RX, bonusLabel, rulesOff, isLive, backOf, zappiAuto, gensen, rulesOn, zappiExempt, calcCast, dropByTeam, teamOf, trSalesAdj, trPending };
 })();
