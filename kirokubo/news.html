@@ -76,6 +76,7 @@
   .decofab{position:fixed;right:16px;bottom:16px;width:48px;height:48px;border-radius:50%;border:none;background:#d6336c;color:#fff;font-size:24px;box-shadow:0 3px 10px rgba(0,0,0,.25);cursor:pointer;z-index:50}
   .decopop{position:fixed;right:16px;bottom:74px;width:min(360px,calc(100vw - 32px));max-height:50vh;overflow:auto;background:#fff;border:1.5px solid var(--line);border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.2);padding:10px;z-index:50}
   .decoh{display:flex;gap:6px;align-items:center;font-weight:900;margin-bottom:8px} .decoh button{margin-left:auto;border:none;background:none;font-size:16px;cursor:pointer}
+  .hvqday{font-weight:900;margin:10px 0 4px;color:#d6336c}
   .evcal summary{cursor:pointer} .evt{width:100%;border-collapse:collapse;font-size:13px}
   .evt th{width:64px;text-align:left;padding:5px 6px;border-bottom:1px solid var(--line);white-space:nowrap} .evt td{padding:5px 6px;border-bottom:1px solid var(--line);line-height:1.6}
   .evt tr.now{background:#ffe6ef;font-weight:800} .evt tr.next{background:#fff6dc}
@@ -165,6 +166,7 @@
         <div class="tpk" id="tpKinds"></div>
         <div id="tpHead" style="margin-top:8px;font-size:13px"></div>
       </div>
+      <div class="card" id="hvqCard" style="display:none"><h2>📅 ヘブンチャットの予約（何件でも）</h2><p class="leg" style="margin:0 0 8px">ここに入れておくと、ロボットが1時間ごとに見て、送る日の30日前から、ヘブンの「あとで送信」の空いた枠（3件まで）に順番に入れます。ヘブンに入ったら「✅ ヘブンに入れた」になります。</p><div id="hvqForm"></div><h2 style="margin-top:14px">🗓 送る予定</h2><div id="hvqList" class="leg">読み込み中…</div></div>
       <div class="card"><h2 id="tpListH">📚 保管している文</h2><div id="tpList" class="leg">読み込み中…</div></div>
       <div class="card frm" id="tpEdit"></div>
       <div class="card"><h2>🔗 ヘブンのURLコピー <small class="leg">（押すとコピー）</small></h2>
@@ -627,6 +629,7 @@ function tpPaint(){
       <div class="acts" style="margin-top:6px"><button class="btn btn-sm" onclick="robotPeek('hvc_peek','sakuramoon')">🔎 ためし サクラムーン（ロボットが画面を読むだけ・送らない）</button><button class="btn btn-sm" onclick="robotPeek('hvc_peek','lana')">🔎 ためし ラナ</button></div>${PEEK_BOX}`
     : TP_KIND === "nhf" ? `<span class="leg">NHF速報文は 100文字まで。ここに入れた文は「店長作業ログ → 🤝 社長と共有」にも出ます。送ったら ✓ をつけてください。</span>`
     : `<span class="leg">公式メルマガ（サクラムーン池袋）。まず「🧪 テスト送信」で 会員GP8（テスト用）に送って中身を確かめ → 「📅 本予約」で 会員GP1（お客さん）のカレンダーに予約します。件名に絵文字は使えません。テキストメールは本文も絵文字なし。</span><div class="acts" style="margin-top:6px"><button class="btn btn-sm btn-ghost" onclick="robotPeek('mg_peek')">🔎 ためし（画面を読むだけ）</button></div>${PEEK_BOX}`;
+  $("hvqCard").style.display = TP_KIND === "chat" ? "" : "none"; if(TP_KIND === "chat" && !hvqLoaded){ hvqLoaded = true; hvqLoad(); }
   const list = TP_ROWS.filter(r => r.kind === TP_KIND);
   $("tpListH").textContent = `📚 保管している文（${TP_KINDS.find(x => x[0] === TP_KIND)[1]}・${list.length}こ）`;
   $("tpList").innerHTML = list.length ? list.map(r => { const n = tpLen(r.body), over = TP_KIND === "nhf" && n > 100;
@@ -754,6 +757,70 @@ async function mgReserve(id){
   const x = await hpFn({ action: "mg_reserve", id, at: `${d}T${String(h).padStart(2, "0")}`, by: KB.operatorName() });
   toast(x.ok ? `✅ ${x.at} に予約しました` : "❌ " + (x.error || "予約できませんでした"));
   await tpLoad();
+}
+// ===== 📅 ヘブンチャット予約の列（12/18・SQL 1062 hp_chat_queue）：何件でも入れておく → ロボットが1時間ごとにヘブンの空いた枠（3件・30日先まで）へ =====
+const HVQ_LISTS = { sakuramoon: [["39393", "すべて"], ["85636", "3か月以内に来店したお客様"]],
+  lana: [["37745", "すべて"], ["85635", "3か月以内に来店したお客様"], ["153475", "らぱんくん利用履歴あり"], ["142927", "ムム利用履歴あり"]] };
+const HVQ_ST = { waiting: ["⏳ まだ（順番待ち）", "draft"], placed: ["✅ ヘブンに入れた", "scheduled"], sent: ["📨 送った", "done"], error: ["⚠️ 入れられなかった", "error"], cancel: ["やめた", "draft"] };
+let HVQ_ROWS = [], HVQ_BUSY = false, HVQ_OLD = false, hvqLoaded = false;
+async function hvqLoad(){
+  try{ const r = await sb.from("hp_chat_queue").select("*").order("send_at").range(0, 999); if(r.error) throw r.error; HVQ_ROWS = r.data || []; }
+  catch(e){ $("hvqList").innerHTML = `<span class="ng">読めませんでした：${esc(e.message || e)}</span>（SQL 1062 を Run してください）`; return; }
+  hvqPaint();
+}
+function hvqForm(){
+  const sh = $("hvqShop") ? $("hvqShop").value : "sakuramoon";
+  const times = []; for(let h = 0; h < 24; h++) for(const m of ["00", "30"]) times.push(`${pad(h)}:${m}`);
+  const tpls = TP_ROWS.filter(r => r.kind === "chat" && (!r.store || r.store === sh));
+  return `<div class="slrow">お店 <select id="hvqShop" onchange="hvqShopChg()">${Object.keys(TP_SHOP).map(s => `<option value="${s}"${s === sh ? " selected" : ""}>ヘブン ${TP_SHOP[s]}</option>`).join("")}</select>
+      送り先 <select id="hvqList2">${HVQ_LISTS[sh].map(([id, n]) => `<option value="${id}">${esc(n)}</option>`).join("")}</select></div>
+    <div class="slrow" style="margin-top:6px">日 <input type="date" id="hvqDate" style="max-width:150px"> 時刻 <select id="hvqTime">${times.map(t => `<option${t === "18:00" ? " selected" : ""}>${t}</option>`).join("")}</select>
+      テンプレから <select id="hvqTpl" onchange="hvqUseTpl()"><option value="">（えらぶと下に入ります）</option>${tpls.map(r => `<option value="${r.id}">${esc(r.title || r.body.slice(0, 20))}</option>`).join("")}</select></div>
+    <textarea id="hvqMsg" rows="6" style="width:100%;margin-top:6px" placeholder="送るメッセージ（1000文字まで）" oninput="hvqCnt()" onfocus="DECO_FOCUS=this"></textarea><div class="leg" id="hvqCnt"></div>
+    <div class="acts"><button class="btn btn-primary" onclick="hvqAdd()">📅 予約に足す</button><button class="btn" onclick="hvqNow()">⚡ 今すぐ空いた枠に入れる</button></div>`;
+}
+function hvqShopChg(){ const sh = $("hvqShop").value, msg = $("hvqMsg").value, d = $("hvqDate").value, t = $("hvqTime").value; $("hvqForm").innerHTML = hvqForm(); $("hvqShop").value = sh; $("hvqMsg").value = msg; $("hvqDate").value = d; $("hvqTime").value = t; hvqCnt(); }
+function hvqUseTpl(){ const r = TP_ROWS.find(x => x.id === Number($("hvqTpl").value)); if(r){ $("hvqMsg").value = r.body; hvqCnt(); } }
+function hvqCnt(){ const n = tpLen($("hvqMsg").value); $("hvqCnt").innerHTML = `<span class="${n > 1000 ? "ng" : ""}">${n} / 1000文字</span>`; }
+function hvqPaint(){
+  if(!$("hvqForm").innerHTML) $("hvqForm").innerHTML = hvqForm();
+  const now = Date.now(), rows = HVQ_ROWS.filter(r => HVQ_OLD || (r.status !== "cancel" && (r.status !== "sent" || Date.parse(r.send_at) > now - 7 * 86400e3)));
+  const wd = "日月火水木金土";
+  let last = "";
+  $("hvqList").innerHTML = (rows.length ? rows.map(r => { const d = new Date(Date.parse(r.send_at) + 9 * 3600e3), day = `${d.getUTCFullYear()}/${d.getUTCMonth() + 1}/${d.getUTCDate()}（${wd[d.getUTCDay()]}）`;
+    const head = day !== last ? `<div class="hvqday">📅 ${day}</div>` : ""; last = day; const st = HVQ_ST[r.status] || [r.status, "draft"], res = r.result || {};
+    return head + `<div class="tprow"><div class="tpt"><b>${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}</b> <span class="st ${st[1]}">${st[0]}</span> <span class="st draft">${esc(TP_SHOP[r.shop] || r.shop)}</span> <span class="leg">→ ${esc(r.list_name)}・${esc(r.created_by || "")}</span></div>
+      <div class="tpb">${esc(r.message)}</div>${res.error ? `<div class="res"><span class="ng">❌ ${esc(res.error)}</span></div>` : ""}
+      <div class="acts" style="margin-top:4px"><button class="btn btn-sm btn-ghost" onclick="tpCopy(HVQ_ROWS.find(x=>x.id===${r.id}).message)">📋 コピー</button>${r.status === "waiting" || r.status === "placed" || r.status === "error" ? `<button class="btn btn-sm btn-ghost" onclick="hvqCancel(${r.id})">⏹ やめる</button>` : ""}</div></div>`; }).join("") : "まだありません。")
+    + `<div class="leg" style="margin-top:6px"><label><input type="checkbox" ${HVQ_OLD ? "checked" : ""} onchange="HVQ_OLD=this.checked;hvqPaint()"> 送ったもの・やめたものも全部出す</label></div>`;
+}
+async function hvqAdd(){
+  if(HVQ_BUSY) return;
+  const sh = $("hvqShop").value, lid = $("hvqList2").value, lname = ($("hvqList2").selectedOptions[0] || {}).textContent || "", d = $("hvqDate").value, t = $("hvqTime").value, msg = $("hvqMsg").value.replace(/\s+$/, "");
+  if(!d){ toast("送る日をえらんでください"); return; }
+  if(!msg.trim()){ toast("メッセージを入れてください"); return; }
+  if(tpLen(msg) > 1000){ toast("1000文字をこえています"); return; }
+  const at = new Date(`${d}T${t}:00+09:00`).toISOString();
+  if(Date.parse(at) < Date.now() + 20 * 60e3){ toast("20分より先の日時にしてください"); return; }
+  if(!confirm(`ヘブン ${TP_SHOP[sh]} の「${lname}」に、${d.slice(5).replace("-", "/")} ${t} に送る予約を足します。\n（30日以内になったら、ロボットがヘブンの空いた枠に入れます）`)) return;
+  HVQ_BUSY = true;
+  try{ q(await sb.from("hp_chat_queue").insert({ shop: sh, list_id: lid, list_name: lname, send_at: at, message: msg, created_by: KB.operatorName() }).select("id").single()); toast("予約に足しました"); $("hvqMsg").value = ""; hvqCnt(); }
+  catch(e){ toast("足せませんでした：" + (e.message || e)); }
+  HVQ_BUSY = false; await hvqLoad();
+}
+async function hvqNow(){
+  if(HVQ_BUSY) return; HVQ_BUSY = true; toast("ヘブンを見ています…（1分くらい）");
+  const r = await hpFn({ action: "hvc_now", by: KB.operatorName() });
+  HVQ_BUSY = false;
+  const placed = (r.runs || []).filter(x => x.placed).length, full = (r.runs || []).some(x => x.full);
+  toast(r.ok === false && r.error ? "❌ " + r.error : placed ? `✅ ${placed}件 ヘブンに入れました` : full ? "ヘブンの枠（3件）がいっぱいです。空いたら入れます" : "いま入れられるもの（30日以内）はありません");
+  await hvqLoad();
+}
+async function hvqCancel(id){
+  const r = HVQ_ROWS.find(x => x.id === id); if(!r || !confirm(r.status === "placed" ? "この予約をやめます。ヘブンの送信予定からも消します。いいですか？" : "この予約をやめますか？")) return;
+  if(r.status === "placed"){ toast("ヘブンから消しています…"); const x = await hpFn({ action: "hvc_cancel", id }); toast(x.ok ? "やめました（ヘブンからも消しました）" : "❌ " + (x.error || "消せませんでした")); }
+  else { q(await sb.from("hp_chat_queue").update({ status: "cancel", updated_at: new Date().toISOString() }).eq("id", id)); toast("やめました"); }
+  await hvqLoad();
 }
 let tpInited = false;
 function tpInit(){ if(tpInited) return; tpInited = true; tuPaint(); tpLoad(); }
