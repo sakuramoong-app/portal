@@ -1658,6 +1658,8 @@ function startAt(){
   if(late || h < 6) d.setTime(d.getTime() + 24*3600*1000);
   return d;
 }
+// 🔒 精算済の予約：オプションは前のまま。📝メモだけ新しく書いたものにする（12/18 店長）
+function optsKeepMemo(oldOpts, newOpts){ return (oldOpts || []).map(o => { const n = (newOpts || []).find(x => x.code === o.code); if(!n) return o; const m = Object.assign({}, o); if(n.memo) m.memo = n.memo; else delete m.memo; return m; }); }
 async function saveRes(){
   if(!KB.CAN_EDIT){ toast("作成中のため、直せるのは店長だけです"); return; }
   const LITE = KARI || ($("f_status") && $("f_status").value === "flowed");   // 📌 仮予約・流れた：電話番号と名前だけで登録できる（2026/11/12）
@@ -1767,8 +1769,11 @@ async function saveRes(){
     if(editing && moneyLocked(editing)){
       const old = rows.find(x => x.id === editing.id) || editing;
       const same = (a, b) => (a == null || a === "" || a === 0 || a === false) && (b == null || b === "" || b === 0 || b === false) || JSON.stringify(a) === JSON.stringify(b) || (typeof a !== "object" && Number(a) === Number(b) && !isNaN(Number(a)));
-      const changed = MONEY_KEYS.filter(k => k in old && !same(row[k], old[k]));
+      const noMemo = a => JSON.stringify((a || []).map(o => { const m = Object.assign({}, o); delete m.memo; return m; }));
+      const changed = MONEY_KEYS.filter(k => k in old && !same(row[k], old[k]) && !(k === "options" && noMemo(row[k]) === noMemo(old[k])));
+      const newOpts = row.options || [];
       MONEY_KEYS.forEach(k => { if(k in old) row[k] = old[k]; });
+      if(Array.isArray(row.options)) row.options = optsKeepMemo(row.options, newOpts);   // 12/18 店長：オプションの📝メモはお金ではないので、精算済でも書きかえる（個人コスプレ「ブルマ」が消えていた）
       if(changed.length) toast("🔒 精算済（またはエクセルから取りこんだ）予約なので、金額は前のまま保存しました");
     }
     // 📌 仮予約：データベースの決まりで空にできない欄は、仮の値で入れる（支払い方法 → 現金・種別 → 新規）。あとで本登録するときに選びなおす 2026/11/12

@@ -35,7 +35,7 @@ function dqPick(x){
 }
 function dqBtn(x, wide){
   const b = document.createElement("button"); b.type = "button"; b.className = "dqBtn";
-  b.textContent = x.note + (x.amount ? "　−" + x.amount.toLocaleString() : "") + (wide ? (x.n ? "（" + x.n + "回）" : "") : "");
+  b.textContent = x.note + (x.amount ? "　−" + x.amount.toLocaleString() : "");   // 12/18 店長：（○回）は出さない（並びは回数順のまま）
   b.title = x.n + "回つかった"; b.onclick = () => { dqPick(x); const h = $("dqHist"); if(h) h.style.display = "none"; const hb = $("dqHistBtn"); if(hb) hb.textContent = hb.textContent.replace("▲", "▼"); };
   return b;
 }

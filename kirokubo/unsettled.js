@@ -664,13 +664,13 @@ copyDetail = function(id){
   const P = settleParts(id), c = P.c, d = P.d;
   const lines = [`【精算】${d.getUTCMonth() + 1}/${d.getUTCDate()}(${DOW[d.getUTCDay()]}) ${castName(id)}さん`];
   P.res.forEach(r => {
-    lines.push("", `■ ${r.no}本目　${r.head}`);
+    if(!r.off){ lines.push("", `■ ${r.no}本目`, `　${r.head}`); } else lines.push("", `■ ${r.no}本目　${r.head}`);
     if(r.off){ lines.push(`　${r.st === "cancel" ? "キャンセル" : r.st === "flowed" ? "流れた" : "トビ"}（報酬なし）`); return; }
     lines.push(`　お客さんの総額${r.vk ? "（" + r.vk + "）" : ""}　${yen(r.guest)}`);
     jobLines(r).forEach(x => lines.push(`　${x[0]}　${x[1]}`));
     lines.push(`　▶ この仕事の報酬（OP込み）　${yen(r.total)}`);
   });
-  lines.push("", "――――――――――", `本日の報酬総額　${yen(c.reward)}`, `本日のOP総額　${yen(c.option)}`); if(c.bonus) lines.push(`待機場所ボーナス（報酬）　＋${yen(c.bonus)}`); lines.push(`雑費　−${yen(c.zappi)}`);
+  lines.push("", "――――――――――", `本日の報酬総額　${yen(c.reward)}`, `本日のOP総額　${yen(c.option)}`); if(c.bonus) lines.push(`${KBM.bonusLabel(c.plusItems)}　＋${yen(c.bonus)}`); lines.push(`雑費　−${yen(c.zappi)}`);
   P.pm.forEach(([l, v]) => lines.push(`${l}　${pmYen(v)}`));
   lines.push("――――――――――", `▶ 本日の報酬／本日の手取り額　${yen(P.pay)}／${yen(c.takeHome)}`);
   { const dc = dropCalc(c); lines.push("", "【投函額の計算】"); dc.rows.forEach(x => lines.push(`${x[0]}　${x[1]}`)); lines.push(`＝ ${dc.res[0]}　${dc.res[1]}`); if(dc.why) lines.push(dc.why); }
@@ -697,13 +697,11 @@ settleCanvas = function(id, opt){
   // 描くもの： [種類, ...]。高さを先に数える
   const ops = [];
   RES.forEach(r => {
-    ops.push(["job", `${r.no}本目`, r.head, r.off ? (r.st === "cancel" ? "キャンセル" : r.st === "flowed" ? "流れた" : "トビ") : "", r.off, r.id, r.no]);
-    if(r.off) return;
-    ops.push(["jrow", "お客さんの総額" + (r.vk ? "（" + r.vk + "）" : ""), yen(r.guest)]);
-    jobLines(r).forEach(x => ops.push(["jrow", x[0], x[1], x[2]]));
-    ops.push(["jsum", "この仕事の報酬（OP込み）", yen(r.total)]);
+    if(r.off){ ops.push(["job", `${r.no}本目`, r.head, r.st === "cancel" ? "キャンセル" : r.st === "flowed" ? "流れた" : "トビ", true, r.id, r.no]); return; }
+    // 12/18 店長：1本目ごとに枠でかこむ（中は「時刻・場所・コース＋お客さんの総額」と「内訳＋この仕事の報酬」の2つの枠）
+    ops.push(["jblk", `${r.no}本目`, r.head, "お客さんの総額" + (r.vk ? "（" + r.vk + "）" : ""), yen(r.guest), jobLines(r), yen(r.total), r.id, r.no]);
   });
-  ops.push(["line"], ["row", "本日の報酬総額", yen(c.reward)], ["row", "本日のOP総額", yen(c.option)]); if(c.bonus) ops.push(["row", "待機場所ボーナス（報酬）", "＋" + yen(c.bonus)]); ops.push(["row", "雑費", "−" + yen(c.zappi)]);
+  ops.push(["line"], ["row", "本日の報酬総額", yen(c.reward)], ["row", "本日のOP総額", yen(c.option)]); if(c.bonus) ops.push(["row", KBM.bonusLabel(c.plusItems), "＋" + yen(c.bonus)]); ops.push(["row", "雑費", "−" + yen(c.zappi)]);
   P.pm.forEach(([l, v]) => ops.push(["row", l, pmYen(v)]));
   ops.push(["line"], ["pbox", "本日の報酬 ／ 本日の手取り額", yen(P.pay) + " ／ " + yen(c.takeHome)]);
   { const dc = dropCalc(c); ops.push(["head3", "🧮 投函額の計算"]); dc.rows.forEach(x => ops.push(["jrow", x[0], x[1], x[1][0] === "−" ? "minus" : ""])); ops.push(["jsum", "＝ " + dc.res[0], dc.res[1], c.drop < 0 ? "give" : ""]); if(dc.why) ops.push(["why", dc.why]); }
@@ -718,7 +716,7 @@ settleCanvas = function(id, opt){
   }
   ops.push(["memo"]);
   if(P.rest.length){ ops.push(["head2", "📒 のこりの未精算（今日は精算しない）"]); P.rest.forEach(x => ops.push(["sub2", x])); }
-  const hOf = o => ({ head3: 34, why: 46, job: 40, jrow: 26, jsum: 30, abc: 32, pbox: 92, fx: 58, box: 112, row: 30, sub: 22, sub2: 24, line: 20, head: 40, head2: 40, memo: 46 + (1 + P.memo.length) * 30 + 20 + MEMO_NOTE.length * 20 })[o[0]] || 30;
+  const hOf = o => o[0] === "jblk" ? 168 + o[5].length * 26 : ({ head3: 34, why: 46, job: 40, jrow: 26, jsum: 30, abc: 32, pbox: 92, fx: 58, box: 112, row: 30, sub: 22, sub2: 24, line: 20, head: 40, head2: 40, memo: 46 + (1 + P.memo.length) * 30 + 20 + MEMO_NOTE.length * 20 })[o[0]] || 30;
   const H = 88 + ops.reduce((a, o) => a + hOf(o), 0) + 56;
   const cv = document.createElement("canvas"); cv.width = W * S; cv.height = H * S;
   const g = cv.getContext("2d"); g.scale(S, S);
@@ -744,6 +742,23 @@ settleCanvas = function(id, opt){
       txt(o[1], PAD + 32, y + 27, "bold 14px", o[4] ? "#9C8B8F" : "#fff", "center");
       txt(fit(o[2], W - PAD * 2 - 170, "bold 15px"), PAD + 74, y + 27, "bold 15px", o[4] ? "#B9A9AD" : "#5C4B4F");
       if(o[3]) txt(o[3], W - PAD, y + 27, "bold 15px", "#B9A9AD", "right");
+    } else if(k === "jblk"){   // 12/18：1本目の枠（ラベル → 枠1：時刻・場所＋総額 → 枠2：内訳＋報酬）
+      const y0 = y + 4, IX = PAD + 6, IW = W - PAD * 2 - 12, RX = IX + IW - 12, n = o[5].length;
+      rbox(PAD - 4, y0, W - PAD * 2 + 8, h - 8, 14, "#FFF7FA", "#EFC0D1", 2);
+      MK.push({ id: o[7], no: o[8], y: y0 + 21 });
+      rbox(IX, y0 + 8, 64, 26, 8, "#e5638c", "#e5638c", 1);
+      txt(o[1], IX + 32, y0 + 27, "bold 14px", "#fff", "center");
+      const y1 = y0 + 40;
+      rbox(IX, y1, IW, 58, 10, "#FFE6EF", "#F5C3D6", 1.5);
+      txt(fit(o[2], IW - 24, "bold 15px"), IX + 12, y1 + 23, "bold 15px", "#5C4B4F");
+      txt(fit(o[3], IW - 150, "14px"), IX + 12, y1 + 46, "14px", "#5C4B4F"); txt(o[4], RX, y1 + 46, "bold 15px", "#5C4B4F", "right");
+      const y2 = y1 + 66;
+      rbox(IX, y2, IW, 48 + n * 26, 10, "#FFFFFF", "#E6CFD8", 1.5);
+      o[5].forEach((x, i) => { const yy = y2 + 10 + i * 26, col = x[2] === "op" ? "#8a6d00" : "#5C4B4F";
+        txt(fit(x[0], IW - 160, "14px"), IX + 12, yy + 18, "14px", col); txt(x[1], RX, yy + 18, "bold 15px", col, "right"); });
+      const ys = y2 + 10 + n * 26;
+      g.strokeStyle = "#5C4B4F"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(RX - 150, ys + 4); g.lineTo(RX, ys + 4); g.stroke();
+      txt("▶ この仕事の報酬（OP込み）", IX + 12, ys + 24, "bold 14.5px", "#6b3550"); txt(o[6], RX, ys + 24, "bold 16px", "#e5638c", "right");
     } else if(k === "jrow"){   // ひっ算の行：金額は右にそろえる
       const col = o[3] === "op" ? "#8a6d00" : "#5C4B4F";
       txt(fit(o[1], W - PAD * 2 - 150, "14px"), PAD + 18, y + 18, "14px", col); txt(o[2], W - PAD, y + 18, "bold 15px", col, "right");
@@ -803,6 +818,9 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .sv .job{display:flex;align-items:center;gap:8px;margin-top:10px;font-weight:800;font-size:14px}
   .sv .job .no{background:#e5638c;color:#fff;border-radius:8px;padding:2px 10px;font-size:12.5px}
   .sv .job.off{color:#B9A9AD} .sv .job.off .no{background:#EEE8EA;color:#9C8B8F}
+  .sv .jbk{border:2px solid #EFC0D1;background:#FFF7FA;border-radius:12px;padding:6px 8px 8px;margin-top:10px} .sv .jbk > .job{margin-top:0}
+  .sv .jb1{background:#FFE6EF;border:1.5px solid #F5C3D6;border-radius:10px;padding:6px 10px;margin-top:6px} .sv .jb1 .jhd{font-weight:800;font-size:14px} .sv .jb1 .r{padding-left:0}
+  .sv .jb2{background:#fff;border:1.5px solid #E6CFD8;border-radius:10px;padding:6px 10px;margin-top:6px} .sv .jb2 .r{padding-left:0}
   .sv .r{display:flex;justify-content:space-between;gap:10px;padding:2px 0 2px 18px;font-size:13.5px} .sv .r b{font-variant-numeric:tabular-nums}
   .sv .r.op{color:#8a6d00} .sv .r.big{padding-left:0;font-size:15px;font-weight:800}
   .sv .r.ans{font-weight:800;color:#6b3550;position:relative;padding-top:5px} .sv .r.ans b{color:#e5638c}
@@ -853,11 +871,13 @@ function settleViewHtml(id, c){
     if(pend.length) h += `<div class="part2warn">⚠️ 精算済のあとで予約が <b>${pend.length}件</b>ふえました（${pend.map(r => typeof hm === "function" ? hm(r.start_at) : "").join("・")}）　→ 上の「✅ 精算する予約」でチェックして、「${PART_MARK[nParts] || "次"}」として精算済にしてください</div>`;
     if(!done && c.partNo > 1) h += `<div class="part2info">${PART_MARK[c.partNo - 1]} の精算（ふえた予約だけで計算しています）　前の精算：${(c.prevParts || []).map((p, i) => PART_MARK[i] + " 投函 " + yen(p.drop || 0)).join("・")}</div>`; }
   P.res.forEach(r => {
-    h += `<div class="job ${r.off ? "off" : ""}"><span class="no">${r.no}本目</span><span>${esc(r.head)}</span>${r.off ? `<span style="margin-left:auto">${r.st === "cancel" ? "キャンセル" : r.st === "flowed" ? "流れた" : "トビ"}</span>` : ""}</div>`;
-    if(r.off) return;
-    h += R("お客さんの総額" + (r.vk ? "（" + r.vk + "）" : ""), yen(r.guest), "gst") + jobLines(r).map(x => R(x[0], x[1], x[2])).join("") + R("▶ この仕事の報酬（OP込み）", yen(r.total), "ans");
+    if(r.off){ h += `<div class="job off"><span class="no">${r.no}本目</span><span>${esc(r.head)}</span><span style="margin-left:auto">${r.st === "cancel" ? "キャンセル" : r.st === "flowed" ? "流れた" : "トビ"}</span></div>`; return; }
+    // 12/18 店長：1本目ごとに枠。中は「時刻・場所・コース＋総額」と「内訳＋この仕事の報酬」
+    h += `<div class="jbk"><div class="job"><span class="no">${r.no}本目</span></div>`
+      + `<div class="jb1"><div class="jhd">${esc(r.head)}</div>${R("お客さんの総額" + (r.vk ? "（" + r.vk + "）" : ""), yen(r.guest), "gst")}</div>`
+      + `<div class="jb2">${jobLines(r).map(x => R(x[0], x[1], x[2])).join("")}${R("▶ この仕事の報酬（OP込み）", yen(r.total), "ans")}</div></div>`;
   });
-  h += `<div class="dl"></div>` + R("本日の報酬総額", yen(c.reward), "big") + R("本日のOP総額", yen(c.option), "big") + (c.bonus ? R("🏠 待機場所ボーナス（報酬）", "＋" + yen(c.bonus), "big") : "") + R("雑費" + (c.cd && c.cd.zappi_override != null ? "（手で直した" + (c.cd.zappi_note ? "：" + esc(c.cd.zappi_note) : "") + "）" : ""), "−" + yen(c.zappi), "big zp")
+  h += `<div class="dl"></div>` + R("本日の報酬総額", yen(c.reward), "big") + R("本日のOP総額", yen(c.option), "big") + (c.bonus ? R("🏠 " + KBM.bonusLabel(c.plusItems), "＋" + yen(c.bonus), "big") : "") + R("雑費" + (c.cd && c.cd.zappi_override != null ? "（手で直した" + (c.cd.zappi_note ? "：" + esc(c.cd.zappi_note) : "") + "）" : ""), "−" + yen(c.zappi), "big zp")
     + P.pm.map(([l, v]) => R(l, pmYen(v), "big")).join("") + `<div class="dl"></div>`;
   h += `<div class="pb"><div class="k">本日の報酬 ／ 本日の手取り額</div><div class="v">${yen(P.pay)} ／ ${yen(c.takeHome)}</div></div>`;
   const dc = dropCalc(c);
@@ -897,6 +917,8 @@ function settleViewHtml(id, c){
 // 精算場所の色（今どこに誰が のエリアの色と同じ。回収はピンク）
 const PLACE_COLOR = { "池袋": "#FFC966", "鶯谷": "#CCCCFF", "五反田": "#C6E0B4", "回収": "#FFC2D1" };
 // プラスの名前：「✏️ ほかを書く」なら自由に書く
+// 12/18 店長：残業手当・特別ボーナス（報酬あつかい。KBM.KB_BONUS_RX）を足す
+function addBonus(id, label){ const l = curItems(id, "plus"); l.push({ label, amount: 0 }); saveDay(id, { plus_items: l }); }
 function plusLabel(id, i, sel){
   let v = sel.value;
   if(v === "__other"){ v = (prompt("プラスの名前（例：追加料金・立て替え分）") || "").trim(); if(!v){ const o = sel.querySelector("option[selected]"); sel.value = o ? o.value : ""; return; } }
@@ -950,9 +972,9 @@ cardHtml = function(id, c){
     </div><div class="svr ${need ? "need" : ""}">
     ${need ? `<div class="needmsg">👇「精算済にする」か「🏠 直帰」のどちらかを押してください</div>` : ""}
     ${dis ? "" : `<div class="pmz"><div class="pmzh">✏️ プラス・マイナス・雑費を直す</div>
-      ${c.plusItems.some(isBon) ? `<div class="hint2" style="margin-top:6px">🏠 報酬に足すもの（待機場所ボーナス）</div><div class="items">${items(c.plusItems, "plus", x => isBon(x) && !pPaid.has(x))}</div>` : ""}
+      ${c.plusItems.some(isBon) ? `<div class="hint2" style="margin-top:6px">🏠 報酬に足すもの（待機場所ボーナス・残業手当・特別ボーナス。源泉・店落ちに入る）</div><div class="items">${items(c.plusItems, "plus", x => isBon(x) && !pPaid.has(x))}</div>` : ""}
       ${paidLine}<div class="hint2" style="margin-top:6px">② プラス（交通費など）</div><div class="items">${items(c.plusItems, "plus", x => !isBon(x) && !pPaid.has(x))}</div>
-      <button class="btn btn-ghost btn-sm" onclick="addItem('${id}','plus')">＋ プラスを足す</button>
+      <button class="btn btn-ghost btn-sm" onclick="addItem('${id}','plus')">＋ プラスを足す</button> <button class="btn btn-ghost btn-sm" onclick="addBonus('${id}','残業手当')">＋ 残業手当（報酬）</button> <button class="btn btn-ghost btn-sm" onclick="addBonus('${id}','特別ボーナス')">＋ 特別ボーナス（報酬）</button>
       <div class="hint2" style="margin-top:8px">マイナス（立て替えなど・雑費以外）</div><div class="items">${items(c.minusItems, "minus", x => !mPaid.has(x))}</div>
       <button class="btn btn-ghost btn-sm" onclick="addItem('${id}','minus')">＋ マイナスを足す</button>
       <div class="zpw"><div class="zph">🧾 雑費（自動：${yen(c.zappiAuto)}）　今：<b>−${yen(c.zappi)}</b></div>

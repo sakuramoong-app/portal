@@ -28,7 +28,7 @@ function castShareLines(id){
   });
   L.push("", `報酬　${yen(c.reward)}`);
   if(c.option) L.push(`OP　${yen(c.option)}`);
-  if(c.bonus) L.push(`待機場所ボーナス（報酬）　＋${yen(c.bonus)}`);   // 12/11 プラスではなく報酬に
+  if(c.bonus) L.push(`${KBM.bonusLabel(c.plusItems)}　＋${yen(c.bonus)}`);   // 12/11 プラスではなく報酬に
   if(c.transportBack) L.push(`交通費バック　＋${yen(c.transportBack)}`);
   c.plusItems.forEach(x => { if(Number(x.amount) && !KBM.KB_BONUS_RX.test(String(x.label || ""))) L.push(`${x.label || "プラス"}　＋${yen(x.amount)}`); });
   L.push(`雑費　−${yen(c.zappi)}`);

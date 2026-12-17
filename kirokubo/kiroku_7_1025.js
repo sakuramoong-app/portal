@@ -1376,8 +1376,14 @@ async function fsPaint(){
   const L = list.filter(x => !fsCasts.size || fsCasts.has(x.c.id)).map(x => {
     const cd = cds[x.c.id] || {}, fr = freeOf(x.c, x.sh);
     let ok = true, why = "";
+    // 12/18 店長：今日の「何時から」なしは今の時刻から。退勤した子・精算ずみの子は出さない（対応できない へ）
+    const live = bd === day && day === KB.bizDateOf() && s == null, nowL = live ? nowHour() : null;
+    const endL = cd.shift_end_ov != null ? Number(cd.shift_end_ov) : x.sh.end;
+    const frL = live ? fr.map(([a, b]) => [Math.max(a, nowL), Math.min(b, endL)]).filter(([a, b]) => b - a >= 0.5) : fr;
     if(cd.status === "欠勤"){ ok = false; why = "欠勤"; }
+    else if(cd.settled){ ok = false; why = "精算ずみ（退勤）"; }
     else if(cd.full_at){ ok = false; why = "🈵 満了"; }
+    else if(live && !frL.length){ ok = false; why = endL <= nowL ? "退勤ずみ" : "空きなし"; }
     else if(s != null){
       if(s < x.sh.start || s + len > x.sh.end){ ok = false; why = "出勤の時間外"; }
       else if(!fr.some(([a, b]) => a <= s + 0.001 && s + len <= b + 0.001)){ ok = false; const nx = fr.find(([a, b]) => a >= s && b - a >= len); why = "この時間は予約あり" + (nx ? `（${fmtHour(nx[0])}から空き）` : ""); }

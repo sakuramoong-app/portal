@@ -11,7 +11,8 @@
    ============================================================ */
 (function(){
   const n0 = v => Number(v) || 0;
-  const KB_BONUS_RX = /^(待機場所ボーナス|交通費（出勤日）)$/;   // 🏠 報酬あつかいのプラス（2026/12/4）
+  const KB_BONUS_RX = /^(待機場所ボーナス|交通費（出勤日）|残業手当|特別ボーナス|特殊ボーナス)$/;   // 12/18 店長：残業手当・特別ボーナスも報酬（源泉・店落ちに入る）
+  const bonusLabel = items => { const s = [...new Set((items || []).filter(b => KB_BONUS_RX.test(String(b && b.label || ""))).map(b => b.label === "交通費（出勤日）" ? "待機場所ボーナス" : b.label))]; return (s.length ? s.join("・") : "待機場所ボーナス") + "（報酬）"; };   // 🏠 報酬あつかいのプラス（2026/12/4）
   // キャンセル・トビ・流れた予約は、お金に入れない
   const isLive = r => r.status !== "cancel" && r.status !== "tobi" && r.status !== "flowed";
   // 1予約の報酬（OP込み）
@@ -126,5 +127,5 @@
   }
   // 振込待ち（完了前）の予約の、まだ入っていない額（総額から引く。集計・分析の「売上」用）
   const trPending = r => isLive(r) && r.transfer_status && r.transfer_status !== "done" ? Math.min(n0(r.transfer_amount), n0(r.total)) : 0;
-  window.KBM = { KB_BONUS_RX, isLive, backOf, zappiAuto, gensen, rulesOn, zappiExempt, calcCast, dropByTeam, teamOf, trSalesAdj, trPending };
+  window.KBM = { KB_BONUS_RX, bonusLabel, isLive, backOf, zappiAuto, gensen, rulesOn, zappiExempt, calcCast, dropByTeam, teamOf, trSalesAdj, trPending };
 })();
