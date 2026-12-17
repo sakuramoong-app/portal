@@ -163,7 +163,7 @@
     <div id="tabTpl" style="display:none">
       <div class="card">
         <div class="tpk" id="tpKinds"></div>
-        <div id="tpHead" class="leg" style="margin-top:8px"></div>
+        <div id="tpHead" style="margin-top:8px;font-size:13px"></div>
       </div>
       <div class="card"><h2 id="tpListH">📚 保管している文</h2><div id="tpList" class="leg">読み込み中…</div></div>
       <div class="card frm" id="tpEdit"></div>
@@ -623,9 +623,9 @@ async function tpLoad(){
 }
 function tpPaint(){
   $("tpKinds").innerHTML = TP_KINDS.map(([k, l]) => `<button class="${k === TP_KIND ? "on" : ""}" onclick="tpKind('${k}')">${l}</button>`).join("");
-  $("tpHead").innerHTML = TP_KIND === "chat" ? `ヘブンチャット一括送信の画面を開く：${Object.keys(TP_SHOP).map(s => `<a class="btn btn-sm" href="${HV_CHAT_URL[s]}" target="_blank" rel="noopener">🚀 ${TP_SHOP[s]}</a>`).join(" ")}<br>※開いたら、画面の上の店名で <b>サクラムーン／ラナ</b> を切りかえてください。ヘブンの「あとで送信」は 30日先・3件まで です。`
-    : TP_KIND === "nhf" ? `NHF速報文は <b>100文字まで</b>。ここに入れた文は「店長作業ログ → 🤝 社長と共有」にも出ます。送ったら ✓ をつけてください。`
-    : `メルマガの文を保管します（HTMLもそのまま保管できます）。<div class="acts" style="margin-top:6px"><button class="btn btn-sm" onclick="mgPeekRun()">🔎 公式メルマガ ためし（ロボットが画面を読むだけ・送らない）</button><button class="btn btn-sm btn-ghost" id="mgPeekCopy" style="display:none" onclick="tpCopy($('mgPeekOut').value)">📋 結果をコピー</button></div><textarea id="mgPeekOut" rows="6" readonly style="display:none;width:100%;font-size:11px;margin-top:6px"></textarea>`;
+  $("tpHead").innerHTML = TP_KIND === "chat" ? `<span class="leg">ヘブンチャット一括送信の画面を開く</span> ${Object.keys(TP_SHOP).map(s => `<a class="btn btn-sm" href="${HV_CHAT_URL[s]}" target="_blank" rel="noopener">🚀 ${TP_SHOP[s]}</a>`).join(" ")}<br><span class="leg">※開いたら、画面の上の店名で サクラムーン／ラナ を切りかえてください。ヘブンの「あとで送信」は 30日先・3件まで です。</span>`
+    : TP_KIND === "nhf" ? `<span class="leg">NHF速報文は 100文字まで。ここに入れた文は「店長作業ログ → 🤝 社長と共有」にも出ます。送ったら ✓ をつけてください。</span>`
+    : `<span class="leg">メルマガの文を保管します（HTMLもそのまま保管できます）。</span><div class="acts" style="margin-top:6px"><button class="btn btn-sm" onclick="mgPeekRun()">🔎 公式メルマガ ためし（ロボットが画面を読むだけ・送らない）</button><button class="btn btn-sm btn-ghost" id="mgPeekCopy" style="display:none" onclick="tpCopy($('mgPeekOut').value)">📋 結果をコピー</button></div><textarea id="mgPeekOut" rows="6" readonly style="display:none;width:100%;font-size:11px;margin-top:6px"></textarea>`;
   const list = TP_ROWS.filter(r => r.kind === TP_KIND);
   $("tpListH").textContent = `📚 保管している文（${TP_KINDS.find(x => x[0] === TP_KIND)[1]}・${list.length}こ）`;
   $("tpList").innerHTML = list.length ? list.map(r => { const n = tpLen(r.body), over = TP_KIND === "nhf" && n > 100;
