@@ -814,13 +814,13 @@ async function hvqNow(){
   HVQ_BUSY = false;
   const placed = (r.runs || []).filter(x => x.placed).length, full = (r.runs || []).some(x => x.full);
   const errs = (r.runs || []).filter(x => x.ok === false).map(x => x.error);
-  toast(r.error ? "❌ " + r.error : errs.length ? "❌ " + errs.join(" / ") : placed ? `✅ ${placed}件 ヘブンに入れました` : full ? "ヘブンの枠（3件）がいっぱいです。空いたら入れます" : "いま入れられるもの（30日以内）はありません");
+  toast(r.error ? "❌ " + r.error : errs.length ? "❌ " + errs.join(" / ") : placed ? `✅ ${placed}件 ヘブンに入れました` : full ? "ヘブンの枠（3件）がいっぱいです。空いたら入れます" : (r.runs || []).some(x => x.waitingAll > 0) ? "待っている予約は、まだ29日より先です。送る日の29日前になったら、ロボットが自動でヘブンに入れます" : "いま入れられるものはありません");
   $("hvqRaw").textContent = "ロボットの返事：" + JSON.stringify(r).slice(0, 600);
   await hvqLoad();
 }
 async function hvqCancel(id){
-  const r = HVQ_ROWS.find(x => x.id === id); if(!r || !confirm(r.status === "placed" ? "この予約をやめます。ヘブンの送信予定からも消します。いいですか？" : "この予約をやめますか？")) return;
-  if(r.status === "placed"){ toast("ヘブンから消しています…"); const x = await hpFn({ action: "hvc_cancel", id }); toast(x.ok ? "やめました（ヘブンからも消しました）" : "❌ " + (x.error || "消せませんでした")); }
+  const r = HVQ_ROWS.find(x => x.id === id); if(!r || !confirm((r.status === "placed" || r.status === "error" || (r.result && r.result.tries)) ? "この予約をやめます。ヘブンの送信予定からも消します。いいですか？" : "この予約をやめますか？")) return;
+  if((r.status === "placed" || r.status === "error" || (r.result && r.result.tries))){ toast("ヘブンから消しています…"); const x = await hpFn({ action: "hvc_cancel", id }); toast(x.ok ? "やめました（ヘブンからも消しました）" : "❌ " + (x.error || "消せませんでした")); }
   else { q(await sb.from("hp_chat_queue").update({ status: "cancel", updated_at: new Date().toISOString() }).eq("id", id)); toast("やめました"); }
   await hvqLoad();
 }
