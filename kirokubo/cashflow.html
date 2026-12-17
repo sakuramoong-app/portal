@@ -151,7 +151,7 @@ const HOWTO = {
     <li>まちがえたら、その行の ✏️ で直す・🗑 で消す。社長に渡すときは、半月にして「📥 エクセル（CSV）で保存」</li></ol>`,
   kiki: `<ol>
     <li><b>キキララは手で入れません。</b>記録簿の日払い（キキララから）・精算の「🪙 キキララから立て替え」から、自動で出ます</li>
-    <li><b>売上金からキキララへ返したら</b>：「まだ返していない」の行の「✅ 返金完了」を押す（回収明細の 🪙 キキララで押しても同じ）</li>
+    <li><b>売上金からキキララへ返したら</b>：「まだ返していない」の行の「✅ 返金完了」を押す</li>
     <li><b>締めのとき</b>：キキララのお金を数えて、「今のキキララ（あるはずの額）」と同じなら、いちばん下の「✅ …確認した」ボタンを押す。ちがうときは押さずに 📝 メモに書く</li>
     <li>計算：基本 4万円 − まだ返していない日払いなど ＋ 売上金から立て替え中 ＝ あるはずの額</li></ol>`,
 };
@@ -392,9 +392,9 @@ function kikiHtml(){
       ${k.advIn ? `<div class="s">売上金から立て替え中<b>＋${yen(k.advIn)}</b></div>` : ""}</div>
     <div class="calc">今のキキララ ＝ 基本 ${num(KIKI_BASE)} − まだ返していない ${num(k.openOut)}${k.advIn ? ` ＋ 立て替え中 ${num(k.advIn)}` : ""} ＝ <b>${num(k.now)}円</b>　→ 数えた額とちがうときは、記録簿の日払い（どこから払ったか）・精算の返金を見なおしてください</div>
     <div class="open"><h3>🪙 キキララから出て、まだ返していない（${items.length}件）</h3>
-      <div class="leg" style="margin:0">売上金からキキララへ返したら「返金完了」（押した日＝今日 ${md(KB.bizDateOf())} の回収金から返したことになります。回収明細の 🪙 キキララと同じ）。</div>
+      <div class="leg" style="margin:0">売上金からキキララへ返したら「返金完了」（押した日＝今日 ${md(KB.bizDateOf())} の回収金から返したことになります）。</div>
       ${items.map(x => `<div class="it">${x.t}<span class="v">${yen(x.v)}</span>${x.btn}</div>`).join("") || `<div class="it" style="color:#2e8b57">ありません（全部返してあります）</div>`}
-      ${k.advOpen.length ? k.advOpen.map(x => `<div class="it" style="color:#2f7fd0">売上金から立て替え中：${md(x.biz)} ${esc(x.memo || "")}<span class="v" style="color:#2f7fd0">＋${yen(x.amount)}</span><small>（もどしたら回収明細の ${md(x.biz)} で「立て替え精算した」）</small></div>`).join("") : ""}</div>
+      ${k.advOpen.length ? k.advOpen.map(x => `<div class="it" style="color:#2f7fd0">売上金から立て替え中：${md(x.biz)} ${esc(x.memo || "")}<span class="v" style="color:#2f7fd0">＋${yen(x.amount)}</span>${ed ? `<button class="btn btn-primary btn-sm" onclick="kikiAdvDone('${x.biz}',${x.i})">✅ 立て替え精算した</button>` : ""}</div>`).join("") : ""}</div>
     <div class="card"><h2>📒 ${perText()} のキキララ入出金</h2><div class="leg" style="margin:0 0 6px">マークの意味：<span class="sgc rf">💴12/11 04:30きゃ</span>＝キキララへ<b>返金完了</b>（押した日時・押した人）　<span class="sgc">12/11 04:30きゃ</span>＝お金を数えて<b>合っていた確認サイン</b>（日時・確認した人）　何もない名前＝払った人・立て替えた人</div><div class="tbl"><table>
       <tr><th class="l">日付</th><th>時間</th><th class="l">理由</th><th>出金</th><th>入金</th><th>現状金額</th><th class="l">だれ・確認サイン</th></tr>
       <tr class="carry"><td class="l">${md(PER.from)}</td><td></td><td class="l">${PER.from.endsWith("-01") ? carryName().replace("繰越金", "の残り（繰越）") : carryName()}</td><td></td><td></td><td class="bal">${num(open)}</td><td></td></tr>
@@ -404,7 +404,7 @@ function kikiHtml(){
     </table></div></div>
     ${ed ? `<div style="margin:10px 0"><button class="btn btn-primary" onclick="addCheck('kiki', ${k.now})">✅ お金が合っているか確認した（日付サインを足す）</button></div>` : ""}
     ${memoHtml("kiki")}
-    <div class="leg">🪙 この表は手で入れません。記録簿の内勤日払い（キキララから払った）・精算の「💴 返金のしかた → 🪙 キキララから立て替えて渡した」（カード払いでお店から渡すとき）・回収明細の立て替えから、自動で入ります。</div>`;
+    <div class="leg">🪙 この表は手で入れません。記録簿の内勤日払い（キキララから払った）・精算の「💴 返金のしかた → 🪙 キキララから立て替えて渡した」（カード払いでお店から渡すとき）・売上金からの立て替えから、自動で入ります。</div>`;
 }
 // ✅ 返金完了（売上金からキキララへ返した）：回収明細と同じ欄に、今日の営業日で入れる
 async function kikiRet(kind, bd, id){
@@ -423,7 +423,20 @@ async function kikiRet(kind, bd, id){
       const snap = Object.assign({}, c.settle_snapshot, { refund: Object.assign({}, rfOf(c), { kiki_returned_on: d, kiki_returned_by: by, kiki_returned_at: new Date().toISOString() }) });
       q(await sb.from("kb_cast_days").update({ settle_snapshot: snap }).eq("biz_date", bd).eq("cast_id", id));
     }
-    toast("返金完了にしました（取り消しは回収明細の 🪙 キキララで）");
+    toast("返金完了にしました（取り消すときは店長に）");
+  }catch(e){ toast("保存できませんでした：" + (e.message || e)); return; }
+  load();
+}
+// ✅ 立て替え精算した（キキララから、立て替えた日の売上金へもどした）：回収明細の「立て替え精算した」と同じ（12/17 店長：キキララの画面でも押せるように）
+async function kikiAdvDone(biz, i){
+  if(!KB.CAN_EDIT) return;
+  try{
+    const h0 = q(await sb.from("kb_handovers").select("expenses").eq("biz_date", biz).maybeSingle()), h = Array.isArray(h0) ? h0[0] : h0, l = (h && Array.isArray(h.expenses)) ? h.expenses.slice() : [];
+    const x = l[i]; if(!x || x.type !== "advance" || x.settled){ toast("見つかりませんでした（もう精算ずみかも）"); load(); return; }
+    if(!confirm(`キキララから、${md(biz)} の売上金へ ${num(x.amount)}円 もどしましたか？`)) return;
+    l[i] = Object.assign({}, x, { settled: true, settled_by: KB.operatorName(), settled_at: new Date().toISOString() });
+    q(await sb.from("kb_handovers").update({ expenses: l, updated_by: KB.operatorName(), updated_at: new Date().toISOString() }).eq("biz_date", biz));
+    toast("立て替え精算にしました（取り消すときは店長に）");
   }catch(e){ toast("保存できませんでした：" + (e.message || e)); return; }
   load();
 }

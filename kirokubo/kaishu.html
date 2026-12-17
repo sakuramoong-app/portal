@@ -421,6 +421,11 @@ async function loadDay(quiet){   // quiet：保存のあと（「読み込み中
     R.envX = [];
     try{ const xd = [...new Set(R.cds.filter(c => c.biz_date === day && c.settled && c.settle_snapshot && Array.isArray(c.settle_snapshot.uns)).flatMap(c => c.settle_snapshot.uns.filter(x => x.kind === "day" && x.date).map(x => x.date)))];
       if(xd.length){ const ex = await pageAll(() => sb.from("kb_cast_days").select("biz_date,cast_id,settle_snapshot,plus_items").in("biz_date", xd).order("biz_date").order("cast_id")); R.envX = ex.error ? [] : (ex.data || []); } }catch(e){}
+    // 📦 ほかの日にいっしょに精算した日：その日（paidOn）にその子の予約があったか（12/17 店長：ふれあは 12/11 出勤していないのに「12/11 にいっしょに精算」と出ていた）
+    R.envWork = new Set();
+    try{ const pds = [...new Set(R.cds.filter(c => c.biz_date === day && c.settle_snapshot && c.settle_snapshot.paidOn && c.settle_snapshot.paidOn !== day).map(c => c.settle_snapshot.paidOn))];
+      if(pds.length){ const wr = await pageAll(() => sb.from("kb_reservations").select("id,cast_id,biz_date,status").in("biz_date", pds).eq("deleted", false).order("id")); (wr.error ? [] : (wr.data || [])).filter(x => !["cancel", "tobi", "flowed"].includes(x.status)).forEach(x => R.envWork.add(x.cast_id + "|" + x.biz_date)); } }catch(e){ R.envWork = null; }
+    window.ENV_WORK = R.envWork;
     R.unsMade = [];
     try{ const um = await sb.from("kb_unsettled").select("cast_id,biz_date,amount,done_on,source,note").eq("biz_date", day); R.unsMade = um.error ? [] : (um.data || []).filter(x => x.biz_date === day && Number(x.amount)); }catch(e){}
     // 💴 キキララから立て替えた返金で、まだキキララへ返していないもの（どの日の分でも）2026/11/15
@@ -1336,14 +1341,16 @@ function envState(r, E){
 document.head.insertAdjacentHTML("beforeend", `<style>.envmerged{background:#F1ECFF;border:1.5px solid #CBBDF5;color:#4B3A8A;border-radius:10px;padding:7px 10px;margin:6px 0;font-size:13px;line-height:1.7}.envmerged .btn{margin-left:6px}</style>`);
 // 📦 ほかの日の封筒に合算で入っている日（この日の売上として、この日の中に出す。チェックは入っている封筒のカードで）2026/11/15
 const envMerged = r => !!(r.s && r.s.paidOn && !r.s.only && r.s.paidOn !== r.day);
+// 精算した日（paidOn）に、その子の予約がなかった（後日精算だけしに来た）12/17
+const envNoWork = r => !!(r.s && r.s.paidOn && window.ENV_WORK instanceof Set && !window.ENV_WORK.has(r.id + "|" + r.s.paidOn));
 function envSignHtml(r, ed){
   return `<div class="envsign"><span class="cs" style="flex-wrap:wrap">${["day", "later", "me"].map(k => `<button class="${k} ${r.state === k ? "on" : ""}" ${ed ? "" : "disabled"} onclick="setState('${r.id}','${r.state === k && !r.auto ? "" : k}','${r.day}')">${STATE[k]}</button>`).join("")}</span>${!r.state || r.state === "none" ? `<span style="color:#E0001B;font-weight:800;font-size:12px"> ■ まだ回収していない</span>` : ""}</div>`;
 }
 function mergedCard(r, ed){
   const pd = r.s.paidOn, v = r.s.drop != null ? Number(r.s.drop) : r.amt;
   return `<details class="envc merged" open><summary>${typeof KBF !== "undefined" ? KBF.img(r.id, 26) : ""}<b>${esc(names[r.id] || r.id)}</b>
-      <small><b>${md(r.day)}の分</b>・${md(pd)} に${r.s.only ? "個別で精算（未精算だけの精算）" : "合算で精算"}</small><span class="envst">📦 ${md(pd)}の封筒</span></summary>
-    <div class="envwhen">🧾 → ${md(pd)} ${r.cd.settled_at ? (when(r.cd.settled_at).split(" ")[1] || "") : ""} に${r.s.only ? "個別で精算（未精算だけの精算）" : "合算で精算"}${r.cd.settled_by ? "・" + (typeof KBF !== "undefined" ? KBF.staffTag(r.cd.settled_by) : esc(r.cd.settled_by)) : ""}${r.cl.state && r.cl.updated_by ? `<br>✔ 回収サイン：${typeof KBF !== "undefined" ? KBF.staffTag(r.cl.updated_by) : esc(r.cl.updated_by)} ${r.cl.updated_at ? when(r.cl.updated_at) : ""}` : ""}</div>
+      <small><b>${md(r.day)}の分</b>・${md(pd)} に${r.s.only ? "個別で精算（未精算だけの精算）" : envNoWork(r) ? "後日精算（" + md(pd) + " は出勤なし）" : "合算で精算"}</small><span class="envst">📦 ${md(pd)}の封筒</span></summary>
+    <div class="envwhen">🧾 → ${md(pd)} ${r.cd.settled_at ? (when(r.cd.settled_at).split(" ")[1] || "") : ""} に${r.s.only ? "個別で精算（未精算だけの精算）" : envNoWork(r) ? "後日精算（" + md(pd) + " は出勤なし）" : "合算で精算"}${r.cd.settled_by ? "・" + (typeof KBF !== "undefined" ? KBF.staffTag(r.cd.settled_by) : esc(r.cd.settled_by)) : ""}${r.cl.state && r.cl.updated_by ? `<br>✔ 回収サイン：${typeof KBF !== "undefined" ? KBF.staffTag(r.cl.updated_by) : esc(r.cl.updated_by)} ${r.cl.updated_at ? when(r.cl.updated_at) : ""}` : ""}</div>
     ${envLinksHtml(r)}
     ${envSignHtml(r, ed)}
     <div class="envsub" style="font-size:12.5px;color:#5b3fa6">この日の分は、${md(pd)} の封筒にいっしょに入っています（精算メモ ${md(r.day)} ${v < 0 ? "¥-" : "¥"}${Math.abs(v).toLocaleString("ja-JP")}）。中身のチェックは ${md(pd)} の封筒カードで</div>
@@ -1410,7 +1417,7 @@ function envHtml(rows, ed, pre, title){
         ${refund ? `<div class="envsub">封筒中：${num(cnt)}円（お店から渡した分）</div>` : `<div class="envin">封筒中 ${ed ? `<input type="number" class="cnt" value="${cnt != null ? cnt : ""}" placeholder="数えた額" onchange="setCollected('${esc(r.id)}',this.value,${r.amt},'${r.day}',${E.dep == null ? "null" : E.dep})">` : `<b>${cnt != null ? num(cnt) : "—"}</b>`} 円</div>`}
         ${!refund && envParts(r).length ? envPartsHtml(r, cnt, ed) : ""}
         ${refund || cnt == null || E.dep == null ? "" : envPartMiss(r, cnt) ? "" : `<div class="envcmp">${dif === 0 ? `✅ 封筒中は、精算で投函した額（${num(E.dep)}円）と同じ` : `⚠️ 封筒中が、精算で投函した額 ${num(E.dep)}円 より ${num(Math.abs(dif))}円 ${dif < 0 ? "少ない" : "多い"}`}</div>${envUnsHtml(r, cnt, E.dep, ed)}`}</div>
-      ${envMerged(r) ? `<div class="envmerged">📦 この日の分は、<b>${md(r.s.paidOn)}</b> にいっしょに精算して、${md(r.s.paidOn)} の封筒に入っていました。${md(r.s.paidOn)} の封筒から <b>この日の分（${num(rawDep(r))}円）</b> を分けて、下に入れてください。<button type="button" class="btn btn-ghost btn-sm" onclick="openDay('${r.s.paidOn}')">📮 ${md(r.s.paidOn)}の封筒へ</button></div>` : ""}
+      ${envMerged(r) ? `<div class="envmerged">📦 この日の分は、<b>${md(r.s.paidOn)}</b> に${envNoWork(r) ? `後日精算して（${md(r.s.paidOn)} は出勤なし）、${md(r.s.paidOn)} に投函した封筒` : `いっしょに精算して、${md(r.s.paidOn)} の封筒`}に入っていました。${md(r.s.paidOn)} の封筒から <b>この日の分（${num(rawDep(r))}円）</b> を分けて、下に入れてください。<button type="button" class="btn btn-ghost btn-sm" onclick="openDay('${r.s.paidOn}')">📮 ${md(r.s.paidOn)}の封筒へ</button></div>` : ""}
       <div class="envh">② 精算メモ・領収書を見くらべる（合っていたら ✓）</div>${envMerged(r) ? `<div class="envsub">${md(r.s.paidOn)} の封筒で見たので、ここでは ✓ しなくてOK</div>` : E.checks.map(([k, h]) => cb(k, h)).join("")}
       <div class="envh">③ 交通費・未精算など、別の処理（金額が合っていたら ✓ して処理）</div>
       ${E.mv.length || E.recv.length ? E.mv.map(m => cb(m.key, m.text, m.sgn * m.amt)).join("") : `<div class="envsub">別の処理はありません</div>`}
