@@ -12,6 +12,7 @@ async function hnLoad(){
   hnPaint();
 }
 function hnWhen(v){ const m = String(v || "").match(/(\d{4})\D(\d{1,2})\D(\d{1,2})\D+(\d{1,2}):(\d{2})/); return m ? { year: +m[1], month: +m[2], date: +m[3], hh: +m[4], mm: +m[5] } : null; }
+function hnHm(iso){ const t = new Date(Date.parse(iso) + 9 * 3600e3); return isNaN(t) ? "" : `${t.getUTCMonth() + 1}/${t.getUTCDate()} ${String(t.getUTCHours()).padStart(2, "0")}:${String(t.getUTCMinutes()).padStart(2, "0")}`; }
 function hnWhenText(d){ const w = hnWhen(d.reservation_start_datetime); return w ? `${w.month}/${w.date} ${String(w.hh).padStart(2, "0")}:${String(w.mm).padStart(2, "0")}` : "（日時？）"; }
 function hnPaint(){
   let b = $("hnFab");
@@ -20,7 +21,9 @@ function hnPaint(){
   if(!b){ b = document.createElement("button"); b.id = "hnFab"; b.type = "button"; b.onclick = hnOpen; document.body.appendChild(b); }
   const err = HN_ROWS.some(r => r.status === "error");
   b.className = "hnfab" + (err ? " err" : "");
-  b.textContent = `📩 ヘブン予約 ${n}件${err ? "（止まったもの あり）" : ""}`;
+  const rep = HN_ROWS.filter(r => (r.result || {}).replied && !(r.result || {}).fix).length;
+  if(rep) b.className += " rep";
+  b.textContent = rep ? `💬 お客さんから返事が来ました ${rep}件 → 確定を` : `📩 ヘブン予約 ${n}件${err ? "（止まったもの あり）" : ""}`;
   if($("hnBg")) hnListPaint();
 }
 function hnOpen(){
@@ -34,12 +37,13 @@ function hnListPaint(){
     <h2>📩 ヘブンネット予約（サクラムーン）</h2>
     <div class="hint">ロボットが5分ごとにヘブンを見て、新しい予約をここに出します。「受付に入れる」→ 中身を確認して登録 → 返信の文の下の「💬 ヘブンで返信して確定」</div>
     <div style="display:flex;gap:6px;margin:8px 0"><button type="button" class="btn btn-ghost btn-sm" onclick="hnPollNow()">🔄 今すぐヘブンを見る</button></div>
-    <div class="hnlist">${HN_ROWS.length ? HN_ROWS.map(hnRowHtml).join("") : "新しい予約はありません。"}</div></div>`;
+    <div class="hnlist">${HN_ROWS.length ? HN_ROWS.map(hnRowHtml).join("") : "新しい予約はありません。"}</div>
+    <div style="margin-top:12px;border-top:1px dashed #ccc;padding-top:8px"><button type="button" class="btn btn-ghost btn-sm" onclick="hnImapPing()">✉ ためし：ロボットがメールのサーバーにつなげるか</button><div id="hnImapRes" class="hint"></div></div></div>`;
 }
 function hnRowHtml(r){
   const d = r.detail || {}, res = r.result || {};
   const ng = d.ngCustomerFlg || d.ourNgCustomerFlg;
-  const did = [res.chat && "💬 チャット済", res.fix && "✔ 確定済", res.lana && "🐰 ラナ登録済"].filter(Boolean).join("・");
+  const did = [res.chat && "💬 チャット済", res.lana && "🐰 ラナ登録済", res.replied && !res.fix && `<b style="color:#1E7A3C">💬 お客さんから返事が来ました（${hnHm(res.replied.at)}）</b>`, res.fix && "✔ 確定済"].filter(Boolean).join("・");
   return `<div class="hnrow${r.status === "error" ? " err" : ""}">
     <div class="hnh"><b>${esc(hnWhenText(d))}</b>　${esc(d.girl_name || "")}　${esc(String(d.course_basic_time || ""))}分　<span class="hnst">${HN_ST[r.status] || r.status}</span></div>
     <div class="hns">${esc(d.customer_name || "")} 様${d.price_list_name ? "・" + esc(d.price_list_name) : ""}${ng ? `　<b style="color:#c0392b">🚫 NG顧客</b>` : ""}</div>
@@ -93,7 +97,7 @@ function hnBarPaint(){
   if(!HN_CUR){ if(bar) bar.remove(); return; }
   if(!bar){ bar = document.createElement("div"); bar.id = "hnBar"; bar.className = "hnbar"; wrap.appendChild(bar); }
   const res = HN_CUR.result || {}, d = HN_CUR.detail || {};
-  const did = [res.chat && "💬 チャット済", res.lana && "🐰 ラナ登録済", res.fix && "✔ 確定済"].filter(Boolean).join("・");
+  const did = [res.chat && "💬 チャット済", res.lana && "🐰 ラナ登録済", res.replied && !res.fix && `<b style="color:#1E7A3C">💬 お客さんから返事が来ました（${hnHm(res.replied.at)}）</b>`, res.fix && "✔ 確定済"].filter(Boolean).join("・");
   const btn = !res.chat
     ? `<button type="button" class="btn btn-primary" onclick="hnReply('send')" ${HN_BUSY ? "disabled" : ""}>💬 ヘブンでチャットを送る（ラナにも登録）</button>
        <div class="hint">上の返信の文を、ロボットがヘブンのチャットでお客さんに送って、ラナの受付台帳に簡単受付で同じ時間を登録します。<b>確定はまだしません</b>（お客さんから返事が来たら、下に出る「✔ 確定」を押す）</div>`
@@ -123,10 +127,20 @@ let HN_KEEP_CUR = false;
 { const __ofHn = openForm; openForm = function(){ if(!HN_KEEP_CUR) HN_CUR = null; const r = __ofHn.apply(this, arguments); try{ hnBarPaint(); }catch(e){} return r; }; }
 document.head.insertAdjacentHTML("beforeend", `<style>
   .hnfab{position:fixed;left:50%;transform:translateX(-50%);bottom:72px;z-index:960;background:#E8F4FF;border:2px solid #4A90D9;color:#1B4F8A;font-weight:800;font-size:15px;border-radius:99px;padding:10px 18px;box-shadow:0 4px 14px rgba(0,0,0,.15);cursor:pointer}
-  .hnfab.err{background:#FFF1F1;border-color:#D92D20;color:#B42318}
+  .hnfab.err{background:#FFF1F1;border-color:#D92D20;color:#B42318} .hnfab.rep{background:#E6F6EE;border-color:#1E7A3C;color:#14532D;animation:hnpulse 1.6s infinite} @keyframes hnpulse{50%{box-shadow:0 0 0 8px rgba(30,122,60,.15)}}
   .hnlist{display:grid;gap:8px} .hnrow{border:1.5px solid #CFE3F7;border-radius:12px;padding:8px 10px;background:#F8FBFF} .hnrow.err{border-color:#F3B4B4;background:#FFF7F7}
   .hnh{font-size:15px} .hns{font-size:13px;color:var(--sub)} .hnst{font-size:12px;background:#fff;border-radius:99px;padding:1px 8px;border:1px solid #ddd}
   .hnerr{font-size:13px;color:#B42318;font-weight:700}
   .hnbar{margin-top:10px;padding:10px 12px;border:2px solid #4A90D9;border-radius:14px;background:#F2F8FF;display:grid;gap:6px} .hnbar-h{font-weight:800;color:#1B4F8A}
 </style>`);
 setTimeout(hnLoad, 3000); setInterval(hnLoad, 60000);
+// ✉ ためし（12/19）：ロボットが IMAP（993番）につなげるか。ログインはしない（あいさつの1行を読むだけ）
+async function hnImapPing(){
+  const el = $("hnImapRes"); el.textContent = "ためしています…";
+  const out = [];
+  for(const host of ["imap.gmail.com", prompt("お店の info@ のメールの「受信サーバー」の名前（サンダーバードのアカウント設定 → サーバー設定 → サーバー名）。わからなければ空でOK", "") || ""].filter(Boolean)){
+    try{ const { data, error } = await sb.functions.invoke("hp-shift-sync", { body: { action: "imap_ping", host } }); const r = error ? { ok: false, error: error.message } : (data || {}); out.push(`${host}：${r.ok ? "✅ つなげました" : "❌ " + (r.error || r.greeting || "だめ")}`); }
+    catch(e){ out.push(`${host}：❌ ${e.message || e}`); }
+    el.textContent = out.join("　／　");
+  }
+}
