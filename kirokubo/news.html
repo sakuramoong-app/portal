@@ -10,6 +10,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/portal/session_guard.js"></script><!-- 退勤時刻で自動ログアウト -->
 <script src="kb_common.js?v=37"></script>
+<script src="deco_lines.js?v=1"></script>
 <style>
   body{font-size:14.5px;}
   .wrap{max-width:1150px;}
@@ -75,6 +76,7 @@
   .tpdeco{display:inline-flex;align-items:center} .tpx{border:none;background:none;color:#b88;cursor:pointer;font-size:11px}
   .decofab{position:fixed;right:16px;bottom:16px;width:48px;height:48px;border-radius:50%;border:none;background:#d6336c;color:#fff;font-size:24px;box-shadow:0 3px 10px rgba(0,0,0,.25);cursor:pointer;z-index:50}
   .decopop{position:fixed;right:16px;bottom:74px;width:min(360px,calc(100vw - 32px));max-height:50vh;overflow:auto;background:#fff;border:1.5px solid var(--line);border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.2);padding:10px;z-index:50}
+  .decosec{margin:0 0 8px} .decosh{font-weight:800;font-size:12.5px;color:#8a5a6a;margin:2px 0 4px;display:flex;gap:6px;align-items:center} .decorand{display:grid;gap:4px} .decorow{display:flex;gap:4px;align-items:center} .decorow .tpchip{text-align:left;white-space:pre-wrap;word-break:break-all}
   .decoh{display:flex;gap:6px;align-items:center;font-weight:900;margin-bottom:8px} .decoh button{margin-left:auto;border:none;background:none;font-size:16px;cursor:pointer}
   .hvqday{font-weight:900;margin:10px 0 4px;color:#d6336c}
   .evcal summary{cursor:pointer} .evt{width:100%;border-collapse:collapse;font-size:13px}
@@ -173,7 +175,7 @@
       <div class="card"><h2 id="tpListH">📚 保管している文</h2><div id="tpList" class="leg">読み込み中…</div></div>
       <div class="card frm" id="tpEdit"></div>
       <div class="card"><h2>🔗 ヘブンのURLコピー <small class="leg">（押すとコピー）</small></h2>
-        <div class="slrow">お店 <select id="tuShop" onchange="tuPaint()"><option value="sakuramoon">ヘブン サクラムーン</option><option value="lana">ヘブン ラナ</option></select></div>
+        <div class="slrow">お店 <select id="tuShop" onchange="tuPaint();tuAuto()"><option value="sakuramoon">ヘブン サクラムーン</option><option value="lana">ヘブン ラナ</option></select></div>
         <div id="tuMenu" class="tpchips" style="margin-top:8px"></div>
         <div class="slrow" style="margin-top:10px">女の子 <select id="tuGirl" style="min-width:160px"><option value="">（読みこむと選べます）</option></select>
           <button class="btn btn-sm btn-ghost" onclick="tuLoadGirls()">🔄 ヘブンから読む</button></div>
@@ -181,7 +183,7 @@
       </div>
       <div class="card"><h2>😀 絵文字・装飾・区切り線 <small class="leg">（押すとコピー。右下の「😀」でいつでも小窓で出せます）</small></h2>
         <div id="tpDeco" class="tpchips"></div>
-        <div class="slrow" style="margin-top:10px"><input type="text" id="tdName" placeholder="名前（例：区切り線 ハート）" style="max-width:200px"><input type="text" id="tdBody" placeholder="中身（絵文字・AA・線）" style="max-width:320px"><button class="btn btn-sm btn-primary" onclick="tdAdd()">＋ 足す</button></div>
+        <div class="slrow" style="margin-top:10px"><select id="tdCat"><option value="">（自動で分ける）</option><option value="emoji">😀 絵文字</option><option value="kao">顔文字</option><option value="line">━ 区切り線</option></select><input type="text" id="tdName" placeholder="名前（例：区切り線 ハート）" style="max-width:200px"><input type="text" id="tdBody" placeholder="中身（絵文字・AA・線）" style="max-width:320px"><button class="btn btn-sm btn-primary" onclick="tdAdd()">＋ 足す</button></div>
       </div>
     </div>
     <button id="decoFab" class="decofab" onclick="decoToggle()" title="絵文字・装飾の小窓">😀</button>
@@ -638,7 +640,7 @@ async function tpLoad(){
     if(r.error) throw r.error;
     TP_ROWS = r.data || [];
   }catch(e){ $("tpList").innerHTML = `<span class="ng">読めませんでした：${esc(e.message || e)}</span>（SQL 1060 を Run してください）`; return; }
-  tpPaint(); tdPaint();
+  tpPaint(); tdPaint(); try{ hvqTplOpts(); }catch(e){}
 }
 function tpPaint(){
   $("tpKinds").innerHTML = TP_KINDS.map(([k, l]) => `<button class="${k === TP_KIND ? "on" : ""}" onclick="tpKind('${k}')">${l}</button>`).join("");
@@ -699,19 +701,58 @@ async function tpMove(id, d){
   await tpLoad();
 }
 // 😀 装飾
-function decoChips(ins){ return TP_ROWS.filter(r => r.kind === "deco").map(r => `<button class="tpchip" title="${esc(r.title)}" onclick="decoUse(${r.id},${ins ? 1 : 0})">${esc(r.body)}</button>`).join("") || `<span class="leg">まだありません</span>`; }
-function tdPaint(){ $("tpDeco").innerHTML = TP_ROWS.filter(r => r.kind === "deco").map(r => `<span class="tpdeco"><button class="tpchip" title="${esc(r.title)}" onclick="decoUse(${r.id},0)">${esc(r.body)}</button><button class="tpx" title="消す" onclick="tpDel(${r.id})">✕</button></span>`).join("") || `<span class="leg">まだありません</span>`;
-  if($("decoPop").style.display !== "none") $("decoPopList").innerHTML = decoChips(true); }
-function decoUse(id, ins){
-  const r = TP_ROWS.find(x => x.id === id); if(!r) return;
-  tpCopy(r.body, "📋 " + r.body + " をコピーしました");
-  const el = DECO_FOCUS; if(ins && el && document.body.contains(el)){ const a = el.selectionStart ?? el.value.length, b = el.selectionEnd ?? a; el.value = el.value.slice(0, a) + r.body + el.value.slice(b); el.selectionStart = el.selectionEnd = a + r.body.length; el.focus(); el.dispatchEvent(new Event("input")); }
+// 12/19 店長：絵文字・顔文字・区切り線に分ける（store 欄に emoji / kao / line。空なら中身から見分ける）・↑↓で並べかえ・🎲 ランダム区切り線
+const DECO_CATS = [["emoji", "😀 絵文字"], ["kao", "(◍•ᴗ•◍) 顔文字"], ["line", "━ 区切り線"]];
+function decoCat(r){
+  if(["emoji", "kao", "line"].includes(r.store)) return r.store;
+  if(/顔文字/.test(r.title || "")) return "kao";
+  if(/区切り|見出し|線/.test(r.title || "") || [...String(r.body || "")].length >= 6) return "line";
+  return "emoji";
 }
-function decoToggle(open){ const p = $("decoPop"), show = open === true || p.style.display === "none"; p.style.display = show ? "" : "none"; if(show){ if(!TP_ROWS.length) tpLoad(); $("decoPopList").innerHTML = decoChips(true); } }
+function decoRows(cat){ return TP_ROWS.filter(r => r.kind === "deco" && decoCat(r) === cat).sort((a, b) => (a.sort || 0) - (b.sort || 0) || a.id - b.id); }
+let DECO_RAND = [];
+function decoRandPick(){ const L = window.DECO_LINES || []; const s = new Set(); while(L.length && s.size < Math.min(6, L.length)) s.add(L[Math.floor(Math.random() * L.length)]); DECO_RAND = [...s]; }
+function decoRandHtml(ins){
+  if(!(window.DECO_LINES || []).length) return "";
+  if(!DECO_RAND.length) decoRandPick();
+  return `<div class="decosec"><div class="decosh">🎲 ランダム区切り線 <button type="button" class="btn btn-sm btn-ghost" onclick="decoRandPick();decoRepaint()">🎲 ほかのを出す</button></div>
+    <div class="decorand">${DECO_RAND.map((t, i) => `<div class="decorow"><button class="tpchip" onclick="decoUseText(DECO_RAND[${i}],${ins ? 1 : 0})">${esc(t)}</button>${CAN ? `<button class="tpx" title="区切り線に保存" onclick="decoSaveRand(${i})">⭐保存</button>` : ""}</div>`).join("")}</div></div>`;
+}
+function decoChips(ins){
+  return DECO_CATS.map(([c, l]) => { const rs = decoRows(c);
+    return `<div class="decosec"><div class="decosh">${l}</div><div class="tpchips">${rs.map(r => `<button class="tpchip" title="${esc(r.title)}" onclick="decoUse(${r.id},${ins ? 1 : 0})">${esc(r.body)}</button>`).join("") || `<span class="leg">まだありません</span>`}</div></div>`; }).join("") + decoRandHtml(ins);
+}
+function tdPaint(){
+  $("tpDeco").innerHTML = DECO_CATS.map(([c, l]) => { const rs = decoRows(c);
+    return `<div class="decosec"><div class="decosh">${l}</div><div class="tpchips">${rs.map((r, i) => `<span class="tpdeco"><button class="tpchip" title="${esc(r.title)}" onclick="decoUse(${r.id},0)">${esc(r.body)}</button>${CAN ? `<button class="tpx" title="前へ" ${i ? "" : "disabled"} onclick="decoMove(${r.id},-1)">◀</button><button class="tpx" title="うしろへ" ${i < rs.length - 1 ? "" : "disabled"} onclick="decoMove(${r.id},1)">▶</button><button class="tpx" title="消す" onclick="tpDel(${r.id})">✕</button>` : ""}</span>`).join("") || `<span class="leg">まだありません</span>`}</div></div>`; }).join("") + decoRandHtml(false);
+  decoRepaint();
+}
+function decoRepaint(){ if($("decoPop").style.display !== "none") $("decoPopList").innerHTML = decoChips(true); if($("tpDeco") && $("tpDeco").querySelector(".decorand")){ const old = $("tpDeco").querySelector(".decorand").closest(".decosec"); old.outerHTML = decoRandHtml(false); } }
+function decoUseText(t, ins){
+  tpCopy(t, "📋 " + t + " をコピーしました");
+  const el = DECO_FOCUS; if(ins && el && document.body.contains(el) && !el.readOnly){ const a = el.selectionStart ?? el.value.length, b = el.selectionEnd ?? a; el.value = el.value.slice(0, a) + t + el.value.slice(b); el.selectionStart = el.selectionEnd = a + t.length; el.focus(); el.dispatchEvent(new Event("input")); }
+}
+function decoUse(id, ins){ const r = TP_ROWS.find(x => x.id === id); if(r) decoUseText(r.body, ins); }
+function decoToggle(open){ const p = $("decoPop"), show = open === true || p.style.display === "none"; p.style.display = show ? "" : "none"; if(show){ if(!TP_ROWS.length) tpLoad().then(() => { $("decoPopList").innerHTML = decoChips(true); }); $("decoPopList").innerHTML = decoChips(true); } }
+// どの欄でも：さいごに触った文の欄に入れる（インフォの本文・題・テンプレ・チャット予約…）
+document.addEventListener("focusin", e => { const t = e.target; if(t && (t.tagName === "TEXTAREA" || (t.tagName === "INPUT" && (t.type || "text") === "text")) && !t.closest("#decoPop")) DECO_FOCUS = t; });
+async function decoMove(id, d){
+  const r = TP_ROWS.find(x => x.id === id); if(!r) return;
+  const rs = decoRows(decoCat(r)), i = rs.indexOf(r), j = i + d; if(j < 0 || j >= rs.length) return;
+  rs.forEach((x, k) => x.sort = k * 10);   // 番号をふりなおしてから入れかえ
+  [rs[i].sort, rs[j].sort] = [rs[j].sort, rs[i].sort];
+  tdPaint();
+  try{ for(const x of rs) q(await sb.from("hp_msg_tpl").update({ sort: x.sort, store: decoCat(x) }).eq("id", x.id)); }catch(e){ toast("並べかえを保存できませんでした：" + (e.message || e)); }
+}
+async function decoAddRow(cat, title, body){
+  const mx = Math.max(0, ...decoRows(cat).map(r => r.sort || 0));
+  q(await sb.from("hp_msg_tpl").insert({ kind: "deco", store: cat, title, body, sort: mx + 10, created_by: KB.operatorName() }).select("id").single());
+}
+async function decoSaveRand(i){ const t = DECO_RAND[i]; if(!t) return; try{ await decoAddRow("line", "区切り線（ランダムから）", t); toast("⭐ 区切り線に保存しました"); await tpLoad(); }catch(e){ toast("保存できませんでした：" + (e.message || e)); } }
 async function tdAdd(){
   const t = $("tdName").value.trim(), b = $("tdBody").value; if(!b.trim()){ toast("中身を入れてください"); return; }
-  const mx = Math.max(0, ...TP_ROWS.filter(r => r.kind === "deco").map(r => r.sort || 0));
-  q(await sb.from("hp_msg_tpl").insert({ kind: "deco", title: t, body: b, sort: mx + 1, created_by: KB.operatorName() }).select("id").single());
+  const cat = $("tdCat") ? $("tdCat").value : "";
+  await decoAddRow(cat || decoCat({ title: t, body: b }), t, b);
   $("tdName").value = ""; $("tdBody").value = ""; await tpLoad();
 }
 // 🔗 URLコピー
@@ -726,8 +767,12 @@ function tuGirlPaint(){
   const sh = $("tuShop").value, gid = $("tuGirl").value, base = HV_PUB[sh];
   if(!gid){ $("tuGirlBtns").innerHTML = ""; return; }
   const nm = ($("tuGirl").selectedOptions[0] || {}).textContent || "";
-  $("tuGirlBtns").innerHTML = [["👤 プロフ", ""], ["📷 写メ日記", "diary/"], ["🎥 動画", "movie/"]].map(([l, p]) => `<button class="tpchip" onclick="tpCopy('${base}girlid-${gid}/${p}','📋 ${esc(nm)} の ${l.slice(2)} のURLをコピーしました')">${l}</button>`).join("");
+  // 12/19 店長：キャストごとに 出勤・女の子・写メ日記・動画（＋口コミ）。出勤はプロフの「出勤」の所（#m_shukkin）
+  const url = p => p === "REV" ? `${base}reviews/?girlid=${gid}` : `${base}girlid-${gid}/${p}`;
+  $("tuGirlBtns").innerHTML = [["📅 出勤", "#m_shukkin"], ["👤 女の子（プロフ）", ""], ["📷 写メ日記", "diary/"], ["🎥 動画", "movie/"], ["💬 口コミ", "REV"]].map(([l, p]) => `<button class="tpchip" onclick="tpCopy('${url(p)}','📋 ${esc(nm).replace(/'/g, "")} の ${l.slice(2)} のURLをコピーしました')">${l}</button>`).join("");
 }
+let TU_AUTO = {};   // 開いたら女の子の一覧を自動で読む（お店ごとに1回）
+function tuAuto(){ const sh = $("tuShop").value; if(!TU_GIRLS[sh] && !TU_AUTO[sh]){ TU_AUTO[sh] = true; tuLoadGirls(); } }
 async function tuLoadGirls(){
   const sh = $("tuShop").value; toast("ヘブンから読んでいます…");
   const r = await hpFn({ action: "hv_girls", shop: sh });
@@ -792,11 +837,19 @@ function hvqForm(){
   return `<div class="slrow">お店 <select id="hvqShop" onchange="hvqShopChg()">${Object.keys(TP_SHOP).map(s => `<option value="${s}"${s === sh ? " selected" : ""}>ヘブン ${TP_SHOP[s]}</option>`).join("")}</select>
       送り先 <select id="hvqList2">${HVQ_LISTS[sh].map(([id, n]) => `<option value="${id}">${esc(n)}</option>`).join("")}</select></div>
     <div class="slrow" style="margin-top:6px">日 <input type="date" id="hvqDate" style="max-width:150px"> 時刻 <select id="hvqTime">${times.map(t => `<option${t === "18:00" ? " selected" : ""}>${t}</option>`).join("")}</select>
-      テンプレから <select id="hvqTpl" onchange="hvqUseTpl()"><option value="">（えらぶと下に入ります）</option>${tpls.map(r => `<option value="${r.id}">${esc(r.title || r.body.slice(0, 20))}</option>`).join("")}</select></div>
+      テンプレから <select id="hvqTpl" onchange="hvqUseTpl()" onfocus="hvqTplOpts()"><option value="">（えらぶと下に入ります）</option>${tpls.map(r => `<option value="${r.id}">${esc(r.title || r.body.slice(0, 20))}</option>`).join("")}</select></div>
     <textarea id="hvqMsg" rows="6" style="width:100%;margin-top:6px" placeholder="送るメッセージ（1000文字まで）" oninput="hvqCnt()" onfocus="DECO_FOCUS=this"></textarea><div class="leg" id="hvqCnt"></div>
     <div class="acts"><button class="btn btn-primary" onclick="hvqAdd()">📅 予約に足す</button><button class="btn" onclick="hvqNow()">⚡ 今すぐ空いた枠に入れる</button></div>`;
 }
 function hvqShopChg(){ const sh = $("hvqShop").value, msg = $("hvqMsg").value, d = $("hvqDate").value, t = $("hvqTime").value; $("hvqForm").innerHTML = hvqForm(); $("hvqShop").value = sh; $("hvqMsg").value = msg; $("hvqDate").value = d; $("hvqTime").value = t; hvqCnt(); }
+// 12/19 店長：「テンプレから」＝下の「📚 保管している文」（ヘブンチャット）。あとで足した文も出るように、開くたび・保存のたびに作りなおす
+function hvqTplOpts(){
+  const el = $("hvqTpl"); if(!el) return;
+  const sh = $("hvqShop") ? $("hvqShop").value : "sakuramoon", v = el.value;
+  const tpls = TP_ROWS.filter(r => r.kind === "chat" && (!r.store || r.store === sh));
+  el.innerHTML = `<option value="">（えらぶと下に入ります・${tpls.length}こ）</option>` + tpls.map(r => `<option value="${r.id}">${esc(r.title || r.body.slice(0, 20))}${r.store ? "" : "（どちらでも）"}</option>`).join("");
+  el.value = tpls.some(r => String(r.id) === v) ? v : "";
+}
 function hvqUseTpl(){ const r = TP_ROWS.find(x => x.id === Number($("hvqTpl").value)); if(r){ $("hvqMsg").value = r.body; hvqCnt(); } }
 function hvqCnt(){ const n = tpLen($("hvqMsg").value); $("hvqCnt").innerHTML = `<span class="${n > 1000 ? "ng" : ""}">${n} / 1000文字</span>`; }
 function hvqPaint(){
@@ -842,7 +895,7 @@ async function hvqCancel(id){
   await hvqLoad();
 }
 let tpInited = false;
-function tpInit(){ if(tpInited) return; tpInited = true; tuPaint(); tpLoad(); }
+function tpInit(){ if(tpInited) return; tpInited = true; tuPaint(); tpLoad(); setTimeout(tuAuto, 800); }
 let slInited = false;
 function slInit(){
   if(slInited) return; slInited = true;
