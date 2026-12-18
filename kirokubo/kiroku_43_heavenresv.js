@@ -1,11 +1,11 @@
 /* 📩 ヘブンネット予約 → 記録簿（2026/12/19 店長）
    ・ロボットが5分ごとにサクラムーンのヘブン予約管理を見て、新しい予約を hp_heaven_resv（SQL 1063）に入れる
    ・記録簿の下のまんなか「📩 ヘブン予約 N件」（左下はポータル・ダークモード・通知があるので 12/19）→ 一覧 →「受付に入れる」＝受付の画面に中身が入る（メールを貼ったときと同じしくみ）
-   ・内勤が確認して登録 → 返信の文の下の「💬 ヘブンで返信して確定」
-     ＝ロボットがお客さんにチャット（この返信の文）→ ヘブンの予約を確定 → ラナに簡単受付で同じ時間を登録
-   ・とちゅうで止まったら、もう一度押すと、できていないところから */
+   ・内勤が確認して登録 → 返信の文の下の「💬 ヘブンでチャットを送る」＝ロボットがお客さんにチャット（この返信の文）→ ラナに簡単受付で同じ時間を登録
+   ・お客さんから返事が来たら「✔ 返事が来た → 確定」＝ヘブンの予約を確定（12/19 店長：確定はお客さんの返事のあと、というルール）
+   ・とちゅうで止まったら、もう一度押すと、できていないところから（チャットは2回送らない） */
 let HN_ROWS = [], HN_CUR = null, HN_BUSY = false;
-const HN_ST = { new: "🆕 まだ", taken: "⏳ とちゅう", error: "⚠️ 止まった", done: "✅ できた", skip: "使わない" };
+const HN_ST = { new: "🆕 まだ", taken: "⏳ 返事まち", error: "⚠️ 止まった", done: "✅ できた", skip: "使わない" };
 async function hnLoad(){
   try{ HN_ROWS = q(await sb.from("hp_heaven_resv").select("*").in("status", ["new", "taken", "error"]).order("created_at", { ascending: true }).range(0, 199)) || []; }
   catch(e){ console.warn("hnLoad", e); }
@@ -46,6 +46,7 @@ function hnRowHtml(r){
     ${did ? `<div class="hns">${did}</div>` : ""}
     ${res.error || res.lanaError ? `<div class="hnerr">⚠️ ${esc(res.error || res.lanaError)}</div>` : ""}
     <div style="display:flex;gap:6px;margin-top:4px"><button type="button" class="btn btn-primary btn-sm" onclick="hnTake('${esc(r.resv_id)}')">受付に入れる</button>
+      ${(r.result || {}).chat && !(r.result || {}).fix ? `<button type="button" class="btn btn-sm" style="background:#1E7A3C;color:#fff" onclick="hnReply('fix','${esc(r.resv_id)}')">✔ 返事が来た → 確定</button>` : ""}
       ${r.status === "new" ? `<button type="button" class="btn btn-ghost btn-sm" onclick="hnSkip('${esc(r.resv_id)}')">使わない</button>` : ""}</div></div>`;
 }
 // ヘブンの予約の中身 → メールを貼ったときと同じ形（mailApply にわたす）
@@ -71,7 +72,7 @@ async function hnTake(id){
   try{ mailApply(hnToMail(r)); }catch(e){ toast("受付に入れられませんでした：" + (e.message || e)); }
   if(!r.taken_by){ try{ q(await sb.from("hp_heaven_resv").update({ taken_by: KB.operatorName() || "", updated_at: new Date().toISOString() }).eq("resv_id", id)); }catch(e){} }
   hnBarPaint();
-  toast("📩 ヘブンの予約を受付に入れました。確認して登録 → 返信の文の下の「💬 ヘブンで返信して確定」");
+  toast("📩 ヘブンの予約を受付に入れました。確認して登録 → 返信の文の下の「💬 ヘブンでチャットを送る」");
 }
 async function hnSkip(id){
   if(!confirm("この予約は記録簿では使いませんか？（一覧から消えます。ヘブンには何もしません）")) return;
@@ -85,30 +86,35 @@ async function hnPollNow(){
   catch(e){ toast("❌ " + (e.message || e)); }
   HN_BUSY = false; await hnLoad();
 }
-// 返信の文の下：💬 ヘブンで返信して確定
+// 返信の文の下：① 💬 ヘブンでチャットを送る（＋ラナに登録）→ お客さんから返事が来たら ② ✔ ヘブンで確定（12/19 店長のルール）
 function hnBarPaint(){
   const wrap = $("netReplyWrap"); if(!wrap) return;
   let bar = $("hnBar");
   if(!HN_CUR){ if(bar) bar.remove(); return; }
   if(!bar){ bar = document.createElement("div"); bar.id = "hnBar"; bar.className = "hnbar"; wrap.appendChild(bar); }
   const res = HN_CUR.result || {}, d = HN_CUR.detail || {};
-  const did = [res.chat && "💬 チャット済", res.fix && "✔ 確定済", res.lana && "🐰 ラナ登録済"].filter(Boolean).join("・");
-  bar.innerHTML = `<div class="hnbar-h">📩 ヘブンネット予約（${esc(hnWhenText(d))} ${esc(d.girl_name || "")}）</div>
-    <button type="button" class="btn btn-primary" onclick="hnReply()" ${HN_BUSY ? "disabled" : ""}>💬 ヘブンで返信して確定（ラナにも登録）</button>
-    <div class="hint">上の返信の文を、ロボットがヘブンのチャットでお客さんに送る → ヘブンの予約を「確定」→ ラナの受付台帳に簡単受付で登録します</div>
+  const did = [res.chat && "💬 チャット済", res.lana && "🐰 ラナ登録済", res.fix && "✔ 確定済"].filter(Boolean).join("・");
+  const btn = !res.chat
+    ? `<button type="button" class="btn btn-primary" onclick="hnReply('send')" ${HN_BUSY ? "disabled" : ""}>💬 ヘブンでチャットを送る（ラナにも登録）</button>
+       <div class="hint">上の返信の文を、ロボットがヘブンのチャットでお客さんに送って、ラナの受付台帳に簡単受付で同じ時間を登録します。<b>確定はまだしません</b>（お客さんから返事が来たら、下に出る「✔ 確定」を押す）</div>`
+    : !res.fix ? `<button type="button" class="btn btn-primary" style="background:#1E7A3C" onclick="hnReply('fix')" ${HN_BUSY ? "disabled" : ""}>✔ お客さんから返事が来た → ヘブンで確定</button>
+       <div class="hint">ヘブンのチャットでお客さんの返事を見てから押してください。ヘブンの予約を「確定」にします${res.lana ? "" : "（ラナの登録もやりなおします）"}</div>`
+    : `<div class="hns">✅ ぜんぶ終わりました</div>`;
+  bar.innerHTML = `<div class="hnbar-h">📩 ヘブンネット予約（${esc(hnWhenText(d))} ${esc(d.girl_name || "")}）</div>${btn}
     ${did ? `<div class="hns">${did}</div>` : ""}${res.error || res.lanaError ? `<div class="hnerr">⚠️ ${esc(res.error || res.lanaError)}</div>` : ""}`;
 }
-async function hnReply(){
-  const r = HN_CUR; if(!r || HN_BUSY) return;
-  const msg = ($("netReply") && $("netReply").value || "").trim();
-  if(!(r.result || {}).chat && !msg){ toast("返信の文が空です"); return; }
-  if(!confirm(`この返信の文を、ヘブンのチャットでお客さん（${(r.detail || {}).customer_name || ""} 様）に送って、予約を確定にします。\nそのあとラナにも登録します。いいですか？`)) return;
-  HN_BUSY = true; hnBarPaint(); toast("ロボットがヘブンで送っています…（1分くらい）");
+async function hnReply(mode, id){
+  const r = id ? HN_ROWS.find(x => x.resv_id === id) : HN_CUR; if(!r || HN_BUSY) return;
+  const fix = mode === "fix", nm = (r.detail || {}).customer_name || "";
+  const msg = fix ? "" : ($("netReply") && $("netReply").value || "").trim();
+  if(!fix && !(r.result || {}).chat && !msg){ toast("返信の文が空です"); return; }
+  if(!confirm(fix ? `お客さん（${nm} 様）から返事が来ましたか？\nヘブンの予約を「確定」にします。` : `この返信の文を、ヘブンのチャットでお客さん（${nm} 様）に送ります。\nそのあとラナにも登録します（確定はまだしません）。いいですか？`)) return;
+  HN_BUSY = true; hnBarPaint(); toast(fix ? "ロボットがヘブンで確定にしています…（30秒くらい）" : "ロボットがヘブンで送っています…（1分くらい）");
   let x = {};
-  try{ const { data, error } = await sb.functions.invoke("hp-shift-sync", { body: { action: "hn_reply", id: r.resv_id, message: msg, by: KB.operatorName() } }); x = error ? { ok: false, error: error.message } : (data || {}); }
+  try{ const { data, error } = await sb.functions.invoke("hp-shift-sync", { body: { action: "hn_reply", mode: fix ? "fix" : "send", id: r.resv_id, message: msg, by: KB.operatorName() } }); x = error ? { ok: false, error: error.message } : (data || {}); }
   catch(e){ x = { ok: false, error: e.message || String(e) }; }
   HN_BUSY = false;
-  toast(x.ok ? "✅ チャットを送って確定にしました（ラナにも登録しました）" : "❌ " + (x.error || "できませんでした"));
+  toast(x.ok ? (fix ? "✅ ヘブンで確定にしました" : "✅ チャットを送りました（ラナにも登録しました）。お客さんの返事を待って「✔ 確定」") : "❌ " + (x.error || "できませんでした"));
   try{ const f = q(await sb.from("hp_heaven_resv").select("*").eq("resv_id", r.resv_id).maybeSingle()); if(f && HN_CUR && HN_CUR.resv_id === r.resv_id) HN_CUR = f; }catch(e){}
   hnBarPaint(); hnLoad();
 }
