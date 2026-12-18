@@ -136,8 +136,10 @@
         <div class="slrow"><b>お店</b> <span id="slStores"></span>
           <button class="btn btn-sm btn-ghost" onclick="slCheck('g')">サクラG 5店</button><button class="btn btn-sm btn-ghost" onclick="slCheck('all')">ぜんぶ</button><button class="btn btn-sm btn-ghost" onclick="slCheck('none')">はずす</button></div>
         <div class="slrow"><b>どこに</b> <label><input type="checkbox" id="slPc" checked> 💻 PC</label> <label><input type="checkbox" id="slSmt" checked> 📱 スマホ</label> <span class="leg" style="margin:0">（スマホにもPCと同じ画像をそのまま入れます）</span></div>
-        <div class="acts"><button class="btn btn-primary" onclick="slRun()">🚀 チェックした店に入れる</button></div>
+        <div class="acts"><button class="btn btn-primary" onclick="slRun()">🚀 チェックした店に今すぐ入れる</button>
+          <span style="margin-left:8px">または</span> <input type="datetime-local" id="slAtTime" style="max-width:230px"> <button class="btn btn-primary" style="background:#1f5fa8" onclick="slJobSave()">⏰ この日時で予約する</button></div>
         <div id="slRes" class="res"></div></div>
+      <div class="card"><h2>⏰ スライダーの予約</h2><p class="leg" style="margin:0 0 6px">時間になったら、ロボットが1か所ずつ入れていきます（1か所30秒〜1分。5店×PC・スマホなら10分くらい）。</p><div id="slJobs" class="leg">読み込み中…</div></div>
       <div class="card"><h2>📋 今の並び（並べかえ・消す・リンク）</h2>
         <div class="slrow">お店 <select id="slLStore"></select> <select id="slLDev"><option value="pc">💻 PC</option><option value="smt">📱 スマホ</option></select>
           <button class="btn btn-sm btn-primary" onclick="slLoad()">👀 読む</button><span class="leg" style="margin:0">読むだけ（何も変わりません）</span></div>
@@ -151,6 +153,7 @@
         <div class="acts"><button class="btn" id="hdPeekBtn" onclick="hdPeek()">🔎 ためし（管理画面を開くだけ・入れない）</button><span id="hdPeekRes" class="res"></span></div>
       </div>
       <div class="card frm"><h2>➕ 新しく予約する</h2>
+        <div class="paste">📋 画像をコピーして、この画面で <b>Ctrl＋V</b>（大きさで 💻PC・📱スマホ を自動で分けます）</div>
         <div class="hdgrid">
           <div><label class="k">💻 PC画像（1280×450）</label><input type="file" id="hdPc" accept="image/jpeg,image/png,image/gif" onchange="hdPick('pc')"><div id="hdPcInfo" class="leg"></div><img id="hdPcImg" class="hdprev" alt=""></div>
           <div><label class="k">📱 スマホ画像（600×400）</label><input type="file" id="hdSp" accept="image/jpeg,image/png,image/gif" onchange="hdPick('sp')"><div id="hdSpInfo" class="leg"></div><img id="hdSpImg" class="hdprev" alt=""></div>
@@ -531,8 +534,8 @@ function hdNextFirst(){ // 来月1日 12:00（日本時間）
   return `${y}-${pad(m)}-01T12:00`;
 }
 function hdImgSize(f){ return new Promise(ok => { const u = URL.createObjectURL(f), im = new Image(); im.onload = () => { ok([im.naturalWidth, im.naturalHeight, u]); }; im.onerror = () => ok([0, 0, u]); im.src = u; }); }
-async function hdPick(d){
-  const inp = $(d === "pc" ? "hdPc" : "hdSp"), f = inp.files && inp.files[0], info = $(d === "pc" ? "hdPcInfo" : "hdSpInfo"), img = $(d === "pc" ? "hdPcImg" : "hdSpImg");
+async function hdPick(d, fIn){
+  const inp = $(d === "pc" ? "hdPc" : "hdSp"), f = fIn || (inp.files && inp.files[0]), info = $(d === "pc" ? "hdPcInfo" : "hdSpInfo"), img = $(d === "pc" ? "hdPcImg" : "hdSpImg");
   HD_FILE[d] = null; info.innerHTML = ""; img.removeAttribute("src");
   if(!f) return;
   if(!/^image\/(jpeg|png|gif)$/.test(f.type)){ info.innerHTML = `<span class="ng">JPEG・PNG・GIF をえらんでください</span>`; inp.value = ""; return; }
@@ -541,6 +544,20 @@ async function hdPick(d){
   HD_FILE[d] = { f, w, h }; img.src = u;
   info.innerHTML = w === W && h === H ? `<span class="ok">✅ ${w}×${h}（ぴったり）</span>` : `<span class="ng">⚠️ ${w}×${h}（${W}×${H} ではありません）</span>`;
 }
+// 📋 12/19 店長：ヘッダー画像もコピペで。大きさで PC（1280×450）・スマホ（600×400）を自動で分ける
+async function hdPaste(f){
+  const [w, h] = await hdImgSize(f);
+  let d = w === HD_SIZE.pc[0] && h === HD_SIZE.pc[1] ? "pc" : w === HD_SIZE.sp[0] && h === HD_SIZE.sp[1] ? "sp" : "";
+  if(!d) d = HD_FILE.pc && !HD_FILE.sp ? "sp" : !HD_FILE.pc && HD_FILE.sp ? "pc" : (w / Math.max(h, 1) > 2 ? "pc" : confirm(`${w}×${h} の画像です。\nPC画像（1280×450）にしますか？\n（キャンセル＝スマホ画像 600×400 にする）`) ? "pc" : "sp");
+  $(d === "pc" ? "hdPc" : "hdSp").value = "";
+  await hdPick(d, f);
+  toast(`📋 ${d === "pc" ? "💻 PC画像" : "📱 スマホ画像"}に入れました`);
+}
+document.addEventListener("paste", e => {
+  if(TAB !== "header" || !CAN) return;
+  const it = [...((e.clipboardData || {}).items || [])].find(x => x.kind === "file" && /^image\//.test(x.type));
+  if(it){ e.preventDefault(); hdPaste(it.getAsFile()); }
+});
 async function hdLoad(){
   try{
     const r = await sb.from("hp_header_jobs").select("id,label,run_at,status,result,created_by,created_at,pc_type,sp_type").order("id", { ascending: false }).range(0, 49);
@@ -833,7 +850,66 @@ function slInit(){
   $("slLStore").innerHTML = SL_STORES.map(s => `<option value="${s}">${esc(SLABEL[s])}</option>`).join("");
   slOvLoad();   // 開いたら、8店の今のスライダーをまとめて読む
   slPaintMode();
+  if(!$("slAtTime").value) $("slAtTime").value = hdNextFirst();
+  slJobLoad();
 }
+// ⏰ スライダーの予約（12/19 店長・SQL 1064）：上の「新しい画像を入れる」と同じ中身を、日時を決めてロボットにまかせる
+let SL_JOBS = [];
+function slParams(){
+  const stores = [...document.querySelectorAll(".slSt:checked")].map(c => c.value);
+  const devs = [$("slPc").checked ? "pc" : "", $("slSmt").checked ? "smt" : ""].filter(Boolean);
+  if(!SL_FILE){ toast("先に画像を貼ってください（コピーして Ctrl＋V）"); return null; }
+  if(!stores.length){ toast("お店にチェックを入れてください"); return null; }
+  if(!devs.length){ toast("PC・スマホのどちらかにチェックを入れてください"); return null; }
+  const mode = (document.querySelector('input[name="slMode"]:checked') || {}).value, link = $("slLink").value.trim();
+  if(link && !/^(https?:\/\/|\/|[\w.-]+\.html?)/i.test(link)){ toast("リンクは https:// から入れてください"); return null; }
+  const op = mode === "insert" ? { kind: "insert", at: Number($("slAt").value) || 0, link } : { kind: "replace", no: Number($("slNo").value) || 0 };
+  if(mode !== "insert" && link) op.link = link;
+  if(mode !== "insert" && !(op.no >= 1 && op.no <= 12)){ toast("番号は1〜12です"); return null; }
+  const what = mode === "insert" ? (op.at ? `${op.at}番目に足す（うしろはずれます）` : "いちばん最後に足す") : `${op.no}番を差し替え`;
+  return { stores, devs, op, what, link };
+}
+async function slJobSave(){
+  if(!CAN || SL_BUSY) return;
+  const P = slParams(); if(!P) return;
+  const v = $("slAtTime").value; if(!v){ toast("入れる日時を入れてください"); return; }
+  const at = fromLocalInput(v);
+  if(Date.parse(at) < Date.now() - 60000){ toast("その日時はもう過ぎています"); return; }
+  if(!confirm(`${jstText(at)} に、${P.stores.map(s => SLABEL[s]).join("・")} の ${P.devs.map(slDevL).join("・")} のスライダーへ、この画像を「${P.what}」する予約をします。${P.link ? "\nリンク：" + P.link : ""}`)) return;
+  SL_BUSY = true;
+  try{
+    const b64 = await b64Of(SL_FILE);
+    const r = await sb.from("hp_slider_jobs").insert({ label: P.what, run_at: at, status: "scheduled", stores: P.stores, devs: P.devs, op: P.op, file_type: SL_FILE.type, file_b64: b64, created_by: KB.operatorName() || "" });
+    if(r.error) throw r.error;
+    toast("⏰ 予約しました"); await slJobLoad();
+  }catch(e){ toast("予約できませんでした：" + (e.message || e) + "（SQL 1064 を Run しましたか？）"); }
+  finally{ SL_BUSY = false; }
+}
+async function slJobLoad(){
+  try{ const r = await sb.from("hp_slider_jobs").select("id,label,run_at,status,stores,devs,op,result,created_by").order("id", { ascending: false }).range(0, 29); if(r.error) throw r.error; SL_JOBS = r.data || []; }
+  catch(e){ $("slJobs").innerHTML = `<span class="ng">読めませんでした：${esc(e.message || e)}</span>（SQL 1064 を Run してください）`; return; }
+  slJobPaint();
+}
+const SLJ_ST = { scheduled: "⏰ 予約", done: "✅ 入れた", error: "⚠️ 入れられない所あり", cancel: "やめた" };
+function slJobPaint(){
+  if(!SL_JOBS.length){ $("slJobs").innerHTML = "まだありません。"; return; }
+  $("slJobs").innerHTML = SL_JOBS.map(x => { const ps = (x.result || {}).pairs || {};
+    const each = (x.stores || []).flatMap(s => (x.devs || []).map(d => { const p = ps[s + ":" + d]; return `${esc(SLABEL[s] || s)} ${slDevL(d)}：${!p ? "まだ" : p.ok ? "✅" : "❌ " + esc(p.error || "") + (p.tries ? `（${p.tries}回目）` : "")}`; })).join("<br>");
+    return `<div class="hdrow"><div><span class="st ${x.status}">${SLJ_ST[x.status] || x.status}</span> <b>${esc(x.label || "スライダー")}</b> <span class="leg">${esc(jstText(x.run_at))}・${esc(x.created_by || "")}${x.op && x.op.link ? "・リンク " + esc(x.op.link) : ""}</span></div>
+      <div class="res">${each}</div>
+      <div class="acts" style="margin-top:6px">${x.status === "scheduled" ? `<button class="btn" onclick="slJobNow(${x.id})">⚡ 今すぐ始める</button><button class="btn" onclick="slJobSet(${x.id},'cancel')">⏹ 予約をやめる</button>` : ""}
+        ${x.status === "error" ? `<button class="btn" onclick="slJobRetry(${x.id})">🔁 入らなかった所だけもう一度</button>` : ""}
+        ${x.status !== "scheduled" ? `<button class="btn" onclick="slJobDel(${x.id})">🗑 消す</button>` : ""}</div></div>`; }).join("");
+}
+async function slJobSet(id, status){ if(status === "cancel" && !confirm("この予約をやめますか？")) return; const r = await sb.from("hp_slider_jobs").update({ status, updated_at: new Date().toISOString() }).eq("id", id); if(r.error){ toast(r.error.message); return; } await slJobLoad(); }
+async function slJobNow(id){ if(!confirm("今すぐ始めます（1分以内にロボットが入れはじめます）。いいですか？")) return; const r = await sb.from("hp_slider_jobs").update({ run_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", id); if(r.error){ toast(r.error.message); return; } toast("⚡ 1分以内に始まります"); await slJobLoad(); }
+async function slJobRetry(id){
+  const x = SL_JOBS.find(j => j.id === id); if(!x) return;
+  const res = { ...(x.result || {}) }, ps = { ...(res.pairs || {}) }; Object.keys(ps).forEach(k => { if(!ps[k].ok) ps[k] = { ...ps[k], tries: 0 }; }); res.pairs = ps;
+  const r = await sb.from("hp_slider_jobs").update({ status: "scheduled", run_at: new Date().toISOString(), result: res, updated_at: new Date().toISOString() }).eq("id", id); if(r.error){ toast(r.error.message); return; }
+  toast("🔁 1分以内に、入らなかった所だけもう一度入れます"); await slJobLoad();
+}
+async function slJobDel(id){ if(!confirm("この予約の記録を消しますか？")) return; const r = await sb.from("hp_slider_jobs").delete().eq("id", id); if(r.error){ toast(r.error.message); return; } await slJobLoad(); }
 // 👀 いまのスライダー（お店ごと・8店まとめて読む。読んだものはこの画面にとっておく）
 const SL_OV = { pc: {}, smt: {} };
 async function slOvLoad(force){
