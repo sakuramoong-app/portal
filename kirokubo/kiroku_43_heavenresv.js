@@ -1,6 +1,6 @@
 /* 📩 ヘブンネット予約 → 記録簿（2026/12/19 店長）
    ・ロボットが5分ごとにサクラムーンのヘブン予約管理を見て、新しい予約を hp_heaven_resv（SQL 1063）に入れる
-   ・記録簿の左下「📩 ヘブン予約 N件」→ 一覧 →「受付に入れる」＝受付の画面に中身が入る（メールを貼ったときと同じしくみ）
+   ・記録簿の下のまんなか「📩 ヘブン予約 N件」（左下はポータル・ダークモード・通知があるので 12/19）→ 一覧 →「受付に入れる」＝受付の画面に中身が入る（メールを貼ったときと同じしくみ）
    ・内勤が確認して登録 → 返信の文の下の「💬 ヘブンで返信して確定」
      ＝ロボットがお客さんにチャット（この返信の文）→ ヘブンの予約を確定 → ラナに簡単受付で同じ時間を登録
    ・とちゅうで止まったら、もう一度押すと、できていないところから */
@@ -116,7 +116,7 @@ async function hnReply(){
 let HN_KEEP_CUR = false;
 { const __ofHn = openForm; openForm = function(){ if(!HN_KEEP_CUR) HN_CUR = null; const r = __ofHn.apply(this, arguments); try{ hnBarPaint(); }catch(e){} return r; }; }
 document.head.insertAdjacentHTML("beforeend", `<style>
-  .hnfab{position:fixed;left:14px;bottom:14px;z-index:60;background:#E8F4FF;border:2px solid #4A90D9;color:#1B4F8A;font-weight:800;font-size:15px;border-radius:99px;padding:10px 18px;box-shadow:0 4px 14px rgba(0,0,0,.15);cursor:pointer}
+  .hnfab{position:fixed;left:50%;transform:translateX(-50%);bottom:72px;z-index:960;background:#E8F4FF;border:2px solid #4A90D9;color:#1B4F8A;font-weight:800;font-size:15px;border-radius:99px;padding:10px 18px;box-shadow:0 4px 14px rgba(0,0,0,.15);cursor:pointer}
   .hnfab.err{background:#FFF1F1;border-color:#D92D20;color:#B42318}
   .hnlist{display:grid;gap:8px} .hnrow{border:1.5px solid #CFE3F7;border-radius:12px;padding:8px 10px;background:#F8FBFF} .hnrow.err{border-color:#F3B4B4;background:#FFF7F7}
   .hnh{font-size:15px} .hns{font-size:13px;color:var(--sub)} .hnst{font-size:12px;background:#fff;border-radius:99px;padding:1px 8px;border:1px solid #ddd}
