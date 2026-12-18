@@ -1,0 +1,126 @@
+/* 📩 ヘブンネット予約 → 記録簿（2026/12/19 店長）
+   ・ロボットが5分ごとにサクラムーンのヘブン予約管理を見て、新しい予約を hp_heaven_resv（SQL 1063）に入れる
+   ・記録簿の左下「📩 ヘブン予約 N件」→ 一覧 →「受付に入れる」＝受付の画面に中身が入る（メールを貼ったときと同じしくみ）
+   ・内勤が確認して登録 → 返信の文の下の「💬 ヘブンで返信して確定」
+     ＝ロボットがお客さんにチャット（この返信の文）→ ヘブンの予約を確定 → ラナに簡単受付で同じ時間を登録
+   ・とちゅうで止まったら、もう一度押すと、できていないところから */
+let HN_ROWS = [], HN_CUR = null, HN_BUSY = false;
+const HN_ST = { new: "🆕 まだ", taken: "⏳ とちゅう", error: "⚠️ 止まった", done: "✅ できた", skip: "使わない" };
+async function hnLoad(){
+  try{ HN_ROWS = q(await sb.from("hp_heaven_resv").select("*").in("status", ["new", "taken", "error"]).order("created_at", { ascending: true }).range(0, 199)) || []; }
+  catch(e){ console.warn("hnLoad", e); }
+  hnPaint();
+}
+function hnWhen(v){ const m = String(v || "").match(/(\d{4})\D(\d{1,2})\D(\d{1,2})\D+(\d{1,2}):(\d{2})/); return m ? { year: +m[1], month: +m[2], date: +m[3], hh: +m[4], mm: +m[5] } : null; }
+function hnWhenText(d){ const w = hnWhen(d.reservation_start_datetime); return w ? `${w.month}/${w.date} ${String(w.hh).padStart(2, "0")}:${String(w.mm).padStart(2, "0")}` : "（日時？）"; }
+function hnPaint(){
+  let b = $("hnFab");
+  const n = HN_ROWS.length;
+  if(!n){ if(b) b.remove(); return; }
+  if(!b){ b = document.createElement("button"); b.id = "hnFab"; b.type = "button"; b.onclick = hnOpen; document.body.appendChild(b); }
+  const err = HN_ROWS.some(r => r.status === "error");
+  b.className = "hnfab" + (err ? " err" : "");
+  b.textContent = `📩 ヘブン予約 ${n}件${err ? "（止まったもの あり）" : ""}`;
+  if($("hnBg")) hnListPaint();
+}
+function hnOpen(){
+  let bg = $("hnBg");
+  if(!bg){ bg = document.createElement("div"); bg.id = "hnBg"; bg.className = "modal-bg"; document.body.appendChild(bg); KB.closeOnBackdrop(bg, () => bg.remove()); }
+  bg.classList.add("show"); hnListPaint();
+}
+function hnListPaint(){
+  const bg = $("hnBg"); if(!bg) return;
+  bg.innerHTML = `<div class="modal" style="max-width:640px"><button class="x" onclick="$('hnBg').remove()">×</button>
+    <h2>📩 ヘブンネット予約（サクラムーン）</h2>
+    <div class="hint">ロボットが5分ごとにヘブンを見て、新しい予約をここに出します。「受付に入れる」→ 中身を確認して登録 → 返信の文の下の「💬 ヘブンで返信して確定」</div>
+    <div style="display:flex;gap:6px;margin:8px 0"><button type="button" class="btn btn-ghost btn-sm" onclick="hnPollNow()">🔄 今すぐヘブンを見る</button></div>
+    <div class="hnlist">${HN_ROWS.length ? HN_ROWS.map(hnRowHtml).join("") : "新しい予約はありません。"}</div></div>`;
+}
+function hnRowHtml(r){
+  const d = r.detail || {}, res = r.result || {};
+  const ng = d.ngCustomerFlg || d.ourNgCustomerFlg;
+  const did = [res.chat && "💬 チャット済", res.fix && "✔ 確定済", res.lana && "🐰 ラナ登録済"].filter(Boolean).join("・");
+  return `<div class="hnrow${r.status === "error" ? " err" : ""}">
+    <div class="hnh"><b>${esc(hnWhenText(d))}</b>　${esc(d.girl_name || "")}　${esc(String(d.course_basic_time || ""))}分　<span class="hnst">${HN_ST[r.status] || r.status}</span></div>
+    <div class="hns">${esc(d.customer_name || "")} 様${d.price_list_name ? "・" + esc(d.price_list_name) : ""}${ng ? `　<b style="color:#c0392b">🚫 NG顧客</b>` : ""}</div>
+    ${did ? `<div class="hns">${did}</div>` : ""}
+    ${res.error || res.lanaError ? `<div class="hnerr">⚠️ ${esc(res.error || res.lanaError)}</div>` : ""}
+    <div style="display:flex;gap:6px;margin-top:4px"><button type="button" class="btn btn-primary btn-sm" onclick="hnTake('${esc(r.resv_id)}')">受付に入れる</button>
+      ${r.status === "new" ? `<button type="button" class="btn btn-ghost btn-sm" onclick="hnSkip('${esc(r.resv_id)}')">使わない</button>` : ""}</div></div>`;
+}
+// ヘブンの予約の中身 → メールを貼ったときと同じ形（mailApply にわたす）
+function hnToMail(r){
+  const d = r.detail || {}, w = hnWhen(d.reservation_start_datetime) || {};
+  const o = { src: "heaven", media: "heaven_net", opts: typeof mailOptList === "function" ? mailOptList(String(d.reservOptionString || "")) : [] };
+  Object.assign(o, w);
+  o.store = d.shop_name || "サクラムーン"; o.storeKey = "sakuramoon";
+  o.cast = String(d.girl_name || "").trim();
+  o.course = String(d.course_basic_time || ""); o.courseText = String(d.price_list_name || "");
+  o.name = String(d.customer_name || "").replace(/\s*様$/, "").trim();
+  o.phone = String(d.customer_phone_number || "").replace(/[^\d]/g, "");
+  o.email = /@/.test(String(d.reservation_mail || "")) ? String(d.reservation_mail) : "";
+  o.place = String(d.service_place_name || d.trans_name || "").replace(/(駅)?周辺.*$/, "").trim();
+  o.other = [o.courseText && "コース：" + o.courseText + " " + o.course + "分", d.service_place_address && "場所：" + d.service_place_address, d.customer_input_notes && "ご要望：" + d.customer_input_notes, d.notes && "メモ：" + d.notes].filter(Boolean).join("\n");
+  return o;
+}
+async function hnTake(id){
+  const r = HN_ROWS.find(x => x.resv_id === id); if(!r) return;
+  if($("hnBg")) $("hnBg").remove();
+  HN_KEEP_CUR = true; try{ openForm(null); } finally { HN_KEEP_CUR = false; }
+  HN_CUR = r;
+  try{ mailApply(hnToMail(r)); }catch(e){ toast("受付に入れられませんでした：" + (e.message || e)); }
+  if(!r.taken_by){ try{ q(await sb.from("hp_heaven_resv").update({ taken_by: KB.operatorName() || "", updated_at: new Date().toISOString() }).eq("resv_id", id)); }catch(e){} }
+  hnBarPaint();
+  toast("📩 ヘブンの予約を受付に入れました。確認して登録 → 返信の文の下の「💬 ヘブンで返信して確定」");
+}
+async function hnSkip(id){
+  if(!confirm("この予約は記録簿では使いませんか？（一覧から消えます。ヘブンには何もしません）")) return;
+  q(await sb.from("hp_heaven_resv").update({ status: "skip", taken_by: KB.operatorName() || "", updated_at: new Date().toISOString() }).eq("resv_id", id));
+  await hnLoad();
+}
+async function hnPollNow(){
+  if(HN_BUSY) return; HN_BUSY = true; toast("ヘブンを見ています…（30秒くらい）");
+  try{ const { data, error } = await sb.functions.invoke("hp-shift-sync", { body: { action: "hn_poll", by: KB.operatorName() } });
+    const r = data || {}; toast(error ? "❌ " + error.message : r.ok === false ? "❌ " + (r.error || (r.errors || []).join(" / ")) : `✅ 見ました（新しい予約 ${(r.added || []).length}件）`); }
+  catch(e){ toast("❌ " + (e.message || e)); }
+  HN_BUSY = false; await hnLoad();
+}
+// 返信の文の下：💬 ヘブンで返信して確定
+function hnBarPaint(){
+  const wrap = $("netReplyWrap"); if(!wrap) return;
+  let bar = $("hnBar");
+  if(!HN_CUR){ if(bar) bar.remove(); return; }
+  if(!bar){ bar = document.createElement("div"); bar.id = "hnBar"; bar.className = "hnbar"; wrap.appendChild(bar); }
+  const res = HN_CUR.result || {}, d = HN_CUR.detail || {};
+  const did = [res.chat && "💬 チャット済", res.fix && "✔ 確定済", res.lana && "🐰 ラナ登録済"].filter(Boolean).join("・");
+  bar.innerHTML = `<div class="hnbar-h">📩 ヘブンネット予約（${esc(hnWhenText(d))} ${esc(d.girl_name || "")}）</div>
+    <button type="button" class="btn btn-primary" onclick="hnReply()" ${HN_BUSY ? "disabled" : ""}>💬 ヘブンで返信して確定（ラナにも登録）</button>
+    <div class="hint">上の返信の文を、ロボットがヘブンのチャットでお客さんに送る → ヘブンの予約を「確定」→ ラナの受付台帳に簡単受付で登録します</div>
+    ${did ? `<div class="hns">${did}</div>` : ""}${res.error || res.lanaError ? `<div class="hnerr">⚠️ ${esc(res.error || res.lanaError)}</div>` : ""}`;
+}
+async function hnReply(){
+  const r = HN_CUR; if(!r || HN_BUSY) return;
+  const msg = ($("netReply") && $("netReply").value || "").trim();
+  if(!(r.result || {}).chat && !msg){ toast("返信の文が空です"); return; }
+  if(!confirm(`この返信の文を、ヘブンのチャットでお客さん（${(r.detail || {}).customer_name || ""} 様）に送って、予約を確定にします。\nそのあとラナにも登録します。いいですか？`)) return;
+  HN_BUSY = true; hnBarPaint(); toast("ロボットがヘブンで送っています…（1分くらい）");
+  let x = {};
+  try{ const { data, error } = await sb.functions.invoke("hp-shift-sync", { body: { action: "hn_reply", id: r.resv_id, message: msg, by: KB.operatorName() } }); x = error ? { ok: false, error: error.message } : (data || {}); }
+  catch(e){ x = { ok: false, error: e.message || String(e) }; }
+  HN_BUSY = false;
+  toast(x.ok ? "✅ チャットを送って確定にしました（ラナにも登録しました）" : "❌ " + (x.error || "できませんでした"));
+  try{ const f = q(await sb.from("hp_heaven_resv").select("*").eq("resv_id", r.resv_id).maybeSingle()); if(f && HN_CUR && HN_CUR.resv_id === r.resv_id) HN_CUR = f; }catch(e){}
+  hnBarPaint(); hnLoad();
+}
+// 受付をあけなおしたら、ヘブンの予約とのつながりは消す（「受付に入れる」から開いたときだけ残す）
+let HN_KEEP_CUR = false;
+{ const __ofHn = openForm; openForm = function(){ if(!HN_KEEP_CUR) HN_CUR = null; const r = __ofHn.apply(this, arguments); try{ hnBarPaint(); }catch(e){} return r; }; }
+document.head.insertAdjacentHTML("beforeend", `<style>
+  .hnfab{position:fixed;left:14px;bottom:14px;z-index:60;background:#E8F4FF;border:2px solid #4A90D9;color:#1B4F8A;font-weight:800;font-size:15px;border-radius:99px;padding:10px 18px;box-shadow:0 4px 14px rgba(0,0,0,.15);cursor:pointer}
+  .hnfab.err{background:#FFF1F1;border-color:#D92D20;color:#B42318}
+  .hnlist{display:grid;gap:8px} .hnrow{border:1.5px solid #CFE3F7;border-radius:12px;padding:8px 10px;background:#F8FBFF} .hnrow.err{border-color:#F3B4B4;background:#FFF7F7}
+  .hnh{font-size:15px} .hns{font-size:13px;color:var(--sub)} .hnst{font-size:12px;background:#fff;border-radius:99px;padding:1px 8px;border:1px solid #ddd}
+  .hnerr{font-size:13px;color:#B42318;font-weight:700}
+  .hnbar{margin-top:10px;padding:10px 12px;border:2px solid #4A90D9;border-radius:14px;background:#F2F8FF;display:grid;gap:6px} .hnbar-h{font-weight:800;color:#1B4F8A}
+</style>`);
+setTimeout(hnLoad, 3000); setInterval(hnLoad, 60000);
