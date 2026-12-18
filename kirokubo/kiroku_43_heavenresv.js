@@ -23,7 +23,7 @@ function hnPaint(){
   b.className = "hnfab" + (err ? " err" : "");
   const rep = HN_ROWS.filter(r => (r.result || {}).replied && !(r.result || {}).fix).length;
   if(rep) b.className += " rep";
-  b.textContent = rep ? `💬 お客さんから返事が来ました ${rep}件 → 確定を` : `📩 ヘブン予約 ${n}件${err ? "（止まったもの あり）" : ""}`;
+  b.textContent = rep ? `🧪テスト中 💬 お客さんから返事が来ました ${rep}件 → 確定を` : `🧪テスト中 📩 ヘブン予約 ${n}件${err ? "（止まったもの あり）" : ""}`;
   if($("hnBg")) hnListPaint();
 }
 function hnOpen(){
@@ -34,8 +34,9 @@ function hnOpen(){
 function hnListPaint(){
   const bg = $("hnBg"); if(!bg) return;
   bg.innerHTML = `<div class="modal" style="max-width:640px"><button class="x" onclick="$('hnBg').remove()">×</button>
-    <h2>📩 ヘブンネット予約（サクラムーン）</h2>
-    <div class="hint">ロボットが5分ごとにヘブンを見て、新しい予約をここに出します。「受付に入れる」→ 中身を確認して登録 → 返信の文の下の「💬 ヘブンで返信して確定」</div>
+    <h2>📩 ヘブンネット予約（サクラムーン）<span style="color:#C0392B"> 🧪テスト中</span></h2>
+    <div class="hnerr" style="margin:6px 0">🧪 いまテスト中です。店長以外は使わないでください（ヘブンの予約は、今までどおりヘブンの画面でやってください）</div>
+    <div class="hint">ロボットが5分ごとにヘブンを見て、新しい予約をここに出します。「受付に入れる」→ 中身を確認して登録 → 返信の文の下の「💬 ヘブンでチャットを送る」→ お客さんから返事が来たら「✔ 確定」</div>
     <div style="display:flex;gap:6px;margin:8px 0"><button type="button" class="btn btn-ghost btn-sm" onclick="hnPollNow()">🔄 今すぐヘブンを見る</button></div>
     <div class="hnlist">${HN_ROWS.length ? HN_ROWS.map(hnRowHtml).join("") : "新しい予約はありません。"}</div>
     <div style="margin-top:12px;border-top:1px dashed #ccc;padding-top:8px"><button type="button" class="btn btn-ghost btn-sm" onclick="hnImapPing()">✉ ためし：ロボットがメールのサーバーにつなげるか</button><div id="hnImapRes" class="hint"></div></div></div>`;
@@ -104,7 +105,7 @@ function hnBarPaint(){
     : !res.fix ? `<button type="button" class="btn btn-primary" style="background:#1E7A3C" onclick="hnReply('fix')" ${HN_BUSY ? "disabled" : ""}>✔ お客さんから返事が来た → ヘブンで確定</button>
        <div class="hint">ヘブンのチャットでお客さんの返事を見てから押してください。ヘブンの予約を「確定」にします${res.lana ? "" : "（ラナの登録もやりなおします）"}</div>`
     : `<div class="hns">✅ ぜんぶ終わりました</div>`;
-  bar.innerHTML = `<div class="hnbar-h">📩 ヘブンネット予約（${esc(hnWhenText(d))} ${esc(d.girl_name || "")}）</div>${btn}
+  bar.innerHTML = `<div class="hnbar-h"><span style="color:#C0392B">🧪テスト中（店長以外は使わないでください）</span> 📩 ヘブンネット予約（${esc(hnWhenText(d))} ${esc(d.girl_name || "")}）</div>${btn}
     ${did ? `<div class="hns">${did}</div>` : ""}${res.error || res.lanaError ? `<div class="hnerr">⚠️ ${esc(res.error || res.lanaError)}</div>` : ""}`;
 }
 async function hnReply(mode, id){
