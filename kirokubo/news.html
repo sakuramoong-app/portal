@@ -20,6 +20,8 @@
   .grps button{font-family:inherit;font-weight:900;font-size:14px;border:2px solid #F2A7C3;background:#fff;color:#8A2950;border-radius:12px;padding:7px 14px;cursor:pointer}
   .grps button small{display:block;font-weight:700;font-size:10.5px;color:#9C8B8F}
   .grps button.on{background:#C2185B;border-color:#C2185B;color:#fff} .grps button.on small{color:#FFE3EE}
+  .grps .kindtab{flex-basis:100%;display:flex;gap:4px;margin-top:4px;border-bottom:2px solid #F2A7C3}
+  .grps .kindtab button{border-radius:10px 10px 0 0;border-bottom:none;font-size:13.5px;padding:6px 16px}
   .cols{display:grid;grid-template-columns:300px 1fr;gap:14px;align-items:start}
   @media (max-width:860px){ .cols{grid-template-columns:1fr} }
   .plist .it{border:1.5px solid var(--line);border-radius:12px;padding:8px 10px;margin-bottom:6px;cursor:pointer;background:#fff}
@@ -208,6 +210,16 @@ const GRPS = [
   ["gokumon", "極門", "", ["gokumon"]],
   ["kyujin", "採用サイト", "店長BLOG", ["recruit"]],   // 12/20：保管だけ → 予約できるように（ロボット blPostOne）
   ["cutieblog", "キューティー", "写メ日記BLOG", ["cutie"]],
+  ["recruitinfo", "採用サイト", "インフォ", ["recruit"]],   // 12/20：採用サイトはインフォもブログも（SQL 1071）
+];
+// 12/20 店長：上はお店だけ。インフォとブログがあるお店は、下のタブで分ける
+const SHOPS = [
+  ["sakurag", "サクラG", "池袋〜五反田の5店", { info: "sakurag" }],
+  ["gyakuanal", "逆AF", "", { info: "gyakuanal" }],
+  ["cutie", "キューティー", "", { info: "cutie", blog: "cutieblog" }],
+  ["eighteen", "エイティーン", "", { info: "eighteen" }],
+  ["gokumon", "極門", "", { info: "gokumon" }],
+  ["recruit", "採用サイト", "", { info: "recruitinfo", blog: "kyujin" }],
 ];
 const SLABEL = { recruit: "採用サイト", sakuramoon: "池袋", lana_uguisu: "ラナ鶯谷", lana_kinshi: "ラナ錦糸町", dressgarden: "ドレス", peachmoon: "ピーチ", gyakuanal: "逆AF", cutie: "キューティー", eighteen: "18", gokumon: "極門" };
 const STLABEL = { draft: "下書き", scheduled: "⏰ 予約", done: "✅ 入れた", error: "⚠️ 入れられない店あり" };
@@ -260,7 +272,9 @@ async function loadAll(keepId){
   paint();
 }
 function paint(){
-  $("grps").innerHTML = GRPS.map(([k, l, s]) => `<button class="${k === GRP ? "on" : ""}" onclick="setGrp('${k}')">${esc(l)}${s ? `<small>${esc(s)}</small>` : ""}</button>`).join("");
+  { const sh = SHOPS.find(x => Object.values(x[3]).includes(GRP)) || SHOPS[0];
+    $("grps").innerHTML = SHOPS.map(([k, l, s, t]) => `<button class="${k === sh[0] ? "on" : ""}" onclick="setGrp('${t.info}')">${esc(l)}${s ? `<small>${esc(s)}</small>` : ""}</button>`).join("")
+      + (sh[3].blog ? `<div class="kindtab"><button class="${GRP === sh[3].info ? "on" : ""}" onclick="setGrp('${sh[3].info}')">📰 インフォ</button><button class="${GRP === sh[3].blog ? "on" : ""}" onclick="setGrp('${sh[3].blog}')">📝 ブログ（${sh[3].blog === "kyujin" ? "店長BLOG" : "写メ日記BLOG"}）</button></div>` : ""); }
   const list = POSTS.filter(p => p.grp === GRP);
   $("plist").innerHTML = list.map(p => `<div class="it ${CUR && CUR.id === p.id ? "on" : ""}" onclick="openPost(${p.id})"><b>${esc(p.title || "（タイトルなし）")}</b>
     <span class="st ${p.status}">${STLABEL[p.status] || p.status}</span> <span class="leg">${p.run_at ? "予約 " + esc(jstText(p.run_at)) : ""}${p.memo ? "・" + esc(p.memo) : ""}</span></div>`).join("") || `<div class="leg">まだありません。「＋ 新しく書く」から。</div>`;
