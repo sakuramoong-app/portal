@@ -1226,6 +1226,25 @@ async function cfTbSync(cid, day, on, r){
     toast(`💰 キャッシュフローに「${memo} ${num(amt)}円」を入れました`);
   }catch(e){ toast("💰 キャッシュフローに入れられませんでした（SQL 1025？）：" + (e.message || e)); }
 }
+/* 🚃 12/20 店長：📮 封筒チェックの「キャッシュフローから ○円 → この袋へ（○/○の交通費）」に ✓ → キャッシュフローに「出た」で自動で入る
+   メモ＝領収書の日付＋キャスト名＋交通費など。✓ をはずすと消える（同じ日・同じキャストの「tb」と同じ印なので二重にならない） */
+async function cfEnvTrSync(cid, day, on, r, key){
+  let m;
+  try{ m = envOf(r).mv.find(x => x.key === key); }catch(e){ return; }
+  const txt = m ? String(m.text || "").replace(/<[^>]+>/g, "") : "";
+  if(!m || !(m.sgn > 0) || !/キャッシュフローから/.test(txt)) return;
+  const dm = txt.match(/（(\d{1,2})\/(\d{1,2})の/), y = Number(day.slice(0, 4)), mo = dm ? Number(dm[1]) : 0;
+  const rd = dm ? `${mo > Number(day.slice(5, 7)) ? y - 1 : y}-${String(mo).padStart(2, "0")}-${String(dm[2]).padStart(2, "0")}` : day;
+  const ref = rd === day ? `tb:${day}:${cid}` : `tb:${rd}:${cid}:${day}`;
+  try{
+    if(!on){ q(await sb.from("kb_cash_ledger").delete().eq("ref", ref)); toast("💰 キャッシュフローの交通費も消しました"); return; }
+    const cdR = rd === day ? r.cd : ((r.R && r.R.envX) || (D && D.envX) || []).find(c => c.cast_id === cid && c.biz_date === rd);
+    const labs = [...new Set((Array.isArray(cdR && cdR.plus_items) ? cdR.plus_items : []).filter(x => Number(x.amount) > 0).map(x => String(x.label || "").trim()).filter(Boolean))];
+    const memo = `${md(rd)}${names[cid] || cid}${labs.length ? labs.join("・") : "交通費"}`.slice(0, 80);
+    q(await sb.from("kb_cash_ledger").upsert({ book: "cf", d: KB.bizDateOf(), kind: "out", memo, amount: Number(m.amt) || 0, ref, created_by: KB.operatorName() }, { onConflict: "ref", ignoreDuplicates: true }));
+    toast(`💰 キャッシュフローに「${memo} ${num(m.amt)}円」を入れました`);
+  }catch(e){ toast("💰 キャッシュフローに入れられませんでした：" + (e.message || e)); }
+}
 async function chainView(cid, day){
   const y = chainBg ? chainBg.scrollTop : 0;
   chainClose(); chainCur = { cid, day };
@@ -1304,9 +1323,12 @@ function receiptLine(list){
 function envOf(r){
   const s = r.s || {}, memo = {};
   const own = s.drop != null ? Number(s.drop) : r.amt;
-  memo[r.day] = own;
   (Array.isArray(s.uns) ? s.uns : []).forEach(x => { if(x.date) memo[x.date] = (memo[x.date] || 0) + Number(x.amount || 0); });
-  const memoL = Object.keys(memo).sort().map(d => [d, memo[d]]);
+  // 12/20 店長：①②と分けて精算した日は、精算メモも封筒ごとに1枚ずつ（前は合算して1枚になっていた）
+  const ps = envParts(r);
+  const ownL = ps.length ? ps.map(p => [r.day, Number(p.drop != null ? p.drop : p.deposited) || 0]) : [[r.day, own]];
+  if(memo[r.day]){ ownL[0][1] += memo[r.day]; delete memo[r.day]; }
+  const memoL = [...ownL, ...Object.keys(memo).map(d => [d, memo[d]])].sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
   const due = s.due != null ? Number(s.due) : memoL.reduce((a, m) => a + m[1], 0);
   const dep = rawDep(r);   // 精算で入れた「実際に投函した額」（封筒に入っているはずのお金）
   /* ③ 別の処理（2026/11/15 店長の流れ）：金額が合っていたら ✓ → 封筒中に足し引き
@@ -1499,6 +1521,7 @@ async function setDoneItem(cid, key, on, day){   // day：📮 封筒タブで�
   const job = async () => {
     await saveCol(cid, { done_items: l }, true, day);
     if(key === "tb") await cfTbSync(cid, day, on, r);   // 💰 キャッシュフローへ（12/10）
+    if(r && /^env:m/.test(key)) await cfEnvTrSync(cid, day, on, r, key);   // 🚃 封筒チェックの交通費も（12/20）
     if(on && r) await mergedDayAutoState(r, key, day);
     // 📜 封筒チェックの ✓ は、精算の履歴（kb_cast_days.settle_log）にも残す（あとで見ても、お金をどう追ってどう処理したかわかるように）2026/11/15 店長
     if(r && /^env:/.test(key)){

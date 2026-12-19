@@ -2020,12 +2020,8 @@ pickCastGrid = function(id){
 { const __paintCastGridCmp = paintCastGrid; paintCastGrid = function(){
   const r = __paintCastGridCmp.apply(this, arguments);
   const box = $("castGrid"); if(!box) return r;
-  let bar = $("tl2CmpBar"); if(!bar){ bar = document.createElement("div"); bar.id = "tl2CmpBar"; }
-  if(box.previousElementSibling !== bar) box.insertAdjacentElement("beforebegin", bar);
-  bar.style.display = box.innerHTML ? "" : "none";
-  bar.innerHTML = tl2CmpOn ? `<button type="button" class="btn btn-sm tl2cmpb on" onclick="tl2CmpToggle()">👥 くらべる中 ✕ やめる</button><span>写真を押すと、タイムラインの下にならびます（${TL2_CMP.length}／${TL2_CMP_MAX}人）</span>`
-    : `<button type="button" class="btn btn-ghost btn-sm tl2cmpb" onclick="tl2CmpToggle()">👥 くらべる</button><span>何人かのタイムラインをならべて見る</span>`;
-  box.classList.toggle("cmpmode", tl2CmpOn);
+  { const old = $("tl2CmpBar"); if(old) old.remove(); }   // 12/20 店長：👥 くらべるは消した（機能していない・さがすと重複）
+  box.classList.remove("cmpmode");
   box.querySelectorAll(".cg-c").forEach(b => { const m = (b.getAttribute("onclick") || "").match(/'([^']+)'/); b.classList.toggle("cmp", tl2CmpOn && !!m && TL2_CMP.includes(m[1])); });
   return r; }; }
 { const __openFormCmp = openForm; openForm = function(){ tl2CmpOn = false; TL2_CMP = []; const r = __openFormCmp.apply(this, arguments); paintTl2Cmp(); return r; }; }

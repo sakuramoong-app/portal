@@ -52,6 +52,11 @@ async function tiPaintList(){
     btn.textContent = "📋 文"; btn.title = "文だけコピー";
     const both = document.createElement("button"); both.type = "button"; both.className = "btn btn-primary btn-sm"; both.textContent = "📋 文＋画像"; both.title = "1回でコピー（貼る先によっては片方だけ出ます。そのときは別々に）";
     both.onclick = () => tiCopyBoth(t.id); btn.after(both);
+    if(t.imgs.length > 1){   // 12/20：まとめて
+      const nx = document.createElement("button"); nx.type = "button"; nx.className = "btn btn-ghost btn-sm tiNext"; nx.dataset.id = t.id; nx.textContent = `🖼 つぎつぎコピー（${t.imgs.length}枚）`; nx.title = "押すたびに1枚目→2枚目…をコピー。LINEに貼ってまた押す"; nx.onclick = () => tiCopyNext(t.id);
+      const dl = document.createElement("button"); dl.type = "button"; dl.className = "btn btn-ghost btn-sm tiDl"; dl.textContent = "⬇ 全部保存"; dl.title = "画像を全部ダウンロード → フォルダで全部えらんでLINEにドラッグ"; dl.onclick = () => tiDownAll(t.id);
+      both.after(nx); nx.after(dl);
+    }
   }
 }
 async function tiPng(path){
@@ -64,6 +69,36 @@ async function tiCopyImg(id, i){
   const t = tplList().find(x => x.id === id); if(!t || !t.imgs || !t.imgs[i]) return;
   try{ const png = await tiPng(t.imgs[i]); await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]); toast("🖼 画像をコピーしました（" + (i + 1) + "枚目）"); }
   catch(e){ toast("画像をコピーできませんでした：" + (e.message || e)); }
+}
+/* 🖼 12/20 店長：画像をまとめてLINEに送りたい
+   ・「🖼 つぎつぎコピー」：押すたびに 1枚目 → 2枚目 → … をコピー（LINEに貼る → また押す → 貼る）。ブラウザは1回に1枚しかコピーできないため
+   ・「⬇ 全部保存」：画像を全部ダウンロード → ダウンロードのフォルダで全部えらんで、LINEにまとめてドラッグ */
+const TI_NEXT = {};
+async function tiCopyNext(id){
+  const t = tplList().find(x => x.id === id); if(!t || !(t.imgs || []).length) return;
+  const i = (TI_NEXT[id] || 0) % t.imgs.length;
+  try{
+    const png = await tiPng(t.imgs[i]); await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+    TI_NEXT[id] = i + 1;
+    const b = document.querySelector(`.tiNext[data-id="${CSS.escape(id)}"]`);
+    if(b) b.textContent = TI_NEXT[id] >= t.imgs.length ? `🖼 つぎつぎコピー（ぜんぶ済・もう一度は1枚目から）` : `🖼 つぎをコピー（${TI_NEXT[id] + 1}／${t.imgs.length}枚目）`;
+    if(TI_NEXT[id] >= t.imgs.length) TI_NEXT[id] = 0;
+    toast(`🖼 ${i + 1}／${t.imgs.length}枚目をコピーしました。LINEに貼って、またこのボタン`);
+  }catch(e){ toast("画像をコピーできませんでした：" + (e.message || e)); }
+}
+async function tiDownAll(id){
+  const t = tplList().find(x => x.id === id); if(!t || !(t.imgs || []).length) return;
+  const base = String(t.title || "テンプレ").replace(/[\\/:*?"<>|\s]+/g, "_").slice(0, 30);
+  const urls = await tiUrls(t.imgs);
+  for(let i = 0; i < urls.length; i++){
+    try{
+      const b = await (await fetch(urls[i])).blob(), u = URL.createObjectURL(b), a = document.createElement("a");
+      a.href = u; a.download = `${base}_${i + 1}.jpg`; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(u), 4000);
+      await new Promise(r => setTimeout(r, 350));   // まとめて押すと、ブラウザが止めることがあるので少しずつ
+    }catch(e){ toast("保存できませんでした：" + (e.message || e)); return; }
+  }
+  toast(`⬇ ${urls.length}枚 保存しました（ダウンロードのフォルダで全部えらんで、LINEにドラッグ）`);
 }
 async function tiCopyBoth(id){
   const t = tplList().find(x => x.id === id); if(!t) return;

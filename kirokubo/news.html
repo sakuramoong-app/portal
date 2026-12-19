@@ -207,7 +207,7 @@ const GRPS = [
   ["gokumon", "極門", "", ["gokumon"]],
   ["kyujin", "求人ブログ", "保管だけ", []],
 ];
-const SLABEL = { sakuramoon: "池袋", lana_uguisu: "ラナ鶯谷", lana_kinshi: "ラナ錦糸町", dressgarden: "ドレス", peachmoon: "ピーチ", cutie: "キューティー", eighteen: "18", gokumon: "極門" };
+const SLABEL = { sakuramoon: "池袋", lana_uguisu: "ラナ鶯谷", lana_kinshi: "ラナ錦糸町", dressgarden: "ドレス", peachmoon: "ピーチ", gyakuanal: "逆AF", cutie: "キューティー", eighteen: "18", gokumon: "極門" };
 const STLABEL = { draft: "下書き", scheduled: "⏰ 予約", done: "✅ 入れた", error: "⚠️ 入れられない店あり" };
 let GRP = "sakurag", POSTS = [], IMGS = [], CUR = null, CAN = false, BUSY = false;
 // 🖼 画像の種類（12/15 店長：キャスト台帳と同じ3つ。タグはぜんぶ -W つき）
@@ -512,7 +512,7 @@ async function delPost(){
 // 🖼 スライダー（12/15 店長）：トップページのスライダー画像を、チェックした店の PC・スマホにまとめて入れる
 //   ロボット sl_apply（1店・PCかスマホの1つずつ）：replace＝その番号を差し替え／insert＝足す（何番目か・最後）／order＝並べかえ・消す・リンク
 // ============================================================
-const SL_STORES = ["sakuramoon", "lana_uguisu", "lana_kinshi", "dressgarden", "peachmoon", "cutie", "eighteen", "gokumon"];
+const SL_STORES = ["sakuramoon", "lana_uguisu", "lana_kinshi", "dressgarden", "peachmoon", "gyakuanal", "cutie", "eighteen", "gokumon"];
 let TAB = "info", SL_FILE = null, SL_LIST = null, SL_BUSY = false;
 function setTab(t){
   if(BUSY || SL_BUSY || HD_BUSY) return;
