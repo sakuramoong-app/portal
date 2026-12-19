@@ -254,8 +254,52 @@ function evMark(){ // 年間イベントカレンダー：今月・来月に色�
   const m = new Date(Date.now() + 9*3600e3).getUTCMonth() + 1, n = m % 12 + 1;
   document.querySelectorAll("#evCal tr[data-m]").forEach(tr => { const k = +tr.dataset.m; tr.classList.remove("now","next"); const th = tr.querySelector("th"); th.querySelectorAll(".tg").forEach(x => x.remove()); if(k === m || k === n){ tr.classList.add(k === m ? "now" : "next"); th.insertAdjacentHTML("beforeend", `<span class="tg">${k === m ? "今月" : "来月"}</span>`); } });
 }
+// ============================================================
+// 📅 日時の入れ方（12/20 店長「記録簿みたいに、カレンダー＋手入力に」）
+//   datetime-local はかくして、📅 日付（カレンダー）＋ 時刻（手で「1000」「10:00」どちらでも）にする。値はもとの欄に入るので、ほかのしくみはそのまま
+// ============================================================
+const DT_VAL = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+function dtNorm(t){
+  const s = String(t || "").replace(/[０-９：]/g, c => c === "：" ? ":" : String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).trim();
+  let h, m;
+  const a = s.match(/^(\d{1,2})[:時.\s](\d{1,2})?分?$/);
+  if(a){ h = +a[1]; m = +(a[2] || 0); }
+  else { const d = s.replace(/\D/g, ""); if(!d) return ""; if(d.length <= 2){ h = +d; m = 0; } else if(d.length === 3){ h = +d[0]; m = +d.slice(1); } else { h = +d.slice(0, 2); m = +d.slice(2, 4); } }
+  if(!(h >= 0 && h < 24 && m >= 0 && m < 60)) return null;
+  return String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0");
+}
+function dtEnhance(id){
+  const el = $(id); if(!el || el.dataset.dt) return;
+  el.dataset.dt = "1"; el.style.display = "none";
+  const w = document.createElement("span"); w.className = "dtw";
+  w.innerHTML = `<input type="date" class="dtd" ${el.readOnly ? "disabled" : ""}><input type="text" class="dtt" inputmode="numeric" maxlength="5" placeholder="例 1000" ${el.readOnly ? "disabled" : ""}>
+    ${el.readOnly ? "" : `<button type="button" class="btn btn-sm btn-ghost dtq" data-q="first">来月1日 0:00</button><button type="button" class="btn btn-sm btn-ghost dtq" data-q="clr">✕</button>`}`;
+  el.after(w);
+  const d = w.querySelector(".dtd"), t = w.querySelector(".dtt");
+  const paint = () => { const v = DT_VAL.get.call(el) || ""; d.value = v.slice(0, 10); t.value = v.slice(11, 16); t.style.borderColor = ""; };
+  const push = () => {
+    const tt = dtNorm(t.value);
+    if(tt === null){ t.style.borderColor = "#c0392b"; toast("時刻は「1000」や「10:00」のように入れてください"); return; }
+    if(tt && !d.value){ const n = new Date(Date.now() + 9 * 3600e3); d.value = n.toISOString().slice(0, 10); }
+    t.value = tt || (d.value ? "00:00" : ""); t.style.borderColor = "";
+    DT_VAL.set.call(el, d.value ? d.value + "T" + (t.value || "00:00") : "");
+    el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  Object.defineProperty(el, "value", { configurable: true, get(){ return DT_VAL.get.call(el); }, set(v){ DT_VAL.set.call(el, v); paint(); } });
+  d.addEventListener("change", push); t.addEventListener("change", push);
+  t.addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); push(); } });
+  w.querySelectorAll(".dtq").forEach(b => b.onclick = () => {
+    if(b.dataset.q === "clr"){ d.value = ""; t.value = ""; DT_VAL.set.call(el, ""); return; }
+    const n = new Date(Date.now() + 9 * 3600e3), y = n.getUTCFullYear(), mo = n.getUTCMonth() + 2;
+    d.value = `${mo > 12 ? y + 1 : y}-${String(mo > 12 ? 1 : mo).padStart(2, "0")}-01`; t.value = "00:00"; push();
+  });
+  paint();
+}
+function dtEnhanceAll(){ ["fRun", "slAtTime", "hdRun"].forEach(dtEnhance); }
+document.head.insertAdjacentHTML("beforeend", `<style>.dtw{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}.dtw .dtd{font-family:inherit;font-size:15px;width:auto !important;padding:6px 8px;border:1.5px solid #E0CCD3;border-radius:9px}.dtw .dtt{font-family:inherit;font-size:16px;font-weight:800;width:90px !important;flex:none;padding:6px 8px;border:1.5px solid #E0CCD3;border-radius:9px;text-align:center}</style>`);
 async function init(){
   $("navArea").innerHTML = KB.nav("news.html");
+  try{ dtEnhanceAll(); }catch(e){}
   evMark();
   if(!(await KB.staffSession())){ $("gate").innerHTML = `ログインしてください。<br><a class="btn btn-primary" style="display:inline-block;margin-top:12px" href="../index.html">🔑 ポータルへ</a>`; return; }
   CAN = !!KB.CAN_EDIT;
@@ -330,7 +374,7 @@ function paintEditor(){
       <button class="btn" onclick="postNow()">🚀 今すぐ入れる</button>` : ""}
       ${p.id ? `<button class="btn btn-ghost" onclick="delPost()">🗑 消す</button>` : ""}</div>` : ""}
     ${stores.length && p.id ? `<div class="res" id="resArea">${stores.map(s => { const r = res[s]; return `<div>${esc(SLABEL[s])}：${!r ? "まだ" : r.ok ? `<span class="ok">✅ 入れた（${esc(jstText(r.at))}・${esc(r.dnum || "")}）</span>${r.deleted ? `<span class="leg">　50件いっぱいだったので消した：${esc(r.deleted)}</span>` : ""}${r.hidden ? `<span class="leg">　公開は3つまでなので非表示にした：${esc(r.hidden)}</span>` : ""}${r.error ? `<span class="ng">　⚠️ ${esc(r.error)}</span>` : ""}` : `<span class="ng">⚠️ ${esc(r.error || "入れられませんでした")}（${Number(r.tries) || 0}回目）</span>`}</div>`; }).join("")}</div>` : ""}`;
-  blEditorFix();
+  blEditorFix(); dtEnhance("fRun");
   paintPrev();
 }
 // ============================================================
