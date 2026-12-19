@@ -450,7 +450,12 @@ function paintParty(){
     let mates = []; try{ mates = partyMates(editing); }catch(e){}
     const who = mates.length ? `👥 一緒に行くキャスト：${mates.map(m => `<b>${esc(castName(m.cast_id))}</b>（${esc(hm(m.start_at))}〜）<button type="button" class="btn btn-ghost btn-sm" style="padding:1px 8px;margin-left:4px" onclick="closeForm();setTimeout(()=>rcJump(${m.id}),200)">予約へ</button>`).join("・")}`
       : `<span style="color:#c0392b;font-weight:800">⚠️ 一緒に行くキャストの予約が見つかりません（別々に入れた？ もう1人の予約も、同じお客さま・同じ時間で 3P にしてください）</span>`;
-    $("partyCasts").innerHTML = `<div style="font-size:13px;color:#1f5d99;margin-bottom:2px">${who}</div><div style="font-size:12px;color:#1f5d99">${esc(party.note || "一緒に行ったキャストの予約は、それぞれの枠にあります")}（直すときは、その子の予約も開いて直してください）</div>`; return; }
+    $("partyCasts").innerHTML = `<div style="font-size:13px;color:#1f5d99;margin-bottom:2px">${who}</div><div style="font-size:12px;color:#1f5d99">${esc(party.note || "一緒に行ったキャストの予約は、それぞれの枠にあります")}（直すときは、その子の予約も開いて直してください）</div>`;
+    if(!mates.length){   // 12/20 店長：別々に入れた予約を、1つも変えずに「つなぐ」だけ（お金・時間・中身はそのまま。3Pの印 grp を2つにそろえる）
+      const cand = rows.filter(x => x.id !== editing.id && !x.deleted && x.cast_id && x.cast_id !== editing.cast_id && !["cancel", "tobi", "flowed"].includes(x.status) && Math.abs(new Date(x.start_at) - new Date(editing.start_at)) <= 3 * 3600e3);
+      $("partyCasts").innerHTML += cand.length ? `<div style="font-size:12.5px;margin-top:6px">🔗 いっしょに行った予約をえらんで、つなぐ（中身・時間・お金は変えません）：<br>${cand.map(x => `<button type="button" class="btn btn-ghost btn-sm" style="margin:3px 4px 0 0" onclick="partyLink(${x.id})">🔗 ${esc(castName(x.cast_id))}（${esc(hm(x.start_at))}〜）とつなぐ</button>`).join("")}</div>` : `<div style="font-size:12px;margin-top:4px;color:var(--sub)">（前後3時間に、ほかのキャストの予約がありません）</div>`;
+    }
+    return; }
   const opts = $("f_cast").innerHTML;
   $("partyCasts").innerHTML = `<div style="font-size:12px;color:#1f5d99;margin-bottom:4px">上の「キャスト」＋一緒に行くキャスト。保存すると、<b>キャストごとの予約</b>（その子の料金・バック・AF・逆AF・3P料金 ${yen(PARTY_FEE)}）を自動で作ります。ほかの有料オプションは上の子の予約だけに入るので、ほかの子につけるときは保存したあとその子の枠で</div>`
     + Array.from({ length: party.n - 1 }, (_, i) => { const w = party.af[i] || {}, yn = (k, v) => `<label class="ynb"><input type="radio" name="p${k}_${i}" value="${v}" ${w[k] === v ? "checked" : ""} onchange="party.af[${i}]=Object.assign(party.af[${i}]||{},{${k}:'${v}'});recalc()"><span>${v === "yes" ? "〇" : "✕"}</span></label>`;
@@ -518,6 +523,27 @@ function partyExtraRows(row){
   return out;
 }
 // この予約といっしょの3P・4Pの予約（grp が同じ。前に作ったものは、同じお客さん・同じ開始時刻）
+// 🔗 12/20 店長：別々に入れた3Pの予約を「つなぐ」。変えるのは 3P のOPの印（grp）だけ（料金・バック・時間・お客さんはそのまま）
+async function partyLink(otherId){
+  if(!editing) return;
+  const me = rows.find(x => x.id === editing.id) || editing, ot = rows.find(x => x.id === otherId); if(!ot) return;
+  const has = r => (r.options || []).some(o => o.code === "3p_cast");
+  if(!has(ot)){ alert(`${castName(ot.cast_id)}の予約は、まだ 3P になっていません。\n\n① いったんこの画面を閉じる\n② ${castName(ot.cast_id)}の予約を開いて「👥 3P・4P」→「キャスト2名（3P）」→ 登録\n③ もう一度この予約を開いて「つなぐ」\n\n（3P料金 3,000円・バック 2,000円は、そのとき入ります）`); return; }
+  if(!has(me)){ alert("この予約は、まだ 3P で保存されていません。先に「キャスト2名（3P）」をえらんで登録してから、もう一度開いて「つなぐ」を押してください。"); return; }
+  const cust = me.customer_id && ot.customer_id && me.customer_id !== ot.customer_id;
+  if(!confirm(`${castName(me.cast_id)}（${hm(me.start_at)}〜）と ${castName(ot.cast_id)}（${hm(ot.start_at)}〜）を、いっしょの 3P としてつなぎます。\n\n料金・バック・時間・お客さんなど、中身は何も変わりません。${cust ? "\n\n⚠️ お客さんが2つの予約でちがいます。このままつないでいいですか？" : ""}`)) return;
+  const grp = ((me.options || []).find(o => o.code === "3p_cast") || {}).grp || ((ot.options || []).find(o => o.code === "3p_cast") || {}).grp || ("p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
+  try{
+    for(const r of [me, ot]){
+      const opts = (r.options || []).map(o => o.code === "3p_cast" ? Object.assign({}, o, { grp }) : o);
+      q(await sb.from("kb_reservations").update({ options: opts, updated_by: KB.operatorName() }).eq("id", r.id));
+      r.options = opts;
+    }
+    if(editing !== me) editing.options = me.options;
+    party.grp = grp; paintParty();
+    toast(`🔗 ${castName(ot.cast_id)}の予約とつなぎました（中身はそのまま）`);
+  }catch(e){ toast("つなげませんでした：" + (e.message || e)); }
+}
 function partyMates(r){
   const op = (r.options || []).find(o => o.code === "3p_cast"); if(!op) return [];
   return rows.filter(x => x.id !== r.id && !x.deleted && (x.options || []).some(o => o.code === "3p_cast" && (op.grp ? o.grp === op.grp : x.customer_id === r.customer_id && x.start_at === r.start_at)));
