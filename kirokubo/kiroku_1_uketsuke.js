@@ -446,7 +446,11 @@ function paintParty(){
   if(party.kind){ $("partyWrap").open = true; $("optDetails").open = true; }
   $("partyChips").innerHTML = opt.map(([k, l]) => `<button type="button" class="chip ${cur === k ? "on" : ""}" ${editing && party.kind === "cast" && k !== cur ? "disabled" : ""} onclick="setParty('${k}')">${l}</button>`).join("");
   if(party.kind !== "cast"){ $("partyCasts").innerHTML = party.kind === "guest" ? `<div style="font-size:12px;color:#1f5d99">（基本料金＋指名料）×2＋3P料金 ${yen(PARTY_FEE * 2)}（バック ${yen(PARTY_BACK * 2)}）。コースのバックも×2</div>` : ""; return; }
-  if(editing){ $("partyCasts").innerHTML = `<div style="font-size:12px;color:#1f5d99">${esc(party.note || "一緒に行ったキャストの予約は、それぞれの枠にあります")}（直すときは、その子の予約も開いて直してください）</div>`; return; }
+  if(editing){   // 12/20 店長：開いたときも、一緒に行くキャストの名前を出す（別々に入れて、つながっていないときは ⚠️）
+    let mates = []; try{ mates = partyMates(editing); }catch(e){}
+    const who = mates.length ? `👥 一緒に行くキャスト：${mates.map(m => `<b>${esc(castName(m.cast_id))}</b>（${esc(hm(m.start_at))}〜）<button type="button" class="btn btn-ghost btn-sm" style="padding:1px 8px;margin-left:4px" onclick="closeForm();setTimeout(()=>rcJump(${m.id}),200)">予約へ</button>`).join("・")}`
+      : `<span style="color:#c0392b;font-weight:800">⚠️ 一緒に行くキャストの予約が見つかりません（別々に入れた？ もう1人の予約も、同じお客さま・同じ時間で 3P にしてください）</span>`;
+    $("partyCasts").innerHTML = `<div style="font-size:13px;color:#1f5d99;margin-bottom:2px">${who}</div><div style="font-size:12px;color:#1f5d99">${esc(party.note || "一緒に行ったキャストの予約は、それぞれの枠にあります")}（直すときは、その子の予約も開いて直してください）</div>`; return; }
   const opts = $("f_cast").innerHTML;
   $("partyCasts").innerHTML = `<div style="font-size:12px;color:#1f5d99;margin-bottom:4px">上の「キャスト」＋一緒に行くキャスト。保存すると、<b>キャストごとの予約</b>（その子の料金・バック・AF・逆AF・3P料金 ${yen(PARTY_FEE)}）を自動で作ります。ほかの有料オプションは上の子の予約だけに入るので、ほかの子につけるときは保存したあとその子の枠で</div>`
     + Array.from({ length: party.n - 1 }, (_, i) => { const w = party.af[i] || {}, yn = (k, v) => `<label class="ynb"><input type="radio" name="p${k}_${i}" value="${v}" ${w[k] === v ? "checked" : ""} onchange="party.af[${i}]=Object.assign(party.af[${i}]||{},{${k}:'${v}'});recalc()"><span>${v === "yes" ? "〇" : "✕"}</span></label>`;
