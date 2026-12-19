@@ -205,9 +205,10 @@ const GRPS = [
   ["cutie", "キューティー", "", ["cutie"]],
   ["eighteen", "エイティーン", "", ["eighteen"]],
   ["gokumon", "極門", "", ["gokumon"]],
-  ["kyujin", "求人ブログ", "保管だけ", []],
+  ["kyujin", "採用サイト", "店長BLOG", ["recruit"]],   // 12/20：保管だけ → 予約できるように（ロボット blPostOne）
+  ["cutieblog", "キューティー", "写メ日記BLOG", ["cutie"]],
 ];
-const SLABEL = { sakuramoon: "池袋", lana_uguisu: "ラナ鶯谷", lana_kinshi: "ラナ錦糸町", dressgarden: "ドレス", peachmoon: "ピーチ", gyakuanal: "逆AF", cutie: "キューティー", eighteen: "18", gokumon: "極門" };
+const SLABEL = { recruit: "採用サイト", sakuramoon: "池袋", lana_uguisu: "ラナ鶯谷", lana_kinshi: "ラナ錦糸町", dressgarden: "ドレス", peachmoon: "ピーチ", gyakuanal: "逆AF", cutie: "キューティー", eighteen: "18", gokumon: "極門" };
 const STLABEL = { draft: "下書き", scheduled: "⏰ 予約", done: "✅ 入れた", error: "⚠️ 入れられない店あり" };
 let GRP = "sakurag", POSTS = [], IMGS = [], CUR = null, CAN = false, BUSY = false;
 // 🖼 画像の種類（12/15 店長：キャスト台帳と同じ3つ。タグはぜんぶ -W つき）
@@ -266,8 +267,8 @@ function paint(){
   paintEditor();
 }
 function setGrp(k){ if(BUSY) return; GRP = k; CUR = null; paint(); }
-function newPost(){ if(BUSY) return; CUR = { id: null, grp: GRP, title: "", body: "", run_at: null, status: "draft", result: {}, memo: "" }; paint(); }
-function dupPost(){ if(!CUR || BUSY) return; CUR = { id: null, grp: GRP, title: CUR.title, body: CUR.body, run_at: null, status: "draft", result: {}, memo: "" }; paint(); toast("コピーしました（まだ保存していません）"); }
+function newPost(){ if(BUSY) return; BL_PHOTO = null; CUR = { id: null, grp: GRP, title: "", body: "", run_at: null, status: "draft", result: {}, memo: "" }; paint(); }
+function dupPost(){ if(!CUR || BUSY) return; const ph = isBlog() && BL_PHOTO && BL_PHOTO.b64 ? { b64: BL_PHOTO.b64, type: BL_PHOTO.type } : null; CUR = { id: null, grp: GRP, title: CUR.title, body: CUR.body, run_at: null, status: "draft", result: {}, memo: "", photo_b64: ph ? ph.b64 : null, photo_type: ph ? ph.type : null }; BL_PHOTO = ph ? { id: null, b64: ph.b64, type: ph.type } : null; paint(); toast("コピーしました（まだ保存していません）"); }
 function openPost(id){ if(BUSY) return; CUR = POSTS.find(p => p.id === id) || null; paint(); }
 // ---------- 本文 → 見本（[[画像:ID]] は画像に） ----------
 function previewHtml(title, body, store){
@@ -282,7 +283,7 @@ function previewHtml(title, body, store){
 function paintPrev(){
   const f = $("pvFrame"); if(!f || !CUR) return;
   const st = storesOf(GRP)[0] || "";
-  f.srcdoc = previewHtml($("fTitle").value, $("fBody").value, st);
+  f.srcdoc = previewHtml($("fTitle").value, isBlog() ? esc($("fBody").value).replace(/\n/g, "<br>") : $("fBody").value, st);
 }
 // ---------- 編集の画面 ----------
 function paintEditor(){
@@ -314,8 +315,65 @@ function paintEditor(){
       <button class="btn" onclick="postNow()">🚀 今すぐ入れる</button>` : ""}
       ${p.id ? `<button class="btn btn-ghost" onclick="delPost()">🗑 消す</button>` : ""}</div>` : ""}
     ${stores.length && p.id ? `<div class="res" id="resArea">${stores.map(s => { const r = res[s]; return `<div>${esc(SLABEL[s])}：${!r ? "まだ" : r.ok ? `<span class="ok">✅ 入れた（${esc(jstText(r.at))}・${esc(r.dnum || "")}）</span>${r.deleted ? `<span class="leg">　50件いっぱいだったので消した：${esc(r.deleted)}</span>` : ""}${r.hidden ? `<span class="leg">　公開は3つまでなので非表示にした：${esc(r.hidden)}</span>` : ""}${r.error ? `<span class="ng">　⚠️ ${esc(r.error)}</span>` : ""}` : `<span class="ng">⚠️ ${esc(r.error || "入れられませんでした")}（${Number(r.tries) || 0}回目）</span>`}</div>`; }).join("")}</div>` : ""}`;
+  blEditorFix();
   paintPrev();
 }
+// ============================================================
+// 📝 ブログ（12/20 店長）：採用サイトの店長BLOG・キューティーの写メ日記(BLOG)
+//   タイトル・本文（そのまま改行される「かんたん欄」）・写真1枚（JPEG・横600px以上）→ 予約の時間にロボットが 新規作成→保存→写真→更新
+//   いっぱいで新規作成できないときは、ロボットがいちばん古いものを消してから入れる
+// ============================================================
+const BLOG_GRPS = ["kyujin", "cutieblog"];
+const isBlog = g => BLOG_GRPS.includes(g || GRP);
+let BL_PHOTO = null;   // { b64, type, w, h }（いま開いている分）
+function blEditorFix(){
+  const el = $("editor"); if(!el || !CUR || !isBlog()) return;
+  el.querySelectorAll(".tools,.tagbox,.imgs,.kinds,#pasteBox,#imgMsg,#libArea").forEach(x => x.remove());
+  el.querySelectorAll("label.k").forEach(l => { if(/🖼 画像/.test(l.textContent)) l.remove(); if(/^本文/.test(l.textContent)) l.textContent = "本文（書いたとおりに改行されます。HTMLはいりません）"; });
+  const h2 = el.querySelector("h2"); if(h2) h2.firstChild.nodeValue = `✏️ ${grpOf(GRP)[1]}の${GRP === "kyujin" ? "店長BLOG" : "写メ日記(BLOG)"} `;
+  if(!BL_PHOTO || BL_PHOTO.id !== CUR.id) BL_PHOTO = CUR.photo_b64 ? { id: CUR.id, b64: CUR.photo_b64, type: CUR.photo_type || "image/jpeg" } : { id: CUR.id };
+  const box = document.createElement("div"); box.id = "blPhotoBox";
+  const pv = el.querySelector("#pvFrame"), pvl = pv && pv.previousElementSibling;
+  (pvl || pv || el.lastChild).before(box);
+  blPhotoPaint();
+}
+function blPhotoPaint(){
+  const box = $("blPhotoBox"); if(!box) return;
+  const has = BL_PHOTO && BL_PHOTO.b64;
+  box.innerHTML = `<label class="k">📷 写真（1枚・必ず。JPEG・横600px以上になるように自動で直します）</label>
+    <div class="paste" id="blPaste">${has ? `<img src="data:${esc(BL_PHOTO.type || "image/jpeg")};base64,${BL_PHOTO.b64}" alt="" style="max-width:220px;max-height:220px;border-radius:8px;display:block;margin-bottom:6px">` : ""}
+      📋 画像をコピーして、この画面で <b>Ctrl＋V</b>、または ${CAN ? `<button class="btn btn-sm" onclick="pickImg(blSetPhoto)">📁 ファイルから選ぶ</button>` : ""}
+      ${has && CAN ? ` <button class="btn btn-sm btn-ghost" onclick="BL_PHOTO={id:CUR.id};blPhotoPaint()">✕ 写真をはずす</button>` : ""}${has ? "" : `<div class="leg" style="color:#c0392b;margin:4px 0 0">まだ写真がありません</div>`}</div>
+    ${CAN ? `<div style="margin-top:6px"><button class="btn btn-sm btn-ghost" onclick="blPeek()">🔍 ためし：ロボットがブログの一覧を読めるか（入れない）</button> <span id="blPeekRes" class="leg"></span></div>` : ""}`;
+}
+async function blPeek(){
+  const el = $("blPeekRes"); if(el) el.textContent = "⏳ 読んでいます…";
+  const r = await hpFn({ action: "nw_list", store: storesOf(GRP)[0], blog: GRP });
+  if(el) el.innerHTML = r && r.ok ? `✅ 読めました：${r.count}件（最大${r.max}）${r.canNew ? "・新規作成できます" : "・<b>いっぱい</b>（入れるときは、いちばん古い " + esc((r.oldest && r.oldest.dnum) || "") + " を消します）"}` : `<span style="color:#c0392b">❌ ${esc((r && r.error) || "読めませんでした")}</span>`;
+}
+// JPEG にして、横600px〜1600px に
+async function blSetPhoto(file){
+  if(!CAN || !file || !/^image\//.test(file.type)){ toast("画像のファイルを選んでください"); return; }
+  const url = URL.createObjectURL(file);
+  try{
+    const img = await new Promise((ok, ng) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ng(new Error("画像が読めませんでした")); i.src = url; });
+    let w = img.naturalWidth, h = img.naturalHeight;
+    const k = w < 600 ? 600 / w : Math.min(1, 1600 / Math.max(w, h));
+    const cv = document.createElement("canvas"); cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+    const cx = cv.getContext("2d"); cx.fillStyle = "#fff"; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(img, 0, 0, cv.width, cv.height);
+    const b = await new Promise(ok => cv.toBlob(ok, "image/jpeg", 0.9));
+    BL_PHOTO = { id: CUR && CUR.id, b64: await b64Of(b), type: "image/jpeg", w: cv.width, h: cv.height };
+    blPhotoPaint();
+    toast(w < 600 ? `📷 写真を入れました（横${w}px → 600px に大きくしました。少しぼやけるかも）` : "📷 写真を入れました（まだ保存していません）");
+  }catch(e){ toast(e.message || String(e)); }
+  finally{ URL.revokeObjectURL(url); }
+}
+document.addEventListener("paste", e => {
+  if(TAB !== "info" || !CAN || !CUR || !isBlog() || !$("blPhotoBox")) return;
+  const it = [...((e.clipboardData || {}).items || [])].find(x => x.kind === "file" && /^image\//.test(x.type));
+  if(!it) return;
+  e.preventDefault(); blSetPhoto(it.getAsFile());
+});
 // 画像の貼り付け：画面のどこで Ctrl＋V しても（本文の中でも）画像なら入れる
 let CARET = null;
 document.addEventListener("paste", e => {
@@ -458,7 +516,9 @@ async function doReplace(id, file){
   $("imgMsg").innerHTML = "差し替え：" + out.join("　");
 }
 // ---------- 保存・予約・今すぐ ----------
-function formRow(){ return { grp: GRP, title: $("fTitle").value.trim(), body: $("fBody").value.replace(/\s+$/, ""), run_at: $("fRun") ? fromLocalInput($("fRun").value) : null, updated_by: KB.operatorName(), updated_at: new Date().toISOString() }; }
+function formRow(){ const r = { grp: GRP, title: $("fTitle").value.trim(), body: $("fBody").value.replace(/\s+$/, ""), run_at: $("fRun") ? fromLocalInput($("fRun").value) : null, updated_by: KB.operatorName(), updated_at: new Date().toISOString() };
+  if(isBlog()){ r.photo_b64 = (BL_PHOTO && BL_PHOTO.b64) || null; r.photo_type = BL_PHOTO && BL_PHOTO.b64 ? (BL_PHOTO.type || "image/jpeg") : null; }   // 📝 ブログは写真もいっしょに（SQL 1070）
+  return r; }
 async function writeRow(extra){
   const row = Object.assign(formRow(), extra || {});
   if(CUR && CUR.id){ q(await sb.from("hp_news_posts").update(row).eq("id", CUR.id)); return CUR.id; }
@@ -473,9 +533,10 @@ async function schedule(){
   if(!CAN || BUSY) return;
   const r = formRow();
   if(!r.title){ toast("タイトルを入れてください"); return; }
+  if(isBlog() && !r.photo_b64){ toast("📷 写真を入れてください（ブログは写真が必要です）"); return; }
   if(!r.run_at){ toast("予約する日時を入れてください"); return; }
   const past = Date.parse(r.run_at) <= Date.now();
-  if(!confirm(`${jstText(r.run_at)} に、${storesOf(GRP).map(s => SLABEL[s]).join("・")} の公式HPに入れる予約をします。${past ? "\n（もう過ぎている時間なので、1〜2分で入ります）" : ""}`)) return;
+  if(!confirm(`${jstText(r.run_at)} に、${storesOf(GRP).map(s => SLABEL[s]).join("・")} の${isBlog() ? (GRP === "kyujin" ? "店長BLOG" : "写メ日記(BLOG)") : "公式HP"}に入れる予約をします。${past ? "\n（もう過ぎている時間なので、1〜2分で入ります）" : ""}`)) return;
   const res = {}; Object.entries((CUR && CUR.result) || {}).forEach(([k, v]) => { if(v && v.ok) res[k] = v; });   // うまくいかなかった店は、もう一度やる
   try{ const id = await writeRow({ status: "scheduled", result: res }); toast("予約しました"); await loadAll(id); }catch(e){ toast("予約できませんでした：" + (e.message || e)); }
 }
@@ -487,10 +548,11 @@ async function postNow(){
   if(!CAN || BUSY) return;
   const r = formRow(), stores = storesOf(GRP);
   if(!r.title){ toast("タイトルを入れてください"); return; }
+  if(isBlog() && !r.photo_b64){ toast("📷 写真を入れてください（ブログは写真が必要です）"); return; }
   const done = Object.entries((CUR && CUR.result) || {}).filter(([k, v]) => v && v.ok).map(([k]) => k);
   const todo = stores.filter(s => !done.includes(s));
   if(!todo.length){ toast("もう全部のお店に入れてあります"); return; }
-  if(!confirm(`今すぐ ${todo.map(s => SLABEL[s]).join("・")} の公式HPに入れて「更新」まで押します。よいですか？`)) return;
+  if(!confirm(`今すぐ ${todo.map(s => SLABEL[s]).join("・")} の${isBlog() ? (GRP === "kyujin" ? "店長BLOG" : "写メ日記(BLOG)") : "公式HP"}に入れて「更新」まで押します。${isBlog() ? "\n（いっぱいのときは、いちばん古いものを消してから入れます）" : ""}よいですか？`)) return;
   let id;
   try{ const res = {}; Object.entries((CUR && CUR.result) || {}).forEach(([k, v]) => { if(v && v.ok) res[k] = v; }); id = await writeRow({ result: res }); }catch(e){ toast("保存できませんでした：" + (e.message || e)); return; }
   BUSY = true;
