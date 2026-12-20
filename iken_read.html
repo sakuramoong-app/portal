@@ -26,6 +26,8 @@
   .chip.on{background:var(--pink);border-color:var(--pink);color:#fff;}
   .post{background:#fff;border:1.5px solid var(--line);border-left:5px solid var(--pink);border-radius:14px;padding:12px 14px;margin-bottom:10px;}
   .post.read{border-left-color:#ddd;opacity:.8;}
+  .post.held{border-left-color:#F2B544;}
+  .tag.hold{background:#FFF4DC;color:#a86f00;}
   .head{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:11.5px;font-weight:800;color:var(--sub);}
   .tag{border-radius:99px;padding:2px 8px;background:var(--pink-soft);color:#c9556a;}
   .tag.cast{background:#E6F6EE;color:#2c7a55;}
@@ -59,7 +61,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 const KIND = { good:"😊 良いところ", bad:"😣 直してほしい", idea:"💡 こうしたら便利", bug:"🐞 うまく動かない", other:"💬 そのほか" };
 const ERR = { unauthorized:"ポータルのログインが切れています。ポータルからログインし直してください。", no_pass:"合言葉がまだ決まっていません。",
               wrong_pass:"合言葉がちがいます。", locked:"まちがいが多いため、15分ほど使えません。",
-              no_target:"名前なしの意見なので、本人だけへは返せません。", empty:"アンサーを書いてください。", too_long:"アンサーは2000文字までです。", invalid_action:"アンサーを送れません（SQL 1073 がまだかも）" };
+              no_target:"名前なしの意見なので、本人だけへは返せません。", empty:"アンサーを書いてください。", too_long:"アンサーは2000文字までです。", invalid_action:"この操作はまだ使えません（SQL 1073・1078 がまだかも）" };
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let pass = "", posts = [], filter = "unread";
 // 合言葉は、このタブを閉じるまでだけ覚えておく
@@ -102,16 +104,17 @@ async function fbCopy(id, btn){
 }
 function render(){
   const unread = posts.filter(p=>!p.readAt).length;
-  const F = [["unread","未読（" + unread + "）"],["all","すべて（" + posts.length + "）"],["staff","内勤から"],["cast","キャストから"]];
+  const held = posts.filter(p=>p.heldAt).length;
+  const F = [["unread","未読（" + unread + "）"],["hold","⏸ 保留（" + held + "）"],["all","すべて（" + posts.length + "）"],["staff","内勤から"],["cast","キャストから"]];
   document.getElementById("filters").innerHTML = F.map(f=>`<button class="chip ${filter===f[0]?"on":""}" onclick="filter='${f[0]}';render()">${f[1]}</button>`).join("")
     + `<button class="chip" onclick="load()">🔄 読み直す</button>`;
-  const list = posts.filter(p=> filter === "all" ? true : filter === "unread" ? !p.readAt : p.source === filter);
-  if(!list.length){ document.getElementById("list").innerHTML = `<div class="empty">${filter === "unread" ? "未読の意見はありません" : "意見はありません"}</div>`; return; }
+  const list = posts.filter(p=> filter === "all" ? true : filter === "unread" ? !p.readAt : filter === "hold" ? !!p.heldAt : p.source === filter);
+  if(!list.length){ document.getElementById("list").innerHTML = `<div class="empty">${filter === "unread" ? "未読の意見はありません" : filter === "hold" ? "保留の意見はありません" : "意見はありません"}</div>`; return; }
   document.getElementById("list").innerHTML = list.map(p=>{
     const d = new Date(p.createdAt);
     const when = `${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`;
-    return `<div class="post ${p.readAt ? "read" : ""}">
-      <div class="head"><span>${when}</span>
+    return `<div class="post ${p.heldAt ? "held" : p.readAt ? "read" : ""}">
+      <div class="head"><span>${when}</span>${p.heldAt ? `<span class="tag hold">⏸ 保留中</span>` : ""}
         <span class="tag ${p.source}">${p.source === "cast" ? "キャスト" : "内勤"}</span>
         <span class="tag">${esc(KIND[p.kind] || p.kind)}</span>${p.app ? `<span class="tag">${esc(p.app)}</span>` : ""}
         <span>${p.author ? "👤 " + esc(p.author) : "名前なし"}</span></div>
@@ -122,6 +125,7 @@ function render(){
       <div class="acts">
         <button class="btn sub" onclick="fbCopy(${p.id},this)">📋 文＋画像をコピー</button>
         <button class="btn sub" onclick="act(${p.id},'${p.readAt ? "unread" : "read"}')">${p.readAt ? "未読にもどす" : "✓ 既読にする"}</button>
+        <button class="btn sub" onclick="act(${p.id},'${p.heldAt ? "unhold" : "hold"}')">${p.heldAt ? "▶ 保留をやめる" : "⏸ 保留にする"}</button>
         <button class="btn danger" onclick="if(confirm('この意見を消しますか？（もどせません）'))act(${p.id},'delete')">🗑 消す</button>
       </div></div>`;
   }).join("");
