@@ -10,6 +10,18 @@ async function kcmLoad(ym){
     const l = q(await sb.from("kb_handovers").select("*").gte("biz_date", from).lt("biz_date", to)) || [];   // 1000件OK：1か月ぶん（1日1行）。* ＝ SQL 1079 の前でも読める
     KCM.bag = {}; KCM.rcv = {};
     l.forEach(h => { if(h.bag_amount != null) KCM.bag[h.biz_date] = true; if(h.received_at && h.rcv_full) KCM.rcv[h.biz_date] = true; }); KCM.ym = ym;
+    // 開いていない日も、その月の全部の日で「全部受け取ったか」を計算しなおす（11/21 のような日の ✓ が残らないように。2026/12/21 店長）
+    if(typeof readRange === "function" && typeof rcvState === "function" && l.some(h => h.received_at)){
+      try{
+        const R = await readRange(from, to);
+        l.filter(h => h.received_at).forEach(h => {
+          const d = h.biz_date, hand = totalsFor(d, R).hand, nc = rowsFor(d, R).filter(r => (r.state === "none" || !r.state) && r.amt);
+          const full = rcvState(h, hand, nc).full;
+          if(full) KCM.rcv[d] = true; else delete KCM.rcv[d];
+          if("rcv_full" in h && !!h.rcv_full !== full && KB.CAN_EDIT) sb.from("kb_handovers").update({ rcv_full: full }).eq("biz_date", d).then(() => {}, () => {});
+        });
+      }catch(e){ console.warn("kcm rcv", e); }
+    }
   }catch(e){}
   try{ if(typeof bagDiffLoad === "function") await bagDiffLoad(); }catch(e){}
 }

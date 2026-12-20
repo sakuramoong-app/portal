@@ -881,7 +881,7 @@ function paintDay(){
   // どこの回収金から（① 内勤 ／ ② 待機場）
   const fromOpts = [...new Set(Object.values(staffNames).concat(rowsFor(D.day, D).filter(r => r.place === "回収").map(r => r.cd.settled_by).filter(Boolean)))].map(n => "🙋 " + n).concat(PLACES.map(p => "📮 " + p));
   function fromSel(x, ed){ return ed ? `<select onchange="setExp(${x.i},'from',this.value)"><option value="">（どこの回収金から？）</option>${fromOpts.concat(x.from && !fromOpts.includes(x.from) ? [x.from] : []).map(o => `<option ${x.from === o ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>` : esc(x.from || ""); }
-  const gridH = `<div class="grid"><div class="card"><h2>🧮 社長に渡す額${place ? "<small style='font-size:12px;color:var(--sub)'>（この日の全部）</small>" : ""}</h2>
+  const gridH = `<div class="grid"><details class="card acc" ${accOpen ? "open" : ""}><summary><h2>🧮 社長に渡す額${place ? "<small style='font-size:12px;color:var(--sub)'>（この日の全部）</small>" : ""}<span class="accsum">🤝 ${yen(hand)}</span></h2></summary>
     <div class="flow">
       <span>キャスト全員の店落ち（暫定的な残額＋雑費）の合計</span><span class="v">${yen(A.shop)}</span>
       ${tr ? `<span>＋ 振込（キャンセル料など）</span><span class="v">＋${yen(tr)}</span>` : ""}
@@ -906,8 +906,8 @@ function paintDay(){
         <small>${ho && ho.received_at ? `${esc(ho.received_by)} ${when(ho.received_at)}（${yen(ho.received_amount ?? hand)}）` : "（社長のログインでだけ押せる・日時が残る）"}</small></div>
       ${restBoxHtml(ho, hand, notColRows)}
       ${place ? "" : `<div class="handbag">${bagHtml(ho, hand, ed, envOverSum, envGap.filter(x => x.gap > 0).map(x => (names[x.r.id] || x.r.id) + " " + yen(x.gap)).join("・"))}</div>`}
-    </div></div>
-  <div class="card"><h2>💼 経費（E：回収金からキャッシュフローに補充）</h2>
+    </div></details>
+  <details class="card acc" ${accOpen ? "open" : ""}><summary><h2>💼 経費（E：回収金からキャッシュフローに補充）<span class="accsum">${yen(ex)}</span></h2></summary>
     <div class="leg" style="margin:0 0 6px">キャッシュフローが足りなくなったときに、回収金から補充した額を入れます。キャストの交通費は、キャッシュフローから出したものなので、ここには入れません。 <b>🔗 ここに入れると、キャッシュフローの「補充」にも自動で入ります</b>（キャッシュフローで入れた補充も、ここに自動で入ります）。</div>
     <table class="ex">${itemRows(ex2.filter(x => !x.type || x.type === "ex"), "ex")}
       ${ed ? `<tr><td class="l" colspan="4"><button class="btn btn-ghost btn-sm" onclick="addExp()">＋ 経費を足す</button></td></tr>` : ""}</table>
@@ -938,12 +938,12 @@ function paintDay(){
             : ed ? `<button type="button" class="btn btn-primary btn-sm" onclick="if(confirm('キキララから、この日（${md(D.day)}）の袋へ ${num(x.amount)}円 もどしましたか？')) setExp(${x.i},'settled',true)">✅ 立て替え精算した（キキララから袋にもどした）</button>` : `<span style="color:#c0392b">まだ精算していない</span>`}</td>
         <td class="l">${ed ? `<a class="j" href="javascript:void 0" onclick="delExp(${x.i})">🗑</a>` : ""}</td></tr>`).join("")}
       ${ed ? `<tr><td class="l" colspan="4"><button class="btn btn-ghost btn-sm" onclick="addExp('advance')">＋ 立て替えを足す</button></td></tr>` : ""}</table>
-  </div></div>`;
+  </details></div>`;
   // 📮 封筒タブ（この日）：表のかわりに封筒カード。上の合計・紙の下の欄・社長に渡す額（経費・キキララ・立て替え・受け取り）はそのまま（2026/11/15 くわしい表と合体）
   if(dayTab !== "today") h = h.slice(0, hT0) + `<div class="card">${envTabHtml(rows, ed)}` + h.slice(hT1, hT2) + `</div>` + h.slice(hT3);
   rcvFullSync(ho, rcvState(ho, hand, notColRows).full);   // 📅 カレンダーの黄色 ✓ 用（全部受け取ったか）を覚える
   // 🧮 社長に渡す額・💼 経費 の枠は上に、👛 袋が合っていない日の枠はいちばん下に（2026/12/21 店長）
-  $("dayArea").innerHTML = h.slice(0, hHead) + gridH + `<div style="height:12px"></div>` + h.slice(hHead) + bagWarnHtml();
+  $("dayArea").innerHTML = h.slice(0, hHead) + accBtnHtml() + gridH + `<div style="height:12px"></div>` + h.slice(hHead) + bagWarnHtml();
 }
 // 回収の表の1行（キャスト1人）
 function rowHtml(r, ed){
@@ -1557,6 +1557,17 @@ async function saveHo(patch){
   loadDay(true);   // 保存のあと：画面を消さずに、今の場所のまま描きなおす
 }
 const HO = () => D.ho.find(h => h.biz_date === D.day) || null;
+/* 🗂 「🧮 社長に渡す額」「💼 経費」はふだん閉じておく。「全日開く」で、どの日も両方開く（覚えておく。2026/12/21 店長） */
+let accOpen = (() => { try{ return localStorage.getItem("kaishuAccOpen") === "1"; }catch(e){ return false; } })();
+function accBtnHtml(){ return `<div class="accbar"><button type="button" class="btn btn-ghost btn-sm" onclick="setAccOpen(${accOpen ? "false" : "true"})">${accOpen ? "📁 全日閉じる" : "📂 全日開く"}</button><small>（🧮 社長に渡す額・💼 経費）</small></div>`; }
+function setAccOpen(on){ accOpen = !!on; try{ localStorage.setItem("kaishuAccOpen", on ? "1" : "0"); }catch(e){} const y = window.scrollY; paintDay(); window.scrollTo(0, y); }
+document.head.insertAdjacentHTML("beforeend", `<style>
+  details.acc > summary{list-style:none;cursor:pointer} details.acc > summary::-webkit-details-marker{display:none}
+  details.acc > summary h2{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0} details.acc[open] > summary h2{margin-bottom:8px}
+  details.acc > summary h2::before{content:"▶";font-size:12px;color:#9C8B8F;transition:transform .15s} details.acc[open] > summary h2::before{transform:rotate(90deg)}
+  details.acc .accsum{margin-left:auto;color:#E0001B;font-size:16px} details.acc[open] .accsum{display:none}
+  .accbar{display:flex;align-items:center;gap:8px;margin:0 0 8px} .accbar small{color:#9C8B8F}
+</style>`);
 // 👛 袋の中身：実際に数えた額を手で入れる。上の「随時の回収合計（＝社長に手渡し）」のすぐ下に同じ幅で出す。社長に手渡しの額とくらべる（2026/11/7 店長）
 /* 👛 袋の中身が合っていない日（多い・足りない）を、どの日を開いても上に出す。ぴったりになったら消える（2026/11/20 店長）
    kb_settings 'bag_diffs' = { 日付: 差（＋多い／−足りない） }。その日を開いたときに、今の差を入れなおす */
@@ -1874,6 +1885,6 @@ async function save(p){
 init();
 </script>
 <script src="kb_cal.js?v=1"></script>
-<script src="kaishu_calmark.js?v=2"></script><!-- 📅 カレンダーに袋の ぴったり／＋／−・社長が全部受け取った 黄色 ✓ -->
+<script src="kaishu_calmark.js?v=3"></script><!-- 📅 カレンダーに袋の ぴったり／＋／−・社長が全部受け取った 黄色 ✓ -->
 </body>
 </html>
