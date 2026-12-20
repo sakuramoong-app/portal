@@ -38,6 +38,7 @@
   <div class="rules">
     アプリの<b>良いところ・直してほしいところ・こうしたら便利</b>など、なんでも送ってください。<br>
     ・読むのは<b>送った相手（店長／社長）だけ</b>です。<b>名前を出さずに</b>送れます（そのときは、だれが送ったかは残りません）。<br>
+    ・<b>💬 アンサー</b>：店長・社長からの返事が、このページの下に出ます。<b>内勤みんなへ</b>の返事のときは、意見の文もいっしょにみんなに出ます（<b>名前は出ません</b>）。<b>名前を出して送ると、あなただけへの返事</b>ももらえます。<br>
     ・<b>お店への不満や、ほかの人の悪口は書かないでください。</b><br>
     ・悩みごとがあるときは、<b>いつでもスタッフに相談してください。</b>
   </div>
@@ -71,6 +72,12 @@
 
     <button class="send" id="send">送る</button>
     <div class="msg" id="msg"></div>
+  </div>
+
+  <!-- 💬 12/20 店長：意見へのアンサー（内勤みんなへ／自分だけへ。SQL 1073） -->
+  <div class="card" id="ansCard" style="display:none">
+    <div style="font-size:15px;font-weight:800;color:var(--pink-deep)">💬 アンサー</div>
+    <div id="ansList"></div>
   </div>
 
   <a class="reader" href="iken_read.html">🔑 店長用・👑 社長用：意見を読む</a>
@@ -136,6 +143,28 @@ document.getElementById("body").addEventListener("paste", ev => {
   const f = [...((ev.clipboardData && ev.clipboardData.items) || [])].filter(it => it.kind === "file" && /^image\//.test(it.type)).map(it => it.getAsFile()).filter(Boolean);
   if(!f.length) return; ev.preventDefault(); fbAdd(f);
 });
+
+/* 💬 12/20 店長：アンサー（みんなへ＋自分だけへ）。開いたら「見た」にする（ポータルの数が消える） */
+const KNAME = Object.fromEntries(KINDS);
+const escH = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+async function loadAnswers(){
+  let res; try{ res = await sb.rpc("fb_answers"); }catch(e){ return; }
+  const list = (res && res.data && res.data.answers) || [];
+  if(!list.length) return;
+  let seen = ""; try{ seen = localStorage.getItem("fbAnsSeen") || ""; }catch(e){}
+  const md = s => { const d = new Date(s); return (d.getMonth() + 1) + "/" + d.getDate(); };
+  document.getElementById("ansList").innerHTML = list.map(a => `<div style="border-top:1.5px solid var(--line);padding:10px 0 4px;margin-top:8px">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:11.5px;font-weight:800;color:var(--sub)">
+        ${!seen || String(a.answeredAt) > seen ? `<span style="background:#E05260;color:#fff;border-radius:99px;padding:1px 8px">NEW</span>` : ""}
+        <span style="border-radius:99px;padding:2px 8px;background:${a.scope === "one" ? "#FFF4D6;color:#a06a00" : "#E6F6EE;color:#2c7a55"}">${a.scope === "one" ? "👤 あなただけへ" : "📣 内勤みんなへ"}</span>
+        <span>${escH(KNAME[a.kind] || "")}${a.app ? "・" + escH(a.app) : ""}</span><span>${md(a.answeredAt)}</span></div>
+      <div style="font-size:12.5px;color:var(--sub);margin-top:6px;white-space:pre-wrap;word-break:break-word">${a.mine ? "あなたの意見" : "意見"}：${escH(a.body)}</div>
+      <div style="font-size:14px;line-height:1.7;margin-top:6px;white-space:pre-wrap;word-break:break-word;background:var(--pink-soft);border-radius:12px;padding:8px 12px">${a.from === "社長" ? "👑 社長" : "🔑 店長"}より：${escH(a.answer)}</div>
+    </div>`).join("");
+  document.getElementById("ansCard").style.display = "";
+  try{ localStorage.setItem("fbAnsSeen", list.map(a => String(a.answeredAt)).sort().pop()); }catch(e){}
+}
+loadAnswers();
 
 function say(t, ok){ const m = document.getElementById("msg"); m.textContent = t; m.className = "msg " + (ok ? "ok" : "err"); }
 

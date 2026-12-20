@@ -58,7 +58,8 @@ const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_PyvCZHSzYlaqauYbdZybng_zbftghak
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 const KIND = { good:"😊 良いところ", bad:"😣 直してほしい", idea:"💡 こうしたら便利", bug:"🐞 うまく動かない", other:"💬 そのほか" };
 const ERR = { unauthorized:"ポータルのログインが切れています。ポータルからログインし直してください。", no_pass:"合言葉がまだ決まっていません。",
-              wrong_pass:"合言葉がちがいます。", locked:"まちがいが多いため、15分ほど使えません。" };
+              wrong_pass:"合言葉がちがいます。", locked:"まちがいが多いため、15分ほど使えません。",
+              no_target:"名前なしの意見なので、本人だけへは返せません。", empty:"アンサーを書いてください。", too_long:"アンサーは2000文字までです。", invalid_action:"アンサーを送れません（SQL 1073 がまだかも）" };
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let pass = "", posts = [], filter = "unread";
 // 合言葉は、このタブを閉じるまでだけ覚えておく
@@ -116,6 +117,7 @@ function render(){
         <span>${p.author ? "👤 " + esc(p.author) : "名前なし"}</span></div>
       <div class="body">${esc(fbSplit(p.body).text)}</div>
       ${fbSplit(p.body).imgs.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 8px">${fbSplit(p.body).imgs.map(x => fbUrls[x] ? `<img src="${esc(fbUrls[x])}" alt="画像" style="width:120px;height:90px;object-fit:cover;border-radius:8px;border:1.5px solid #ffc2d1;cursor:zoom-in" onclick="fbZoom(this.src)">` : `<span style="font-size:12px;color:#999">📷 画像（読みこみ中）</span>`).join("")}</div>` : ""}
+      ${ansHtml(p)}
       <textarea class="memo" placeholder="自分用のメモ（対応したこと など）" onchange="act(${p.id},'memo',this.value)">${esc(p.memo)}</textarea>
       <div class="acts">
         <button class="btn sub" onclick="fbCopy(${p.id},this)">📋 文＋画像をコピー</button>
@@ -123,6 +125,33 @@ function render(){
         <button class="btn danger" onclick="if(confirm('この意見を消しますか？（もどせません）'))act(${p.id},'delete')">🗑 消す</button>
       </div></div>`;
   }).join("");
+}
+/* 💬 12/20 店長：アンサー。📣 内勤みんなへ（意見の文もみんなに出る・名前は出ない）／👤 本人だけへ（名前を出して送った意見だけ）SQL 1073 */
+function ansHtml(p){
+  if(p.answer) return `<div class="ans" style="background:#F4FBF7;border:1.5px solid #CDEBDA;border-radius:12px;padding:8px 12px;margin:6px 0 8px;font-size:13px">
+      <div style="font-size:11.5px;font-weight:800;color:#2c7a55">💬 アンサー済（${p.answerScope === "one" ? "👤 本人だけへ" : "📣 内勤みんなへ"}）</div>
+      <div style="white-space:pre-wrap;word-break:break-word;margin-top:4px">${esc(p.answer)}</div>
+      <div class="acts"><button class="btn sub" onclick="ansEdit(${p.id})">✏️ 直す</button><button class="btn danger" onclick="if(confirm('このアンサーを消しますか？（みんなの画面からも消えます）'))act(${p.id},'answer_clear')">アンサーを消す</button></div></div>`;
+  const one = p.canOne;
+  return `<details class="ansbox" id="ans_${p.id}" style="margin:6px 0 8px"><summary style="cursor:pointer;font-size:12.5px;font-weight:800;color:var(--pink-deep)">💬 アンサーを書く</summary>
+      <textarea class="memo" id="ansT_${p.id}" maxlength="2000" placeholder="対応したこと・返事" style="min-height:70px;margin-top:6px"></textarea>
+      <div class="acts">
+        <button class="btn" style="font-size:12.5px;padding:7px 14px" onclick="ansSend(${p.id},'answer_all')">📣 内勤みんなへ</button>
+        <button class="btn" style="font-size:12.5px;padding:7px 14px;${one ? "" : "opacity:.4;cursor:not-allowed"}" ${one ? "" : "disabled"} title="${one ? "送った本人だけに見えます" : "名前なしの意見・キャストの意見は、本人がわからないので返せません"}" onclick="ansSend(${p.id},'answer_one')">👤 ${p.author ? esc(p.author) + "さん" : "本人"}だけへ</button>
+      </div>${one ? "" : `<div style="font-size:11px;color:var(--sub);margin-top:4px">名前なし・キャストの意見なので、本人だけへは返せません</div>`}</details>`;
+}
+function ansEdit(id){
+  const p = posts.find(x => x.id === id); if(!p) return;
+  const t = prompt("アンサーを直す（送り先はそのまま：" + (p.answerScope === "one" ? "本人だけへ" : "内勤みんなへ") + "）", p.answer);
+  if(t == null || !t.trim()) return;
+  act(id, p.answerScope === "one" ? "answer_one" : "answer_all", t.trim());
+}
+function ansSend(id, action){
+  const t = (document.getElementById("ansT_" + id) || {}).value || "";
+  if(!t.trim()) return alert("アンサーを書いてください");
+  const p = posts.find(x => x.id === id);
+  if(!confirm(action === "answer_one" ? `${p && p.author ? p.author + "さん" : "本人"}だけに送ります。よろしいですか？` : "内勤みんなに送ります（意見の文もいっしょに出ます。送った人の名前は出ません）。よろしいですか？")) return;
+  act(id, action, t.trim());
 }
 async function act(id, action, memo){
   const { data, error } = OWNER ? await sb.rpc("fb_update_owner", { p_id: id, p_action: action, p_memo: memo || "" }) : await sb.rpc("fb_update", { p_pass: pass, p_id: id, p_action: action, p_memo: memo || "" });
