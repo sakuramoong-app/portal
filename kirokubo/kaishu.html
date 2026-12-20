@@ -57,7 +57,8 @@
   .sum .bagst{font-size:12px;margin-top:3px} .sum .bagbox.ok .bagst{color:#2e8b57} .sum .bagbox.ng .bagst{color:#c0392b}
   .flow .handrow{background:#FFF8D6;border:3px solid #F2C94C;border-radius:10px;padding:6px 10px;margin-top:4px;display:flex;justify-content:space-between;align-items:center;font-weight:900;grid-column:1 / -1;}
   .hand .k{font-weight:800;color:#6b4e00;} .hand .v{text-align:right;font-weight:900;font-size:32px;color:#E0001B;}
-  .flow .rcvchk{grid-column:1 / -1;margin-top:6px}
+  .flow .rcvchk{grid-column:1 / -1;margin-top:6px;background:#FFF8D6;border-color:#F2C94C;color:#7a5a00}   /* 社長が受け取った＝随時の回収合計と同じ黄色（12/21 店長） */
+  .restbox{grid-column:1 / -1;border:2.5px dashed #E0A800;background:#FFFDF2;border-radius:12px;padding:8px 12px;margin-top:6px;font-size:13.5px} .restbox .rbh{font-weight:900;color:#B26A00;font-size:15px} .restbox .rbh b{color:#E0001B;font-size:17px;margin-left:6px} .restbox .rbl{margin:3px 0 0 4px} .restbox .rcvchk{margin-top:8px}
   .chk{border:2.5px solid #2e8b57;background:#F0FBF4;border-radius:12px;padding:10px 14px;margin-top:10px;font-weight:900;display:flex;gap:10px;align-items:center;flex-wrap:wrap;}
   .chk input{width:22px;height:22px;accent-color:#2e8b57;} .chk small{font-weight:700;color:var(--sub);}
   .leg{font-size:12px;color:var(--sub);margin-top:6px;line-height:1.7;}
@@ -903,8 +904,7 @@ function paintDay(){
       <!-- ✅ 受け取りチェックは随時の回収合計のところ（2026/12/21 店長） -->
       <div class="chk rcvchk"><input type="checkbox" ${ho && ho.received_at ? "checked" : ""} ${KB.IS_BOSS && !D.no171 ? "" : "disabled"} onchange="setReceived(this.checked)"> 社長が受け取った
         <small>${ho && ho.received_at ? `${esc(ho.received_by)} ${when(ho.received_at)}（${yen(ho.received_amount ?? hand)}）` : "（社長のログインでだけ押せる・日時が残る）"}</small></div>
-      ${ho && ho.received_at && ho.received_amount != null && ho.received_amount !== hand ? `<div class="warn" style="grid-column:1/-1">受け取ったときは ${yen(ho.received_amount)} でした。そのあと ${sgn(hand - ho.received_amount)}円 変わっています（あとから回収した分など）。</div>` : ""}
-      ${ho && ho.received_at ? (() => { const l = notColList(rowsFor(D.day, D)); return l.length ? `<div class="warn" style="grid-column:1/-1">⏳ <b>あと ${yen(l.reduce((s, x) => s + x.amt, 0))}</b> まだ回収していないお金があります（集めたら、あとで渡します）<br>${l.map(x => "・" + esc(x.txt)).join("<br>")}</div>` : ""; })() : ""}
+      ${restBoxHtml(ho, hand, notColRows)}
       ${place ? "" : `<div class="handbag">${bagHtml(ho, hand, ed, envOverSum, envGap.filter(x => x.gap > 0).map(x => (names[x.r.id] || x.r.id) + " " + yen(x.gap)).join("・"))}</div>`}
     </div></div>
   <div class="card"><h2>💼 経費（E：回収金からキャッシュフローに補充）</h2>
@@ -941,6 +941,7 @@ function paintDay(){
   </div></div>`;
   // 📮 封筒タブ（この日）：表のかわりに封筒カード。上の合計・紙の下の欄・社長に渡す額（経費・キキララ・立て替え・受け取り）はそのまま（2026/11/15 くわしい表と合体）
   if(dayTab !== "today") h = h.slice(0, hT0) + `<div class="card">${envTabHtml(rows, ed)}` + h.slice(hT1, hT2) + `</div>` + h.slice(hT3);
+  rcvFullSync(ho, rcvState(ho, hand, notColRows).full);   // 📅 カレンダーの黄色 ✓ 用（全部受け取ったか）を覚える
   // 🧮 社長に渡す額・💼 経費 の枠は上に、👛 袋が合っていない日の枠はいちばん下に（2026/12/21 店長）
   $("dayArea").innerHTML = h.slice(0, hHead) + gridH + `<div style="height:12px"></div>` + h.slice(hHead) + bagWarnHtml();
 }
@@ -1649,11 +1650,47 @@ function setExp(i, k, v){
   if(k === "taken" || k === "settled"){ l[i][k + "_by"] = v ? KB.operatorName() : ""; l[i][k + "_at"] = v ? new Date().toISOString() : null; }   // ✓ した人・時刻
   saveHo({ expenses: l });
 }
+/* ⏳ 未回収金の枠（2026/12/21 店長）：社長が受け取った の下に、未回収の額と、あとで集めて渡したら押す ✓
+   ・got1＝最初に受け取った額、got2＝未回収分としてあとで受け取った額（SQL 1079）
+   ・later＝受け取ったあとに回収した（まだ社長に渡していない）額、ncSum＝まだ回収していない額
+   ・full＝全部受け取った（未回収なし・あとで回収した分も渡した）→ カレンダーに黄色の ✓ */
+function rcvState(ho, hand, notColRows){
+  const rcvd = !!(ho && ho.received_at), got1 = rcvd ? Number(ho.received_amount ?? hand) || 0 : 0;
+  const got2 = ho && ho.rest_received_at ? Number(ho.rest_received_amount) || 0 : 0;
+  const ncSum = (notColRows || []).reduce((a, r) => a + (Number(r.amt) || 0), 0), later = rcvd ? Math.max(0, hand - got1 - got2) : 0;
+  return { rcvd, got1, got2, ncSum, later, full: rcvd && !ncSum && !later };
+}
+function restBoxHtml(ho, hand, notColRows){
+  const S = rcvState(ho, hand, notColRows), hasRest = ho && ho.rest_received_at;
+  if(!S.ncSum && !S.later && !hasRest) return "";
+  const l = notColList(notColRows), can = KB.IS_BOSS && !D.no171 && S.rcvd && (S.later > 0 || hasRest);
+  return `<div class="restbox"><div class="rbh">⏳ 未回収金 <b>${yen(S.ncSum + S.later)}</b></div>
+    ${l.map(x => `<div class="rbl">■ ${esc(x.txt)}</div>`).join("")}
+    ${S.later ? `<div class="rbl">✔ 社長が受け取ったあとに回収した分（まだ社長に渡していない） <b>${yen(S.later)}</b></div>` : ""}
+    ${!S.ncSum && !S.later && hasRest ? `<div class="rbl" style="color:#1E7A3C">未回収はもうありません</div>` : ""}
+    <div class="chk rcvchk rest"><input type="checkbox" ${hasRest && !S.later ? "checked" : ""} ${can ? "" : "disabled"} onchange="setRestReceived(this.checked)"> 未回収分も社長が受け取った
+      <small>${hasRest ? `${esc(ho.rest_received_by)} ${when(ho.rest_received_at)}（${yen(S.got2)}）` : !S.rcvd ? "（先に「社長が受け取った」を押す）" : S.ncSum && !S.later ? "（集めたら押せる）" : "（社長のログインでだけ押せる・日時が残る）"}</small></div>
+    ${S.ncSum && S.rcvd ? `<small style="color:#9C8B8F">まだ回収していない分があるあいだは、カレンダーに黄色の ✓ は出ません</small>` : ""}</div>`;
+}
+function setRestReceived(on){
+  if(!KB.IS_BOSS) return;
+  const ho = HO(), hand = totalsFor(D.day, D).hand, S = rcvState(ho, hand, rowsFor(D.day, D).filter(r => (r.state === "none" || !r.state) && r.amt));
+  if(on && !confirm(`${md(D.day)} の未回収分 ${yen(S.later)} を受け取りましたか？`)){ paintDay(); return; }
+  saveHo(on ? { rest_received_at: new Date().toISOString(), rest_received_by: KB.operatorName(), rest_received_amount: S.got2 + S.later }
+            : { rest_received_at: null, rest_received_by: "", rest_received_amount: null });
+}
+// 📅 全部受け取ったか（rcv_full）を覚える。SQL 1079 の前（列がない）は何もしない
+function rcvFullSync(ho, full){
+  if(!ho || !("rcv_full" in ho) || !!ho.rcv_full === !!full || !KB.CAN_EDIT) return;
+  ho.rcv_full = !!full;
+  sb.from("kb_handovers").update({ rcv_full: !!full }).eq("biz_date", ho.biz_date).then(r => { if(r && r.error) console.warn("rcvFullSync", r.error); }, e => console.warn("rcvFullSync", e));
+}
 function setReceived(on){
   if(!KB.IS_BOSS) return;   // 11/27 店長：社長だけでなく店長も押せる
   const hand = totalsFor(D.day, D).hand;
   if(on && !confirm(`${md(D.day)} の分 ${yen(hand)} を受け取りましたか？`)){ paintDay(); return; }
-  saveHo(on ? { received_at: new Date().toISOString(), received_by: KB.operatorName(), received_amount: hand } : { received_at: null, received_by: "", received_amount: null });
+  const off = Object.assign({ received_at: null, received_by: "", received_amount: null }, HO() && "rest_received_at" in HO() ? { rest_received_at: null, rest_received_by: "", rest_received_amount: null } : {});   // 外したら、未回収分の受け取りも外す
+  saveHo(on ? { received_at: new Date().toISOString(), received_by: KB.operatorName(), received_amount: hand } : off);
 }
 
 /* ■ 未回収のお金：だれの・どこで・いつ精算した分か（2026/11/22 店長） */
@@ -1764,7 +1801,7 @@ function paintMonth(){
   const lines = days.map(d => {
     const rows = rowsFor(d, MO).filter(r => !place || r.place === place);
     const { T, A, ho, ex, tr: tr0, F, fin, hand } = totalsFor(d, MO, rows), tr = tr0 + A.tr;   // 振込は、予約のもらい忘れ分も入れて
-    const rcv = ho && ho.received_at, got = rcv ? (ho.received_amount ?? hand) : 0;
+    const rcv = ho && ho.received_at, got = rcv ? (ho.received_amount ?? hand) + (ho.rest_received_at ? Number(ho.rest_received_amount) || 0 : 0) : 0;   // ＋ 未回収分としてあとで受け取った額（12/21）
     // 👛 袋：数えた額と「随時の回収合計」のちがい。未回収（■）があってもぴったりかどうかを分けて出す（2026/11/22 店長）
     const bag = ho && ho.bag_amount != null ? Number(ho.bag_amount) : null, bd0 = bag == null ? null : bag - hand, bd = bag == null ? null : (BAGD[d] != null ? Number(BAGD[d]) : 0) /* ずれ＝赤い枠と同じ（数えたときの見方）。bd0＝今の随時とのちがい */, nl = notColList(rowsFor(d, MO));
     if(bd) { if(bd > 0) S.bagPlus += bd; else S.bagMinus += bd; }
@@ -1837,6 +1874,6 @@ async function save(p){
 init();
 </script>
 <script src="kb_cal.js?v=1"></script>
-<script src="kaishu_calmark.js?v=1"></script><!-- 📅 カレンダーに袋の ぴったり／＋／− -->
+<script src="kaishu_calmark.js?v=2"></script><!-- 📅 カレンダーに袋の ぴったり／＋／−・社長が全部受け取った 黄色 ✓ -->
 </body>
 </html>
