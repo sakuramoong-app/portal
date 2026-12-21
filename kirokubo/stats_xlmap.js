@@ -1,10 +1,9 @@
 /* ============================================================
-   🧪 集計のプレビュー（stats_preview.html だけで使う・2026/12/22）
-   本番の stats.html は変えずに、新しい数え方をためすためのもの。OK が出たら stats.html に入れて、このファイルは消す
+   🗂 集計：キャストの名前をそろえる・数字の出どころ（2026/12/22 店長 OK。プレビューで答え合わせしてから本番に入れた）
    ・切りかえ：2026/10 からアプリの表（10月はExcelから移した分＝Excelの数字）。画面で変えられないようにする
    ・キャストの名前：Excelの名前 → キャスト対応表（kb_cast_map・SQL 1083）。台帳にいない子はキャスト別の表に出さない（お店全体には入れる）
-   ・店落ち：2025/1〜2026/9 は記録簿Excel（暫定的な残額＋雑費、内勤の日払いを引く）。2024年までは売上管理.xlsx のまま（店長 12/22）
-   ・🔍 答え合わせ：いまのページ（売上管理）とプレビュー（記録簿Excel）の店落ちの差を月ごとに出す
+   ・店落ち：2025/1〜2026/9 は記録簿Excel（全部の行の 暫定的な残額＋雑費、内勤の日払いを引く。売上管理と1円まで同じ・SQL 1085）。2024年までは売上管理.xlsx のまま（店長 12/22）
+   ・🔍 データの出どころ：売上管理と記録簿Excelの店落ちの答え合わせを月ごとに出す（たたんである）
    ============================================================ */
 const PV = { from: "2025-01-01", to: "2026-09-30", live: "2026-10", xn: {}, nocast: new Set(), unknown: new Set(), oldMonth: {}, newMonth: {}, noCastYen: {}, ready: false };
 
@@ -75,11 +74,11 @@ let pvPrepped = false;
 loadLive = async function(){
   if(!pvPrepped){
     pvPrepped = true;
-    try{ await pvPrep(); }catch(e){ toast("🧪 プレビューの準備ができませんでした：" + (e.message || e)); }
+    try{ await pvPrep(); }catch(e){ toast("🗂 キャストの名前・過去の数字の準備ができませんでした：" + (e.message || e)); }
     pvBox();
   }
   liveYm = PV.live;
-  const sel = $("liveYm"); if(sel){ if(![...sel.options].some(o => o.value === PV.live)) sel.insertAdjacentHTML("beforeend", `<option value="${PV.live}">${ymLabel(PV.live)}から使う</option>`); sel.value = PV.live; sel.disabled = true; sel.title = "プレビューでは 2026年10月から（10月はExcelから移した分）に決まっています"; }
+  const sel = $("liveYm"); if(sel){ if(![...sel.options].some(o => o.value === PV.live)) sel.insertAdjacentHTML("beforeend", `<option value="${PV.live}">${ymLabel(PV.live)}から使う</option>`); sel.value = PV.live; sel.disabled = true; sel.title = "2026年10月から（10月はExcelから移した分）に決まっています（2026/12/22）"; }
   return pvLoadLive0();
 };
 
@@ -103,16 +102,16 @@ function pvBox(){
   }).join("");
   const nDiff = months.filter(ym => oldOf(ym) != null && PV.newMonth[ym] != null && Math.round(PV.newMonth[ym]) !== oldOf(ym)).length;
   const unk = [...PV.unknown];
-  host.insertAdjacentHTML("afterbegin", `<details class="card pvbox" id="pvBox"><summary>🔍 答え合わせ（いまの集計ページとのちがい）
+  host.insertAdjacentHTML("afterbegin", `<details class="card pvbox" id="pvBox"><summary>🔍 データの出どころ（売上管理と記録簿Excelの答え合わせ）
       <span class="pvsub">店落ちがちがう月：${nDiff}か月／キャスト対応表：${PV.mapCount || 0}名前${unk.length ? `／<b class="pvm">未確認の名前 ${unk.length}</b>` : "／未確認の名前 0"}</span></summary>
-    <div class="hint">2025年1月〜2026年9月の店落ちを、売上管理.xlsx（いまの集計ページ）から 記録簿Excel（暫定的な残額＋雑費−内勤の日払い）に入れかえています。
-      2024年までは売上管理のまま、2026年10月からはアプリの表（10月はExcelから移した分）です。</div>
-    <div class="pvscroll"><table class="pvt"><thead><tr><th class="l">月</th><th>いま（売上管理）</th><th>プレビュー（記録簿Excel）</th><th>差</th><th>台帳にいない子の売上<br><small>（お店全体には入っている）</small></th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="hint">2025年1月〜2026年9月の店落ちは 記録簿Excel（暫定的な残額＋雑費−内勤の日払い）、
+      2024年までは売上管理.xlsx、2026年10月からはアプリの記録（10月はExcelから移した分）です。キャストの名前は キャスト対応表 でそろえています。</div>
+    <div class="pvscroll"><table class="pvt"><thead><tr><th class="l">月</th><th>売上管理</th><th>記録簿Excel</th><th>差</th><th>台帳にいない子の売上<br><small>（お店全体には入っている）</small></th></tr></thead><tbody>${rows}</tbody></table></div>
     ${unk.length ? `<div class="hint pvm">対応表にない名前（未確認として別に数えています）：${unk.map(esc).join("、")}</div>` : ""}
   </details>`);
 }
 
-// 🧪 しるし
+// 見た目
 (function(){
   const st = document.createElement("style");
   st.textContent = `.pvbanner{background:#fff3cd;border:2px dashed #e0a800;color:#6b4e00;border-radius:10px;padding:8px 12px;margin:8px 0;font-weight:700}
@@ -120,5 +119,4 @@ function pvBox(){
     .pvscroll{max-height:420px;overflow:auto;margin-top:8px}.pvt{border-collapse:collapse;width:100%;font-size:13px}.pvt th,.pvt td{border-bottom:1px solid #eee;padding:4px 8px;text-align:right}
     .pvt .l{text-align:left}.pvp{color:#1a7f37}.pvm{color:#c62828}`;
   document.head.appendChild(st);
-  const g = $("gate"); if(g) g.insertAdjacentHTML("beforebegin", `<div class="pvbanner">🧪 プレビュー（ためし）です。本番の集計ページではありません。数字の出どころとキャストの名前のそろえ方を新しくしています。</div>`);
 })();
