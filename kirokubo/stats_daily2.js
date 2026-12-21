@@ -52,7 +52,7 @@ function dxMonth(ym, cut){
     const night = dd.filter(x => dxNight(x.posted_at)).length;
     days.push({ d, i, w: new Date(d + "T12:00:00Z").getUTCDay(), future: d > today,
       work: hasAtt ? at.filter(x => !/欠勤|不明/.test(x.st)).length : null, unk: hasAtt ? at.filter(x => x.st === "不明").length : null, ocha: hasAtt ? at.filter(x => /お茶/.test(x.st)).length : null, absent: hasAtt ? at.filter(x => /欠勤/.test(x.st)).length : null,
-      act: hasRes ? new Set(rs.map(r => r.cast)).size : null, cnt: hasRes ? rs.length : null, total: hasRes ? rs.reduce((a, r) => a + r.total, 0) : null, net: b.net == null ? null : b.net,
+      act: hasRes ? new Set(rs.map(r => r.cast).filter(Boolean)).size : null, cnt: hasRes ? rs.length : null, total: hasRes ? rs.reduce((a, r) => a + r.total, 0) : null, net: b.net == null ? null : b.net,
       dyDay: hasDy ? dd.length - night : null, dyNight: hasDy ? night : null, rs });
   }
   const sum = k => days.some(x => x[k] != null) ? days.reduce((a, x) => a + (x[k] || 0), 0) : null;
