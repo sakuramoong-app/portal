@@ -160,7 +160,7 @@
       if(r.visit === "new") a.n_new++; else if(r.visit === "repeat") a.n_repeat++; else if(r.visit === "honshi") a.n_honshi++;
     });
     if(!stores) M.D.forEach(x => {
-      if(!inR(x.d, rg)) return;
+      if(!inR(x.d, rg) || !x.cast_id) return;   // 台帳にいない子（cast_id 空）は キャスト別に出さない
       const a = get(x.cast_id, x.cast);
       a.hours += x.hours; if(x.absent) a.absent++; else { a.days++; if(x.ocha) a.ocha++; }
     });
@@ -268,17 +268,29 @@
     const z = s.replace(/[：:]/g, ""); if(!/^\d{1,4}$/.test(z)) return null;
     const n = Number(z); return z.length <= 2 ? n % 24 : Math.floor(n / 100) % 24;
   }
-  function addHist(M, rows, staff, casts, att){
+  // 🗂 Excelの名前 → キャスト対応表（kb_cast_map・SQL 1083）。rows：表の行、casts：台帳（id・official_name）
+  //   台帳にいない子（in_cast＝false）は キャスト別の表に出さない（cast_id 空）。お店全体の数字には入れる（2026/12/22 店長）
+  function castMap(rows, casts){
+    const nm = {}; (casts || []).forEach(c => { nm[c.id] = c.official_name || c.temp_name || c.shift_name || c.id; });
+    const out = {}; (rows || []).forEach(r => { out[r.xl_name] = { id: r.cast_id || null, name: r.cast_id ? (nm[r.cast_id] || r.xl_name) : (r.agg_name || r.xl_name), inCast: !!r.in_cast && !!r.cast_id, state: r.state }; });
+    return out;
+  }
+  function addHist(M, rows, staff, casts, att, map){
     const norm = s => String(s || "").normalize("NFKC").replace(/[\s【】]/g, "");
     const idOf = {};
     (casts || []).forEach(c => [c.official_name, c.temp_name, c.shift_name].concat(c.aliases || []).forEach(n => { const k = norm(n); if(k && !idOf[k]) idOf[k] = c; }));
+    // だれか：対応表があれば対応表だけで決める（表にない名前は「未確認」として別に数える）。なければ前のやり方
+    const who = name => {
+      if(map){ const m = map[name]; if(!m) return { id: "未確認:" + name, cast: String(name || "") + "（未確認）" }; return m.inCast ? { id: m.id, cast: m.name } : { id: null, cast: m.name }; }
+      const c = idOf[norm(name)]; return { id: c ? c.id : "xl:" + name, cast: c ? (c.official_name || c.temp_name || name) : String(name || "（不明）") };
+    };
     (rows || []).forEach(x => {
       const d = String(x.d).slice(0, 10), skip = String(x.xl_skip || ""), st = String(x.status || "");
       const dead = /キャンセル/.test(st) ? "cancel" : /トビ|飛/.test(st) ? "tobi" : /流れ/.test(st) ? "flowed" : "";
-      const live = n0(x.base) > 0, c = idOf[norm(x.cast_name)];
+      const live = n0(x.base) > 0, c = who(x.cast_name);
       if(!live && !dead) return;   // 金額のない行（空いた枠など）は入れない
       const total = live && !/total/.test(skip) ? n0(x.total) : 0, zappi = live ? n0(x.zappi) : 0, drop = live ? n0(x.zantei) + zappi : 0;
-      M.R.push({ id: "xl" + d + "-" + x.seq, d, cast_id: c ? c.id : "xl:" + x.cast_name, cast: c ? (c.official_name || c.temp_name || x.cast_name) : String(x.cast_name || "（不明）"),
+      M.R.push({ id: "xl" + d + "-" + x.seq, d, cast_id: c.id, cast: c.cast,
         store: XL_STORE[String(x.store || "").trim()] || "", dummy: "", course: String(x.course || "").trim(), visit: XL_VISIT[String(x.kind || "").trim()] || "",
         status: live ? "done" : dead, live, customer_id: null, total, lostYen: 0, back: total - (drop - zappi), zappi, drop,
         hour: xlHour(x.start_t), dow: dowOf(d), start_at: "", end_at: "", fee: 0, feeBack: 0, xl: true });
@@ -286,10 +298,10 @@
     (staff || []).forEach(s => { const d = String(s.d).slice(0, 10); M.pay[d] = (M.pay[d] || 0) - n0(s.zantei); });
     // 📆 前の出勤（kb_hist_att／kb_hist_cast_day）：出勤日数・お茶・欠勤（時間はわからないので 0）。不明は入れない（2026/12/22）
     M.D = M.D || [];
-    (att || []).forEach(x => { const st = String(x.status || ""); if(st === "不明") return; const d = String(x.d).slice(0, 10), c = idOf[norm(x.cast_name)];
-      M.D.push({ d, cast_id: c ? c.id : "xl:" + x.cast_name, cast: c ? (c.official_name || c.temp_name || x.cast_name) : String(x.cast_name || ""), hours: 0, absent: /欠勤/.test(st), ocha: /お茶/.test(st), xl: true }); });
+    (att || []).forEach(x => { const st = String(x.status || ""); if(st === "不明") return; const d = String(x.d).slice(0, 10), c = who(x.cast_name);
+      M.D.push({ d, cast_id: c.id, cast: c.cast, hours: 0, absent: /欠勤/.test(st), ocha: /お茶/.test(st), xl: true }); });
     return M;
   }
 
-  window.KBA = { addHist, xlHour, alerts, build, summary, daily, heat, groupBy, rating, keep, casts, range, prev, lastYear, change, addDays, diffDays, weekKeyOfYmd, DEAD, DEAD_LABEL, KEEP_DAYS, SHIFT_OK };
+  window.KBA = { addHist, castMap, xlHour, alerts, build, summary, daily, heat, groupBy, rating, keep, casts, range, prev, lastYear, change, addDays, diffDays, weekKeyOfYmd, DEAD, DEAD_LABEL, KEEP_DAYS, SHIFT_OK };
 })();

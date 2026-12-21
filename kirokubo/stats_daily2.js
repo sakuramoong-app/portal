@@ -39,7 +39,7 @@ async function dxEnsure(yms){
 function dxMonth(ym, cut){
   const live = isLive(ym), last = dxLast(ym), today = KB.bizDateOf(), base = dailyRows(ym).rows;
   const res = live ? L.res.filter(r => r.ym === ym && !r.fee).map(r => ({ d: r.d, cast: r.cast, total: n0(r.total), visit: r.visit || "", store: dxStore(r.store) }))
-    : (DX.hist[ym] || []).filter(x => n0(x.base) > 0).map(x => ({ d: String(x.d).slice(0, 10), cast: x.cast_name, total: /total/.test(String(x.xl_skip || "")) ? 0 : n0(x.total), visit: DX_VISIT[String(x.kind || "").trim()] || "", store: dxStore(x.store) }));
+    : (DX.hist[ym] || []).filter(x => n0(x.base) > 0).map(x => ({ d: String(x.d).slice(0, 10), cast: window.kbXName ? window.kbXName(x.cast_name) : x.cast_name, total: /total/.test(String(x.xl_skip || "")) ? 0 : n0(x.total), visit: DX_VISIT[String(x.kind || "").trim()] || "", store: dxStore(x.store) }));
   // 出勤：新しい記録簿 → L.days ／ 2026/1〜 → H.cday（【名前】のシート）／ 2025年 → kb_hist_att（SQL 1080。不明＝お茶か欠勤かわからない）
   const cdM = live ? [] : (H.cday || []).filter(x => ymOf(x.d) === ym);
   const att = (live ? L.days.filter(x => ymOf(x.d) === ym) : cdM.length ? cdM : (DX.att[ym] || []).map(x => ({ d: x.d, status: x.status === "出勤" ? "" : x.status }))).map(x => ({ d: String(x.d).slice(0, 10), st: String(x.status || "") }));

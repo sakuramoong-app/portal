@@ -1,0 +1,1019 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<script>try{if(localStorage.getItem("kbDarkMode")==="1"){var kbD=document.documentElement;kbD.classList.add("kb-dark","kb-pending");kbD.style.background="#17171B"}}catch(e){}</script><!-- dark mode early (no white flash) -->
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🧪 集計プレビュー│サクラG</title>
+<link rel="icon" type="image/png" href="fav_kiroku.png?v=1">
+<link rel="stylesheet" href="kb.css?v=2"><link rel="stylesheet" href="kb_theme.css?v=1">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/portal/session_guard.js"></script><!-- 退勤時刻で自動ログアウト -->
+<script src="kb_common.js?v=37"></script>
+<script src="kb_money.js?v=13"></script><!-- 💴 お金の計算はここ1か所 -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx-populate/1.21.0/xlsx-populate.min.js"></script>
+<style>
+  body{font-size:14.5px;}
+  .wrap.wide{max-width:1280px;}
+  header.kbh .navinhead{flex:1;} header.kbh .navinhead .kbnav{margin:0;}
+  .lockbox{max-width:420px;margin:40px auto;text-align:center;}
+  .lockbox h2{font-size:17px;color:var(--pink-deep);margin-bottom:10px;}
+  .lockbox input{width:100%;font-size:16px;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;margin-bottom:10px;font-family:inherit;}
+  .lockbox .msg{color:var(--red);font-weight:700;font-size:13px;margin-top:8px;min-height:18px;}
+  .ctrl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:10px;}
+  .ctrl select{font-family:inherit;font-size:14px;padding:6px 10px;border:1.5px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);}
+  .ctrl .lab{font-weight:800;font-size:13px;color:var(--sub);}
+  .ctrl .sp{flex:1;}
+  .tabs{display:flex;gap:6px;margin:6px 0 12px;flex-wrap:wrap;}
+  .tabs button{flex:1;min-width:120px;border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:10px;font-family:inherit;font-size:14.5px;font-weight:800;color:var(--sub);cursor:pointer;}
+  .tabs button.on{background:var(--pink);border-color:var(--pink);color:#fff;}
+  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:12px;}
+  .cards .c{background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:10px 12px;}
+  .cards .k{font-size:12px;color:var(--sub);font-weight:800;}
+  .cards .v{font-size:19px;font-weight:800;margin-top:2px;}
+  .cards .v.pink{color:var(--pink-deep);} .cards .v.green{color:#1f9d6b;}
+  .cards .s{font-size:11.5px;color:var(--sub);margin-top:2px;}
+  .box{background:#fff;border:1.5px solid var(--line);border-radius:16px;padding:12px 14px;margin-bottom:12px;}
+  .box h3{font-size:15px;color:var(--pink-deep);margin-bottom:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+  .box h3 small{font-size:12px;color:var(--sub);font-weight:700;}
+  .box h3 .r{margin-left:auto;display:flex;gap:4px;}
+  .seg button{border:1.5px solid var(--line);background:#fff;border-radius:99px;padding:4px 12px;font-family:inherit;font-size:12.5px;font-weight:800;color:var(--sub);cursor:pointer;}
+  .seg button.on{background:var(--lav);border-color:var(--lav);color:#fff;}
+  .chartwrap{position:relative;height:300px;}
+  .chartwrap.tall{height:380px;}
+  .tw{overflow:auto;max-height:560px;}
+  table.t{border-collapse:collapse;width:100%;font-size:13px;white-space:nowrap;}
+  table.t th,table.t td{border-bottom:1px solid var(--line);padding:5px 8px;text-align:right;}
+  table.t th{background:#FBF3F6;color:var(--sub);font-size:12px;position:sticky;top:0;z-index:1;cursor:default;}
+  table.t th.sort{cursor:pointer;} table.t th.sort:hover{color:var(--pink-deep);}
+  table.t td.l,table.t th.l{text-align:left;}
+  table.t tr.sum td{font-weight:800;background:#FFF8FA;}
+  table.t td.up{color:#1f9d6b;} table.t td.down{color:var(--red);}
+  table.t td a{color:var(--pink-deep);font-weight:800;text-decoration:none;cursor:pointer;}
+  table.t tr.absent td{color:var(--red);} table.t tr.ocha td{color:#1f9d6b;}
+  .hint{font-size:12px;color:var(--sub);margin-top:6px;line-height:1.6;}
+  .mark{font-weight:800;} .mark.a{color:#1f9d6b;} .mark.b{color:#2b7bd6;} .mark.c{color:#c98a00;} .mark.d{color:var(--red);}
+  .grid2x{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+  @media (max-width:800px){ .grid2x{grid-template-columns:1fr;} }
+  .areaRank{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;}
+  .areaRank .ar{border:1.5px solid var(--line);border-radius:12px;padding:8px 10px;}
+  .areaRank .ar b{display:block;margin-bottom:4px;}
+  .areaRank ol{padding-left:20px;font-size:13px;line-height:1.7;}
+  .feeRow{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px;}
+  .feeRow input{font-family:inherit;font-size:13px;padding:6px 8px;border:1.5px solid var(--line);border-radius:9px;}
+  .livebadge{display:inline-block;background:var(--mint-soft);color:#1f7a55;border-radius:99px;padding:2px 10px;font-size:12px;font-weight:800;}
+</style>
+</head>
+<body>
+<div class="wrap wide">
+  <header class="kbh"><h1>📈 集計・分析</h1><div id="navArea" class="navinhead"></div></header>
+  <div id="gate" class="gate">読み込み中…</div>
+
+  <!-- 合言葉 -->
+  <div id="lock" class="card lockbox" style="display:none">
+    <h2>🔒 集計は合言葉で開きます</h2>
+    <input type="password" id="pw" placeholder="合言葉" autocomplete="off" onkeydown="if(event.key==='Enter')unlock()">
+    <button class="btn btn-primary" onclick="unlock()">開く</button>
+    <div class="msg" id="lockMsg"></div>
+  </div>
+
+  <div id="main" style="display:none">
+    <div class="ctrl">
+      <span class="lab">期間</span>
+      <select id="fromYm" onchange="render()"></select><span>〜</span><select id="toYm" onchange="render()"></select>
+      <span class="seg" id="quick">
+        <button type="button" onclick="quick('thisMonth')">今月</button><button type="button" onclick="quick('lastMonth')">先月</button>
+        <button type="button" onclick="quick('thisYear')">今年</button><button type="button" onclick="quick('lastYear')">去年</button>
+        <button type="button" onclick="quick('last12')">直近12か月</button><button type="button" onclick="quick('all')">全部</button>
+      </span>
+      <span class="sp"></span>
+      <span class="lab">新しい記録簿の数字</span>
+      <select id="liveYm" onchange="changeLive()"></select>
+      <button type="button" class="btn btn-primary btn-sm" onclick="exportAll()" title="お金のまとめ（日ごと・月ごと・源泉）と、アプリの表を全部、カギつきのエクセルで（個人情報の欄は入りません）。目次つき">🔒 全部のデータ（エクセル）</button>
+    </div>
+    <div class="tabs" id="tabs">
+      <button type="button" data-t="sales" class="on" onclick="tab('sales')">💴 店落ち</button>
+      <button type="button" data-t="daily" onclick="tab('daily')">📅 日ごと</button>
+      <button type="button" data-t="a_store" onclick="tab('a_store')">🏪 お店の分析</button>
+      <button type="button" data-t="cast" onclick="tab('cast')">💗 キャスト（月ごと）</button>
+      <button type="button" data-t="a_cast" onclick="tab('a_cast')">🔎 キャスト個別</button>
+      <button type="button" data-t="a_rank" onclick="tab('a_rank')">🏆 くらべる・ランキング</button>
+      <button type="button" data-t="area" onclick="tab('area')">📍 エリア</button>
+      <button type="button" data-t="media" onclick="tab('media')">📣 媒体</button>
+      <button type="button" data-t="a_alert" onclick="tab('a_alert')">⚠ 要確認</button>
+      <button type="button" data-t="diary" onclick="tab('diary')">📷 写メ日記</button>
+    </div>
+    <div id="v_sales"></div>
+    <div id="v_cast" style="display:none"></div>
+    <div id="v_area" style="display:none"></div>
+    <div id="v_media" style="display:none"></div>
+    <div id="v_daily" style="display:none"></div>
+    <div id="v_diary" style="display:none"></div>
+    <div id="v_anal" style="display:none"><iframe id="analFrame" title="分析" style="width:100%;border:none;min-height:600px;display:block"></iframe></div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   📈 集計（記録簿）
+   ・過去の数字：売上管理.xlsx から入れた kb_hist_*（SQL 116・117）
+   ・新しい記録簿の数字：「新しい記録簿の数字」で選んだ月から（kb_reservations・kb_cast_days・shift_weeks）
+     選んだ月より前は過去の数字、選んだ月からは新しい記録簿の数字を使う（同じ月を2回数えない）
+   ・店落ち＝暫定的な残額（総額 − 報酬）＋ 雑費
+   ・深夜＝開始が 22:00〜（朝6時まで）
+   ・開くには合言葉（SQL 118 で決める。ハッシュだけ保存）。10/24 にやめたが、10/30 にもどした（登録した端末かも、これまでどおり確かめる）
+   ============================================================ */
+const { sb, q, esc, yen, toast } = KB;
+const $ = id => document.getElementById(id);
+const H = { daily: [], month: [], cmonth: [], cday: [], area: [], band: [], media: [], fees: [] };
+let L = { res: [], days: [] };   // 新しい記録簿から作った数字
+let liveYm = "";                 // この月から新しい記録簿の数字（"" ＝ 使わない）
+let curTab = "sales";
+const charts = {};
+const AREAS = ["池袋", "鶯谷", "五反田", "渋谷", "錦糸町", "出張", "自宅"];
+const COLORS = ["#e5638c", "#A88BFF", "#5FD0A0", "#F2C94C", "#5BA8F0", "#FF9F6B", "#9C8B8F", "#3CC6C6", "#C77DFF", "#8BC34A", "#FF6F91", "#607D8B"];
+
+/* ---------- 小さな道具 ---------- */
+const ymOf = d => String(d).slice(0, 7);
+const n0 = v => Number(v) || 0;
+const fmtH = h => h == null ? "" : (Math.round(h * 10) / 10).toLocaleString("ja-JP");
+const pct = (a, b) => b ? Math.round(a / b * 1000) / 10 + "%" : "−";
+const yen0 = v => (Math.round(n0(v))).toLocaleString("ja-JP");
+function ymLabel(ym){ const [y, m] = ym.split("-"); return y + "年" + Number(m) + "月"; }
+function ymAdd(ym, k){ const [y, m] = ym.split("-").map(Number); const t = new Date(Date.UTC(y, m - 1 + k, 1)); return t.toISOString().slice(0, 7); }
+function ymRange(a, b){ const out = []; for(let x = a; x <= b; x = ymAdd(x, 1)) out.push(x); return out; }
+function nowYm(){ return KB.bizDateOf().slice(0, 7); }
+function isLive(ym){ return !!liveYm && ym >= liveYm; }
+function hourTxt(h){ if(h == null || h === "") return ""; h = Number(h); const x = h >= 24 ? h - 24 : h; return String(Math.round(x * 10) / 10); }
+function chart(id, cfg){
+  if(charts[id]) charts[id].destroy();
+  const el = $(id); if(!el || !window.Chart) return;
+  cfg.options = Object.assign({ responsive: true, maintainAspectRatio: false, interaction: { mode: "index", intersect: false },
+    plugins: { legend: { labels: { font: { family: "inherit" } } } } }, cfg.options || {});
+  charts[id] = new Chart(el, cfg);
+}
+const yenAxis = { ticks: { callback: v => (v >= 10000 || v <= -10000) ? (v / 10000).toLocaleString("ja-JP") + "万" : v } };
+async function fetchAll(table, cols, orderCol, build){
+  let out = [], from = 0;
+  for(;;){
+    let qy = sb.from(table).select(cols).order(orderCol).range(from, from + 999);
+    if(build) qy = build(qy);
+    const d = q(await qy) || [];
+    out = out.concat(d);
+    if(d.length < 1000) break;
+    from += 1000;
+  }
+  return out;
+}
+
+/* ---------- 開くとき：ログイン → 合言葉 ---------- */
+async function init(){
+  $("navArea").innerHTML = KB.nav("stats.html");
+  if(!(await KB.staffSession())){ $("gate").textContent = "ポータルから開いてください（ポータルでログインしてから20時間たった場合も、開き直してください）"; return; }
+  // 🔒 合言葉は、回収明細・バックアップと同じ「端末の登録の合言葉」（2026/11/02〜。前の集計の合言葉は使わない）
+  if(await KB.passGate("集計")) start();
+}
+async function unlock(){
+  const p = $("pw").value; if(!p){ $("lockMsg").textContent = "合言葉を入れてください"; return; }
+  $("lockMsg").textContent = "たしかめています…";
+  try{
+    const ok = q(await sb.rpc("kb_stats_check", { p_pass: p }));
+    if(!ok){ $("lockMsg").textContent = "合言葉がちがいます（まだ決めていなければ SQL 118 で決めてください）"; return; }
+    try{ sessionStorage.setItem("kbStatsOK", "1"); }catch(e){}
+    $("pw").value = ""; $("lock").style.display = "none"; start();
+  }catch(e){ $("lockMsg").textContent = "たしかめられませんでした（SQL 115 は実行ずみ？）：" + (e.message || e); }
+}
+
+async function start(){
+  $("gate").style.display = ""; $("gate").textContent = "過去の数字を読みこみ中…";
+  try{
+    const [daily, month, cmonth, cday, area, band, media, fees] = await Promise.all([
+      fetchAll("kb_hist_daily", "*", "d"), fetchAll("kb_hist_month", "*", "ym"),
+      fetchAll("kb_hist_cast_month", "*", "ym"), fetchAll("kb_hist_cast_day", "*", "d"),
+      fetchAll("kb_hist_cast_area", "*", "ym"), fetchAll("kb_hist_cast_band", "*", "ym"),
+      fetchAll("kb_hist_media", "*", "ym"), fetchAll("kb_media_fees", "*", "from_ym"),
+    ]);
+    Object.assign(H, { daily, month, cmonth, cday, area, band, media, fees });
+    // 中抜けで「セリナ1」「セリナ2」のように分けていた名前は、1人にまとめる（数字を取った名前のキャストがいるとき）
+    const known = new Set(cmonth.map(x=>x.cast_name).concat(cday.map(x=>x.cast_name)));
+    const fix = x=>{ const m = String(x.cast_name).match(/^(.+?)[0-9０-９]+$/); if(m && known.has(m[1])) x.cast_name = m[1]; };
+    area.forEach(fix); band.forEach(fix);
+  }catch(e){ $("gate").textContent = "読みこめませんでした（SQL 115・116・117 は実行ずみ？）：" + (e.message || e); return; }
+  // 期間の選ぶ欄
+  const first = [H.daily[0] && ymOf(H.daily[0].d), H.month[0] && ymOf(H.month[0].ym)].filter(Boolean).sort()[0] || "2019-01";
+  const last = nowYm();
+  const opts = ymRange(first, last).reverse().map(ym=>`<option value="${ym}">${ymLabel(ym)}</option>`).join("");
+  $("fromYm").innerHTML = opts; $("toYm").innerHTML = opts;
+  let saved = "2026-10"; try{ const v = localStorage.getItem("kbStatsLiveYm2"); if(v != null) saved = v; }catch(e){}   // 10月はエクセルから取りこんだので、はじめから10月〜は新しい記録簿の数字（2026/11/6）
+  $("liveYm").innerHTML = `<option value="">使わない（過去の数字だけ）</option>` + ymRange("2026-10", ymAdd(last, 1)).map(ym=>`<option value="${ym}">${ymLabel(ym)}から使う</option>`).join("");
+  $("liveYm").value = saved; liveYm = $("liveYm").value;
+  quick("thisYear", true);
+  await loadLive();
+  $("gate").style.display = "none"; $("main").style.display = "";
+  render();
+}
+function quick(k, silent){
+  const now = nowYm(), y = now.slice(0, 4);
+  const all = [...$("fromYm").options].map(o=>o.value);
+  const set = (a, b)=>{ $("fromYm").value = all.includes(a) ? a : all[all.length - 1]; $("toYm").value = all.includes(b) ? b : all[0]; };
+  if(k === "thisMonth") set(now, now);
+  if(k === "lastMonth") set(ymAdd(now, -1), ymAdd(now, -1));
+  if(k === "thisYear") set(y + "-01", now);
+  if(k === "lastYear") set((y - 1) + "-01", (y - 1) + "-12");
+  if(k === "last12") set(ymAdd(now, -11), now);
+  if(k === "all") set(all[all.length - 1], all[0]);
+  if(!silent) render();
+}
+async function changeLive(){
+  liveYm = $("liveYm").value;
+  try{ localStorage.setItem("kbStatsLiveYm2", liveYm); }catch(e){}
+  $("gate").style.display = ""; $("gate").textContent = "新しい記録簿の数字を読みこみ中…";
+  await loadLive();
+  $("gate").style.display = "none";
+  render();
+}
+function range(){ let a = $("fromYm").value, b = $("toYm").value; if(a > b) [a, b] = [b, a]; return { from: a, to: b, months: ymRange(a, b) }; }
+
+/* ============================================================
+   新しい記録簿の数字を作る（予約・勤怠・シフト → 1予約ずつ／1キャスト1日ずつ）
+   ============================================================ */
+function weekKeyOfYmd(s){ const [y, m, d] = s.split("-").map(Number); const dt = new Date(Date.UTC(y, m - 1, d)); const dow = dt.getUTCDay(); dt.setUTCDate(dt.getUTCDate() + (dow === 0 ? -6 : 1 - dow)); return dt.toISOString().slice(0, 10); }
+const SHIFT_OK = ["input_waiting", "inputting", "confirmed", "change_requested", "change_inputting", "change_confirmed"];
+async function loadLive(){
+  L = { res: [], days: [], pay: {} };   // pay＝その日の内勤の日払い（払った分）
+  if(!liveYm) return;
+  const start = liveYm + "-01";
+  try{
+    const [res, cds, shifts, casts, rules, media, stores] = await Promise.all([
+      fetchAll("kb_reservations", "id,biz_date,cast_id,store_key,area,start_at,status,visit_kind,media,total,course_back,option_back,extra_back,back_override,payment,card_total,course,created_by,transfer_status,transfer_amount,transfer_back", "id", x=>x.gte("biz_date", start).eq("deleted", false)),
+      fetchAll("kb_cast_days", "*", "biz_date", x=>x.gte("biz_date", start)),
+      fetchAll("shift_weeks", "cast_name,wk,data", "wk", x=>x.gte("wk", weekKeyOfYmd(start))),
+      fetchAll("master_casts", "id,official_name,temp_name,shift_name", "id"),
+      fetchAll("kb_cast_rules", "*", "id", x=>x.eq("active", true)),
+      fetchAll("kb_media", "code,label", "code"),
+      fetchAll("master_stores", "key,label", "key").catch(() => []),
+    ]);
+    const storeLabel = k => { const s = (stores || []).find(x=>x.key === k); return s ? s.label : (k || "（店なし）"); };
+    // 内勤の日払い（払った分）：日ごとに足しておいて、店落ちから引く
+    try{ (await fetchAll("kb_staff_work", "biz_date,day_paid,paid", "biz_date", x=>x.gte("biz_date", start).eq("paid", true))).forEach(w=>{ L.pay[w.biz_date] = (L.pay[w.biz_date] || 0) + n0(w.day_paid); }); }catch(e){}
+    const nameOf = id => { const c = casts.find(x=>x.id === id); return c ? (c.official_name || c.temp_name || c.shift_name) : "（不明）"; };
+    const idOfShift = nm => { const c = casts.find(x=>x.shift_name === nm || x.official_name === nm); return c ? c.id : null; };
+    const mediaLabel = code => { const m = media.find(x=>x.code === code); return m ? m.label : code; };
+    const today = KB.bizDateOf();
+    // シフト（受理したものだけ）
+    const plan = {};   // "日|キャストID" → {start,end}
+    shifts.forEach(r=>{
+      if(!SHIFT_OK.includes(r.data && r.data.status)) return;
+      const id = idOfShift(r.cast_name); if(!id) return;
+      Object.entries((r.data && r.data.shifts) || {}).forEach(([d, s])=>{ if(d >= start && d <= today && s && s.start != null && s.end != null) plan[d + "|" + id] = { start: Number(s.start), end: Number(s.end) }; });
+    });
+    const cdOf = {}; cds.forEach(c=>{ cdOf[c.biz_date + "|" + c.cast_id] = c; });
+    const live = res.filter(r=>r.status !== "cancel" && r.status !== "tobi" && r.status !== "flowed" && r.cast_id);
+    const resOf = {}; live.forEach(r=>{ (resOf[r.biz_date + "|" + r.cast_id] = resOf[r.biz_date + "|" + r.cast_id] || []).push(r); });
+    const keys = new Set([...Object.keys(plan), ...Object.keys(resOf), ...cds.filter(c=>c.biz_date <= today).map(c=>c.biz_date + "|" + c.cast_id)]);
+    keys.forEach(k=>{
+      const [d, id] = k.split("|"); const p = plan[k], cd = cdOf[k] || {}, rs = resOf[k] || [];
+      if(!p && !rs.length) return;   // シフトも予約もない日は数えない
+      const absent = cd.status === "欠勤" || (cd.attend_log || []).some(a=>a.kind === "欠勤");
+      const real = p ? { start: cd.shift_start_ov != null ? Number(cd.shift_start_ov) : p.start, end: cd.shift_end_ov != null ? Number(cd.shift_end_ov) : p.end } : null;
+      let reward = 0, option = 0, total = 0;
+      // 🏦 振込待ち（完了前）の予約は、売上にも報酬にも入れない（振り込まれなければバックも渡さない。12/10 店長）
+      const pend = r => !!r.transfer_status && r.transfer_status !== "done" && n0(r.transfer_amount) > 0, rsM = rs.filter(r => !pend(r));
+      rsM.forEach(r=>{ total += n0(r.total); if(r.back_override != null) reward += n0(r.back_override); else { reward += n0(r.course_back) + n0(r.extra_back); option += n0(r.option_back); } });
+      // 雑費：精算済ならそのときの額。まだなら 手で直した額 → 自動（免除の曜日は0）
+      const exempt = KBM.zappiExempt(KBM.rulesOff(KBM.rulesOn(rules, id, d), cd), d);   // 💴 計算は kb_money.js の1か所に
+      const zappi = cd.settle_snapshot && cd.settle_snapshot.zappi != null ? n0(cd.settle_snapshot.zappi)
+                  : cd.zappi_override != null ? n0(cd.zappi_override) : (exempt || !rs.length ? 0 : KBM.zappiAuto(reward + option));
+      const bonus = (Array.isArray(cd.plus_items) ? cd.plus_items : []).filter(b => KBM.KB_BONUS_RX.test(String(b && b.label || ""))).reduce((a, b) => a + n0(b.amount), 0) + KBM.tbRewardOf(id, cd, rsM, rules, d);   // 🚃 12/18：固有ルールの交通費バックも報酬   // 🏠 待機場所ボーナスは報酬（12/4）
+      const drop = total - reward - option - bonus + zappi;
+      const cast = nameOf(id);
+      L.days.push({ d, cast, work_hours: absent || !real ? 0 : real.end - real.start,
+        plan_shift: p ? hourTxt(p.start) + "-" + hourTxt(p.end) : "", real_shift: real && !absent ? hourTxt(real.start) + "-" + hourTxt(real.end) : "",
+        status: absent ? "欠勤" : (!rs.length ? "お茶" : ""), abs: absent ? absInfo(d, cd.attend_log) : null,
+        late_h: p && real && real.start > p.start ? real.start - p.start : null, early_h: p && real && real.end < p.end ? p.end - real.end : null,
+        early_in_h: p && real && real.start < p.start ? p.start - real.start : null, ext_h: p && real && real.end > p.end ? real.end - p.end : null,   // 早出・延長（2026/11/20）
+        drop_yen: drop, reward: reward + option + bonus, total, zappi,
+        n_new: rs.filter(r=>r.visit_kind === "new").length, n_repeat: rs.filter(r=>r.visit_kind === "repeat").length, n_honshi: rs.filter(r=>r.visit_kind === "honshi").length, cnt: rs.length });
+      // 1予約ずつ（雑費は、その日の予約で同じだけ分ける）
+      rs.forEach(r=>{
+        const pd = pend(r), nm = rsM.length || 1, back = pd ? 0 : r.back_override != null ? n0(r.back_override) : n0(r.course_back) + n0(r.extra_back) + n0(r.option_back);   // 🏦 振込待ちは0（12/10）
+        const j = new Date(new Date(r.start_at).getTime() + 9 * 3600 * 1000).getUTCHours();
+        L.res.push({ d, ym: ymOf(d), cast, store: storeLabel(r.store_key), area: r.area || "（なし）", band: r.start_at && (j >= 22 || j < 6) ? "深夜" : "昼", team: KBM.teamOf(r.created_by),
+          visit: r.visit_kind, media: (r.media || []).map(mediaLabel), total: pd ? 0 : n0(r.total), prov: pd ? 0 : n0(r.total) - back - bonus / nm, drop: pd ? 0 : n0(r.total) - back - bonus / nm + zappi / nm,
+          back, card: (r.payment === "card" || r.payment === "card_paid") ? n0(r.total) : n0(r.card_total), course: r.course || "" });   // back・card・course：📥 お金のデータ用（2026/11/7）
+      });
+    });
+    // 🏦 キャンセル料の振込は「振込処理完了」になったら売上に入れる（2026/11/30 店長）。予約の件数には数えない（fee）・キャストバックは報酬
+    res.filter(r => ["cancel", "tobi", "flowed"].includes(r.status) && r.cast_id && r.transfer_status === "done" && n0(r.transfer_amount) > 0 && r.biz_date <= today).forEach(r => {
+      const fee = n0(r.transfer_amount), back = n0(r.transfer_back), j = r.start_at ? new Date(new Date(r.start_at).getTime() + 9 * 3600 * 1000).getUTCHours() : 12;
+      L.res.push({ d: r.biz_date, ym: ymOf(r.biz_date), cast: nameOf(r.cast_id), store: storeLabel(r.store_key), area: r.area || "（なし）", band: r.start_at && (j >= 22 || j < 6) ? "深夜" : "昼", team: KBM.teamOf(r.created_by),
+        visit: "", media: (r.media || []).map(mediaLabel), total: fee, prov: fee - back, drop: fee - back, back, card: 0, course: "キャンセル料", fee: true });
+    });
+  }catch(e){ toast("新しい記録簿の数字を読めませんでした：" + (e.message || e)); }
+}
+
+/* ============================================================
+   過去＋新しい記録簿をまとめて取りだす
+   ============================================================ */
+// 店落ち（雑費込み）＝ 暫定的な残額（総額 − 報酬）＋ 雑費
+//   過去は売上管理.xlsx の「年間比較」・日ごとのシート（2018年12月〜）。各日の記録簿の「暫定的な残額の合計＋雑費合計」と同じ数字
+//   （内勤の日払いも引いたあと＝お店に残る額。キャスト別の店落ちを足したものより5〜10%少ないのはそのため）
+function valOfMonth(ym){
+  if(isLive(ym)){ const rs = L.res.filter(r=>r.ym === ym), pay = Object.entries(L.pay).filter(([d])=>d.slice(0, 7) === ym).reduce((a, [, v])=>a + v, 0); return rs.length || pay ? rs.reduce((a, r)=>a + r.drop, 0) - pay : null; }   // 内勤の日払いを引く
+  const m = H.month.find(x=>ymOf(x.ym) === ym); if(m) return n0(m.sales);
+  const ds = H.daily.filter(x=>ymOf(x.d) === ym); return ds.length ? ds.reduce((a, x)=>a + n0(x.sales), 0) : null;
+}
+function dailyVals(months){
+  const set = new Set(months), out = {};
+  H.daily.forEach(x=>{ const ym = ymOf(x.d); if(set.has(ym) && !isLive(ym)) out[x.d] = n0(x.sales); });
+  L.res.forEach(r=>{ if(set.has(r.ym) && isLive(r.ym)) out[r.d] = (out[r.d] || 0) + r.drop; });
+  Object.entries(L.pay).forEach(([d, v])=>{ const ym = d.slice(0, 7); if(set.has(ym) && isLive(ym)) out[d] = (out[d] || 0) - v; });   // 内勤の日払いを引く
+  return out;
+}
+// キャスト×月（実働時間・店落ち・報酬・本数・新規・店リ・本指名・出勤/お茶/欠勤日数）
+function castMonths(months){
+  const set = new Set(months), out = [];
+  H.cmonth.forEach(x=>{ const ym = ymOf(x.ym); if(set.has(ym) && !isLive(ym)) out.push(Object.assign({}, x, { ym })); });
+  const agg = {};
+  L.days.forEach(x=>{
+    const ym = ymOf(x.d); if(!set.has(ym) || !isLive(ym)) return;
+    const k = ym + "|" + x.cast;
+    const a = agg[k] = agg[k] || { ym, cast_name: x.cast, work_hours: 0, drop_yen: 0, reward: 0, cnt: 0, n_new: 0, n_repeat: 0, n_honshi: 0, days_work: 0, days_ocha: 0, days_absent: 0 };
+    a.work_hours += x.work_hours; a.drop_yen += x.drop_yen; a.reward += x.reward; a.cnt += x.cnt; a.n_new += x.n_new; a.n_repeat += x.n_repeat; a.n_honshi += x.n_honshi;
+    if(x.status === "欠勤") a.days_absent++; else { a.days_work++; if(x.status === "お茶") a.days_ocha++; }
+  });
+  return out.concat(Object.values(agg));
+}
+function castDays(cast, months){
+  const set = new Set(months);
+  return H.cday.filter(x=>x.cast_name === cast && set.has(ymOf(x.d)) && !isLive(ymOf(x.d)))
+    .concat(L.days.filter(x=>x.cast === cast && set.has(ymOf(x.d)) && isLive(ymOf(x.d))).map(x=>Object.assign({ cast_name: x.cast }, x)))
+    .sort((a, b)=>String(a.d).localeCompare(String(b.d)));
+}
+// キャスト×エリア／キャスト×昼深夜（月）
+function groupRows(kind, months){
+  const set = new Set(months), src = kind === "area" ? H.area : H.band, out = [];   // team も H.band（エクセルの月）
+  src.forEach(x=>{ const ym = ymOf(x.ym); if(set.has(ym) && !isLive(ym)) out.push({ ym, cast: x.cast_name, key: kind === "area" ? x.area : x.band, cnt: n0(x.cnt), drop: n0(x.drop_yen) }); });
+  // 🌞🌙（kind＝team・2026/11/14）：記録簿の月は受けた人で。エクセルの月は受けた人がわからないので、昼＝🌞・深夜＝🌙 として見る
+  if(kind === "team"){ out.forEach(x => { x.key = x.key === "深夜" ? "night" : "day"; x.old = true; }); }
+  L.res.forEach(r=>{ if(set.has(r.ym) && isLive(r.ym)) out.push({ ym: r.ym, cast: r.cast, key: kind === "area" ? r.area : kind === "team" ? r.team : r.band, cnt: r.fee ? 0 : 1, drop: r.drop }); });
+  return out;
+}
+// 媒体×エリア（月）。新しい記録簿は、媒体がいくつかあるときは店落ちを同じだけ分ける
+function mediaRows(months){
+  const set = new Set(months), out = [];
+  H.media.forEach(x=>{ const ym = ymOf(x.ym); if(set.has(ym) && !isLive(ym)) out.push({ ym, media: x.media, area: x.area, cnt: n0(x.cnt), drop: n0(x.drop_yen) }); });
+  L.res.forEach(r=>{
+    if(!set.has(r.ym) || !isLive(r.ym)) return;
+    const ms = r.media.length ? r.media : ["媒体未記入"];
+    ms.forEach(m=>out.push({ ym: r.ym, media: m, area: r.area, cnt: r.fee ? 0 : 1, drop: r.drop / ms.length }));
+  });
+  return out;
+}
+function sumBy(rows, keyFn, valFn){ const o = {}; rows.forEach(r=>{ const k = keyFn(r); o[k] = (o[k] || 0) + valFn(r); }); return o; }
+
+/* ============================================================
+   画面
+   ============================================================ */
+function tab(t){
+  curTab = t;
+  document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on", b.dataset.t === t));
+  const anal = t.startsWith("a_");
+  ["sales", "cast", "area", "media", "daily", "diary"].forEach(k=>{ $("v_" + k).style.display = k === t ? "" : "none"; });
+  $("v_anal").style.display = anal ? "" : "none";
+  if(anal){ const src = "analysis_preview.html?embed=1&t=" + t.slice(2); if($("analFrame").dataset.src !== src){ $("analFrame").dataset.src = src; $("analFrame").src = src; } return; }   // 🔬 分析のタブは、分析のページをこの中に出す（2026/11/20 合体）
+  render();
+}
+/* 📥 お金のデータをエクセルで（2026/11/7 店長・社長：売上・税金などのお金の数字を取り出したい。アプリのデータは変わらない）
+   上の「期間」の月のうち、新しい記録簿の数字（L）がある分。お客さんの名前・電話は入れない
+   シート：日ごと／月ごと／キャストの月ごと（源泉）／予約ごと／説明 */
+// 2026/11/8：お金のまとめは「🔒 全部のデータ」の中に入れる（目次のすぐ後ろ）。inM＝入れる日（新しい記録簿の数字がある日ぜんぶ）
+function moneySheets(inM){
+  const rs = L.res.filter(r => inM(r.d)), days = L.days.filter(x => inM(x.d));
+  if(!rs.length && !days.length) return [];
+  const gen = KBM.gensen;   // 源泉徴収（報酬 ÷ 9）💴 kb_money.js
+  const sum = (l, f) => l.reduce((a, x) => a + n0(f(x)), 0);
+  // 日ごと
+  const dset = [...new Set(rs.map(r => r.d).concat(days.map(x => x.d)).concat(Object.keys(L.pay || {}).filter(inM)))].sort();
+  const dayRow = d => { const r = rs.filter(x => x.d === d), cd = days.filter(x => x.d === d), back = sum(r, x => x.back), zp = sum(cd, x => x.zappi), pay = n0((L.pay || {})[d]);
+    const total = sum(r, x => x.total), prov = total - back, drop = prov + zp;
+    return [d, r.filter(x => !x.fee).length, total, sum(r, x => x.card), total - sum(r, x => x.card), back, prov, zp, drop, pay, drop - pay, sum(cd, x => gen(x.reward)), drop - pay - sum(cd, x => gen(x.reward))]; };
+  const H1 = ["営業日", "予約件数", "総額", "カード", "現金（総額−カード）", "キャスト報酬（報酬＋OP）", "暫定的な残額（総額−報酬）", "雑費", "店落ち（暫定＋雑費）", "内勤の日払い", "店落ち（日払いを引いたあと）", "源泉徴収相当（報酬÷9・簡易計算）", "実質的な店落ち（日払い・源泉徴収相当を引いたあと）"];
+  const D = dset.map(dayRow);
+  const tot = H1.map((h, i) => i === 0 ? "合計" : D.reduce((a, r) => a + n0(r[i]), 0));
+  // 月ごと
+  const M2 = [...new Set(dset.map(ymOf))].sort().map(ym => { const l = D.filter(r => ymOf(r[0]) === ym); return [ym].concat(H1.slice(1).map((h, i) => l.reduce((a, r) => a + n0(r[i + 1]), 0))); });
+  // キャストの月ごと（源泉）
+  const ck = {}; days.forEach(x => { const k = ymOf(x.d) + "|" + x.cast; const o = ck[k] = ck[k] || { ym: ymOf(x.d), cast: x.cast, cnt: 0, reward: 0, gen: 0, drop: 0, days: 0 }; o.cnt += n0(x.cnt); o.reward += n0(x.reward); o.gen += gen(x.reward); o.drop += n0(x.drop_yen); if(n0(x.cnt)) o.days++; });
+  const C = Object.values(ck).sort((a, b) => a.ym.localeCompare(b.ym) || a.cast.localeCompare(b.cast, "ja")).map(o => [o.ym, o.cast, o.days, o.cnt, o.reward, o.gen, o.reward + o.gen, o.drop]);   // 2026/11/9：報酬（E）がキャストに渡した額（手取り）。総報酬＝報酬＋源泉徴収相当
+  // 予約ごと（お客さんの名前・電話は入れない）
+  const VK = { new: "新規", repeat: "店リピ", honshi: "本指名" };
+  const R = rs.slice().sort((a, b) => a.d.localeCompare(b.d)).map(r => [r.d, r.store, r.cast, r.course, r.area, r.band, VK[r.visit] || "", (r.media || []).join("・"), r.total, r.card, r.back, r.prov, Math.round(r.drop)]);
+  const out = [], add = (name, aoa, w, what) => out.push([name, aoa, w, what]);
+  add("日ごと", [H1].concat(D, [tot]), [12, 8].concat(Array(11).fill(16)), "日ごとの総額・カード・キャスト報酬・雑費・店落ち・内勤の日払い・源泉徴収（いちばん下に合計）");
+  add("月ごと", [["月"].concat(H1.slice(1))].concat(M2), [10, 8].concat(Array(11).fill(16)), "月ごとの合計（日ごとと同じ項目）");
+  add("キャストの月ごと（源泉）", [["月", "キャスト", "出勤した日（予約あり）", "本数", "報酬（報酬＋OP）＝キャストに渡した額（手取り）", "源泉徴収相当（報酬÷9・簡易計算）", "総報酬額（報酬＋源泉徴収相当）", "店落ち（暫定＋雑費）"]].concat(C), [10, 14, 10, 8, 16, 18, 18, 16], "キャストの月ごとの本数・報酬（手取り）・源泉徴収相当・総報酬額");
+  add("予約ごと", [["営業日", "店", "キャスト", "コース", "エリア", "時間帯", "種別", "媒体", "総額", "うちカード", "キャスト報酬", "暫定的な残額", "店落ち（雑費を予約で分けた）"]].concat(R), [12, 14, 12, 8, 10, 6, 8, 16, 10, 10, 10, 12, 14], "予約1件ずつの総額・カード・報酬・店落ち（お客さんの名前・電話なし）");
+  return out;
+}
+/* 🔒 カギつきのエクセル（開くときにパスワードを聞かれる）でダウンロード（2026/11/8 店長）
+   SheetJS で作ったエクセル → xlsx-populate でパスワードをかける（エクセルの「パスワードを使用して暗号化」と同じ形）。パスワードはどこにも送らない */
+function askPw(title){
+  return new Promise(res => {
+    const bg = document.createElement("div"); bg.className = "modal-bg show"; bg.style.zIndex = 500;
+    bg.innerHTML = `<div class="modal" style="max-width:440px"><h2>🔒 ${esc(title)}にカギをかけます</h2>
+      <p style="font-size:13px;line-height:1.7;margin:4px 0 10px">エクセルを開くときに、このパスワードを聞かれます。<b>忘れると、だれも開けません。</b>（8文字以上）</p>
+      <div class="f"><label>パスワード</label><input type="password" id="xpw1" autocomplete="new-password"></div>
+      <div class="f" style="margin-top:8px"><label>もう一度（打ちまちがい防止）</label><input type="password" id="xpw2" autocomplete="new-password"></div>
+      <div style="display:flex;gap:8px;margin-top:12px"><button class="btn btn-primary" id="xpwOk" style="flex:1">🔒 カギをかけてダウンロード</button><button class="btn btn-ghost" id="xpwNo">やめる</button></div></div>`;
+    document.body.appendChild(bg);
+    const done = v => { bg.remove(); res(v); };
+    bg.querySelector("#xpwNo").onclick = () => done(null);
+    bg.querySelector("#xpwOk").onclick = () => {
+      const a = bg.querySelector("#xpw1").value, b = bg.querySelector("#xpw2").value;
+      if(a.length < 8){ toast("パスワードを8文字以上で入れてください"); return; }
+      if(a !== b){ toast("2つのパスワードがちがいます"); bg.querySelector("#xpw2").value = ""; return; }
+      done(a);
+    };
+    setTimeout(() => { bg.querySelector("#xpw1").value = ""; bg.querySelector("#xpw2").value = ""; bg.querySelector("#xpw1").focus(); }, 300);   // ブラウザが覚えた別のパスワードを入れないように
+  });
+}
+async function downloadLocked(wb, nm, title){
+  if(typeof XlsxPopulate === "undefined"){ toast("カギをかける部品が読めませんでした。ページを開きなおしてください"); return false; }
+  const pw = await askPw(title); if(!pw) return false;
+  toast("🔒 カギをかけています…（大きいと少しかかります）");
+  try{
+    const buf = XLSX.write(wb, { type: "array", bookType: "xlsx" });
+    const x = await XlsxPopulate.fromDataAsync(buf);
+    const enc = await x.outputAsync({ type: "uint8array", password: pw });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([enc], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })); a.download = nm; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+    toast("🔒 " + nm + " をダウンロードしました（開くときにパスワードを聞かれます）");
+    return true;
+  }catch(e){ toast("カギをかけられませんでした：" + (e.message || e)); return false; }
+}
+/* 🔒 全部のデータ（個人情報の欄なし）＋ 目次（種類ごとに、どのシートに何があるか）2026/11/8 店長・社長
+   個人情報（お客さんの名前・電話・メール・メモ・住所、キャストの個人情報、自由に書いたメモ・理由）は入れない。合言葉・URLのカギなどの表も入れない */
+const ALL_TABLES = [
+  ["お金・予約", "kb_reservations", "予約（1件ずつの総額・料金の内訳・キャスト報酬・支払い方法）"],
+  ["お金・予約", "kb_cast_days", "その日のキャスト（精算・雑費・投函した額・待機場所）"],
+  ["お金・予約", "kb_unsettled", "未精算・お釣り"],
+  // 12/14 店長：回収明細（回収したか・手渡し・待機場の封筒）は社長に出さない（経費はキャッシュフローのシートにある）
+  ["お金・予約", "kb_staff_work", "内勤の勤怠・日払い"],
+  ["お金・予約", "kb_staff_rates", "内勤の時給"],
+  ["お金・予約", "kb_media_fees", "媒体費"],
+  ["お金・集計（過去）", "kb_hist_daily", "過去の日ごとの数字（売上管理エクセルから）"],
+  ["お金・集計（過去）", "kb_hist_month", "過去の月ごとの数字"],
+  ["お金・集計（過去）", "kb_hist_media", "過去の媒体ごとの数字"],
+  ["お金・集計（過去）", "kb_hist_cast_day", "過去のキャスト×日"],
+  ["お金・集計（過去）", "kb_hist_cast_month", "過去のキャスト×月"],
+  ["お金・集計（過去）", "kb_hist_cast_area", "過去のキャスト×エリア"],
+  ["お金・集計（過去）", "kb_hist_cast_band", "過去のキャスト×時間帯"],
+  ["料金・バックの決まり", "kb_prices", "コースの料金"],
+  ["料金・バックの決まり", "kb_back", "ランクごとのバック"],
+  ["料金・バックの決まり", "kb_options", "オプションの料金・バック"],
+  ["料金・バックの決まり", "kb_course_info", "コースの決まり"],
+  ["料金・バックの決まり", "kb_cast_rules", "キャストごとの特例"],
+  ["料金・バックの決まり", "kb_rank_history", "ランクの履歴"],
+  ["料金・バックの決まり", "kb_area_fees", "エリアの交通費"],
+  ["お客さん（個人情報なし）", "kb_customers", "お客さん（番号・NGかどうか・タグだけ。名前・電話・メモは入れない）"],
+  ["お客さん（個人情報なし）", "kb_cust_history", "台帳エクセルの利用（日付・店・コース・金額など。場所・メモは入れない）"],
+  ["お客さん（個人情報なし）", "kb_cust_cast_ng", "キャストごとのNG（どのキャストか。理由は入れない）"],
+  ["キャスト・お店", "master_casts", "キャスト（源氏名・在籍店舗・ランク。個人情報は入れない）"],
+  ["キャスト・お店", "master_stores", "お店"],
+  ["キャスト・お店", "kb_dummy_names", "ダミー名"],
+  ["キャスト・お店", "kb_media", "媒体"],
+  ["シフト・内勤", "shift_weeks", "キャストのシフト"],
+  ["シフト・内勤", "naikin_shifts", "内勤カレンダー（シフト）"],
+];
+// 入れない欄（名前に、これがふくまれる欄）。キャストの源氏名・ダミー名・お店の名前などは入れる
+const PII_COL = /(^|_)(name|phone|phones|tel|email|mail|address|addr|place|zip|birthday|birth|memo|note|notes|reason|wish|line|token|pass|password|secret|photo|photos|image|url|private|raw|log|check|checks|todos|guest_flags|hotel|room|play)(_|$)/i;
+const KEEP_COL = new Set(["official_name", "temp_name", "shift_name", "dummy_name", "cast_name", "staff_name", "record_name", "store_name", "label", "rank", "status", "settle_place", "discount_note"]);
+const DROP_ALL = { kb_customers: c => !["id", "ng", "tags", "src", "created_at", "updated_at"].includes(c), master_casts: c => !["id", "official_name", "temp_name", "shift_name", "kana", "status", "stores", "ranks", "created_at", "updated_at", "cast_type"].includes(c) };
+async function readAllT(t){
+  const out = [];
+  for(let from = 0; ; from += 1000){
+    const r = await sb.from(t).select("*").range(from, from + 999);
+    if(r.error) throw r.error;
+    out.push(...(r.data || []));
+    if(!r.data || r.data.length < 1000) break;
+  }
+  return out;
+}
+// 💰 キャッシュフロー（キャッシュフローのページと同じ並び・残高。キキララは入れない）2026/12/14
+async function cashflowSheet(){
+  const rows = [];
+  for(let from = 0; ; from += 1000){
+    const r = await sb.from("kb_cash_ledger").select("id,d,kind,memo,shop,amount").eq("book", "cf").order("d").order("id").range(from, from + 999);
+    if(r.error) throw r.error;
+    rows.push(...(r.data || [])); if(!r.data || r.data.length < 1000) break;
+  }
+  if(!rows.length) return null;
+  let bal = 0;
+  const aoa = [["日付", "収支内容", "購入先", "出た（借方）", "補充（貸方）", "残高", "確認サイン"]];
+  rows.filter(x => x.kind !== "skip").forEach(x => {
+    const a = Number(x.amount) || 0;
+    if(x.kind === "in") bal += a; else if(x.kind === "out") bal -= a;
+    aoa.push(x.kind === "check" ? [x.d, "", "", "", "", bal, x.memo || ""] : [x.d, x.memo || "", x.shop || "", x.kind === "out" ? a : "", x.kind === "in" ? a : "", bal, ""]);
+  });
+  return ["キャッシュフロー", aoa, [12, 30, 18, 12, 12, 12, 22], "キャッシュフロー（出た・補充・残高・確認サイン。キャッシュフローのページと同じ）"];
+}
+async function exportAll(){
+  if(typeof XLSX === "undefined"){ toast("エクセルを作る部品が読めませんでした。ページを開きなおしてください"); return; }
+  const btn = event && event.target; if(btn) btn.disabled = true;
+  try{
+    const wb = XLSX.utils.book_new(), toc = [["種類", "シート", "中身", "行の数", "入れなかった欄（個人情報など）"]], names = new Set(), sheets = [];
+    for(const [kind, t, label] of ALL_TABLES){
+      toast(`読んでいます：${label}…`);
+      let rows = [], err = "";
+      try{ rows = await readAllT(t); }catch(e){ err = e.message || String(e); }
+      const cols = [...new Set(rows.flatMap(r => Object.keys(r)))];
+      const drop = cols.filter(c => DROP_ALL[t] ? DROP_ALL[t](c) : (PII_COL.test(c) && !KEEP_COL.has(c)));
+      const keep = cols.filter(c => !drop.includes(c));
+      const cell = v => { if(v == null) return ""; if(typeof v === "object") v = JSON.stringify(v); v = String(v); return v.length > 32000 ? v.slice(0, 32000) + "…" : v; };
+      let nm = label.replace(/（.*$/, "").slice(0, 28).replace(/[\\\/\?\*\[\]:]/g, "_"); while(names.has(nm)) nm = nm.slice(0, 26) + "_" + names.size; names.add(nm);
+      sheets.push([nm, rows.length ? [keep].concat(rows.map(r => keep.map(c => cell(r[c])))) : [[err ? "読めませんでした：" + err : "（データなし）"]]]);
+      toc.push([kind, nm, label, err ? "読めませんでした" : rows.length, drop.join("・")]);
+    }
+    // 💴 お金のまとめ（計算したもの）：新しい記録簿の数字がある日ぜんぶ。目次のすぐ後ろに入れる（2026/11/8 店長：1つにまとめる）
+    // アプリに入っている予約のいちばん古い月から（記録簿エクセルで前の月を取りこんだら、その月も自動で入る）2026/11/9
+    //   画面の「新しい記録簿の数字」の設定は変えない（読みおわったら、もとの月で読みなおす）
+    let fromYm = liveYm;
+    try{ const r = await sb.from("kb_reservations").select("biz_date").eq("deleted", false).order("biz_date").limit(1); const mn = r.data && r.data[0] && r.data[0].biz_date; if(mn && (!fromYm || ymOf(mn) < fromYm)) fromYm = ymOf(mn); }catch(e){}
+    let money = [];
+    if(fromYm && fromYm !== liveYm){
+      const keepYm = liveYm; toast(`💴 ${fromYm} からのお金の数字を読んでいます…`);
+      try{ liveYm = fromYm; await loadLive(); money = moneySheets(d => ymOf(d) >= fromYm); }
+      finally{ liveYm = keepYm; await loadLive(); }
+    } else money = moneySheets(d => isLive(ymOf(d)));
+    try{ const cf = await cashflowSheet(); if(cf) money.push(cf); }catch(e){}   // 💰 12/14 店長：キャッシュフローも同じエクセルに（記録簿と同じ受け取り方）
+    money.forEach(([nm]) => names.add("💴" + nm));
+    const mtoc = money.map(([nm, aoa, w, what]) => ["💴 お金のまとめ（計算したもの）", "💴" + nm, what, Math.max(0, aoa.length - 1), ""]);
+    const head = [["サクラG 全部のデータ（個人情報なし）"], ["作った日時", new Date().toLocaleString("ja-JP")], ["作った人", KB.operatorName()],
+      ["・売上・税金などは、まず「💴」のシート（お金のまとめ）を見てください。アプリに入っている記録簿の数字（" + (fromYm || "なし") + "〜）から計算しています"],
+      ["・店落ち＝暫定的な残額（総額−キャスト報酬）＋雑費。キャスト報酬＝キャストに渡した額（手取り）。源泉徴収相当＝キャスト報酬÷9（四捨五入）で、エクセルと同じ簡易計算です（正確な源泉徴収額ではありません）。総報酬額＝報酬＋源泉徴収相当。内勤の日払いは「払った」分。キャンセル・トビ・流れた予約は入れていません"],
+      ["・お客さんの名前・電話・メール・メモ、キャストの個人情報（住所・電話・誕生日）、自由に書いたメモ・理由は入れていません"], ["・このファイルを直しても、アプリのデータは変わりません"], [""]];
+    toc.splice(1, 0, ...mtoc);
+    const ws = XLSX.utils.aoa_to_sheet(head.concat(toc)); ws["!cols"] = [{ wch: 26 }, { wch: 26 }, { wch: 60 }, { wch: 10 }, { wch: 60 }];
+    XLSX.utils.book_append_sheet(wb, ws, "目次");
+    money.forEach(([nm, aoa, w]) => { const s = XLSX.utils.aoa_to_sheet(aoa); if(w) s["!cols"] = w.map(x => ({ wch: x })); XLSX.utils.book_append_sheet(wb, s, ("💴" + nm).slice(0, 31)); });
+    sheets.forEach(([nm, aoa]) => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), nm));
+    const d = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10).replace(/-/g, "");
+    await downloadLocked(wb, `サクラG_全部のデータ_個人情報なし_${d}.xlsx`, "全部のデータ");
+  }finally{ if(btn) btn.disabled = false; }
+}
+function render(){
+  if(curTab === "sales") renderSales();
+  if(curTab === "cast") renderCast();
+  if(curTab === "area") renderArea();
+  if(curTab === "media") renderMedia();
+  if(curTab === "daily") renderDaily();
+  if(curTab === "diary") renderDiary();   // 📷 写メ日記（stats_diary.js 2026/12/5）
+}
+/* ---------- 📅 日ごと：月を選ぶと、1日〜月末の 売上総額・店落ち を1日ずつ（2026/11/20 店長） ----------
+   新しい記録簿の月：本数・売上総額・カード・キャスト報酬・店落ち（暫定＋雑費）・内勤の日払い・店落ち（日払いを引いた額）
+   それより前（エクセルの数字）：店落ちだけ（売上総額は記録がない） */
+let dailyYm = "";
+function dailyMonths(){
+  const s = new Set(H.daily.map(x => ymOf(x.d)));
+  L.res.forEach(r => s.add(r.ym)); Object.keys(L.pay || {}).forEach(d => s.add(d.slice(0, 7)));
+  return [...s].filter(Boolean).sort().reverse();
+}
+function dailyRows(ym){
+  const [y, m] = ym.split("-").map(Number), last = new Date(Date.UTC(y, m, 0)).getUTCDate(), live = isLive(ym), today = KB.bizDateOf();
+  const out = [];
+  for(let i = 1; i <= last; i++){
+    const d = ym + "-" + String(i).padStart(2, "0");
+    if(live){
+      const rs = L.res.filter(r => r.d === d), pay = n0((L.pay || {})[d]);
+      const total = rs.reduce((a, r) => a + r.total, 0), drop = rs.reduce((a, r) => a + r.drop, 0);
+      out.push({ d, future: d > today, cnt: rs.filter(r => !r.fee).length, total, card: rs.reduce((a, r) => a + r.card, 0), back: rs.reduce((a, r) => a + r.back, 0), drop: Math.round(drop), pay, net: Math.round(drop - pay) });
+    } else {
+      const h = H.daily.find(x => x.d === d);
+      out.push({ d, future: false, cnt: null, total: null, card: null, back: null, drop: null, pay: null, net: h ? n0(h.sales) : null });
+    }
+  }
+  return { rows: out, live };
+}
+/* 🎌 日本の祝日（振替休日・国民の休日こみ）。2019〜2021 の特別な日も（2026/11/20 連休の集計のため） */
+const JP_HOL = {};
+function jpHolidays(y){
+  if(JP_HOL[y]) return JP_HOL[y];
+  const s = new Set(), p = (m, d) => s.add(y + "-" + String(m).padStart(2, "0") + "-" + String(d).padStart(2, "0"));
+  const nthMon = (m, n) => { const w = new Date(Date.UTC(y, m - 1, 1)).getUTCDay(); return 1 + ((8 - w) % 7) + (n - 1) * 7; };
+  p(1, 1); p(1, nthMon(1, 2)); p(2, 11); if(y >= 2020) p(2, 23); if(y <= 2018) p(12, 23);
+  p(3, Math.floor(20.8431 + 0.242194 * (y - 1980) - Math.floor((y - 1980) / 4)));
+  p(4, 29); p(5, 3); p(5, 4); p(5, 5);
+  if(y === 2020){ p(7, 23); p(7, 24); p(8, 10); } else if(y === 2021){ p(7, 22); p(7, 23); p(8, 8); } else { p(7, nthMon(7, 3)); p(8, 11); p(10, nthMon(10, 2)); }
+  p(9, nthMon(9, 3)); p(9, Math.floor(23.2488 + 0.242194 * (y - 1980) - Math.floor((y - 1980) / 4)));
+  p(11, 3); p(11, 23);
+  if(y === 2019){ p(4, 30); p(5, 1); p(5, 2); p(10, 22); }
+  const add = (d, n) => { const t = new Date(d + "T12:00:00Z"); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+  [...s].forEach(d => { if(add(d, 2) && s.has(add(d, 2)) && !s.has(add(d, 1)) && new Date(add(d, 1) + "T12:00:00Z").getUTCDay() !== 0) s.add(add(d, 1)); });   // 国民の休日（はさまれた日）
+  [...s].sort().forEach(d => { if(new Date(d + "T12:00:00Z").getUTCDay() === 0){ let t = add(d, 1); while(s.has(t)) t = add(t, 1); s.add(t); } });   // 振替休日
+  return JP_HOL[y] = s;
+}
+const isHoliday = d => jpHolidays(Number(d.slice(0, 4))).has(d);
+const isOff = d => { const w = new Date(d + "T12:00:00Z").getUTCDay(); return w === 0 || w === 6 || isHoliday(d); };
+// その月の「祝前日〜連休」：祝日をふくむ休みのつながり（土日祝）と、その前の日（祝前日）
+function holidayBlocks(ym, last){
+  const ds = []; for(let i = 1; i <= last; i++) ds.push(ym + "-" + String(i).padStart(2, "0"));
+  const out = []; let cur = [];
+  const flush = () => { if(cur.some(isHoliday)){ const t = new Date(cur[0] + "T12:00:00Z"); t.setUTCDate(t.getUTCDate() - 1); const pre = t.toISOString().slice(0, 10); out.push((pre.slice(0, 7) === ym ? [pre] : []).concat(cur)); } cur = []; };
+  ds.forEach(d => { if(isOff(d)) cur.push(d); else flush(); }); flush();
+  return out;
+}
+/* 📊 月合計・月平均・前半（1〜14日）・後半（15日〜）・祝前日〜連休・前年比・伸び率（エクセルと同じ。2026/11/20 店長）
+   平均は「その範囲の日数」で割る（今月は今日までの日数）。前年比は去年の同じ月の同じ日まで */
+function dailySummary(ym, rows, live){
+  const today = KB.bizDateOf(), done = rows.filter(r => !r.future && r.d <= today);
+  if(!done.length) return "";
+  const [y, m] = ym.split("-").map(Number), last = rows.length, upto = Number(done[done.length - 1].d.slice(8));
+  const pick = f => done.filter(f);
+  const S = (l, k) => l.reduce((a, r) => a + n0(r[k]), 0), A = (l, k) => l.length ? Math.round(S(l, k) / l.length) : null;
+  const first = pick(r => Number(r.d.slice(8)) <= 14), second = pick(r => Number(r.d.slice(8)) >= 15);
+  const blocks = holidayBlocks(ym, last).map(b => b.filter(d => d <= today)).filter(b => b.length);
+  const hol = pick(r => blocks.some(b => b.includes(r.d)));
+  const prevYm = (y - 1) + "-" + String(m).padStart(2, "0");
+  const pr = dailyRows(prevYm).rows.filter(r => Number(r.d.slice(8)) <= upto), prevNet = pr.some(r => r.net != null) ? S(pr, "net") : null;
+  const prevTot = pr.some(r => r.total != null) ? S(pr, "total") : null;
+  const ratio = (a, b) => b ? Math.round(a / b * 1000) / 10 : null, P = v => v == null ? "−" : v.toFixed(1) + "%";
+  const rN = ratio(S(done, "net"), prevNet), rT = live && prevTot ? ratio(S(done, "total"), prevTot) : null;
+  const cols = live ? ["店落ち", "売上総額"] : ["店落ち"];
+  const line = (lab, l, sub) => `<tr><td class="l">${lab}${sub ? `<small>${sub}</small>` : ""}</td><td><b>${yen(S(l, "net"))}</b></td>${live ? `<td>${yen(S(l, "total"))}</td>` : ""}</tr>
+    <tr class="avg"><td class="l">　平均（${l.length}日）</td><td>${A(l, "net") == null ? "−" : yen(A(l, "net"))}</td>${live ? `<td>${A(l, "total") == null ? "−" : yen(A(l, "total"))}</td>` : ""}</tr>`;
+  const md = d => Number(d.slice(5, 7)) + "/" + Number(d.slice(8));
+  return `<div class="dsum"><table class="t"><tr><th class="l"></th>${cols.map(c => `<th>${c}</th>`).join("")}</tr>
+    ${line("月合計", done, upto < last ? `（${upto}日まで）` : "")}
+    ${line("前半合計", first, "（1〜14日）")}
+    ${second.length ? line("後半合計", second, "（15日〜）") : ""}
+    ${hol.length ? line("祝前日〜連休", hol, "（" + blocks.map(b => md(b[0]) + "〜" + md(b[b.length - 1])).join("・") + "）") : `<tr><td class="l">祝前日〜連休</td><td colspan="${cols.length}" style="color:var(--sub)">この月は祝日の連休がありません</td></tr>`}
+    <tr class="yoy"><td class="l">前年比<small>（${ymLabel(prevYm)}${upto < last ? "の" + upto + "日まで" : ""}）</small></td><td><b>${P(rN)}</b></td>${live ? `<td>${P(rT)}</td>` : ""}</tr>
+    <tr class="yoy"><td class="l">伸び率</td><td><b class="${rN != null && rN < 100 ? "down" : "up"}">${rN == null ? "−" : (rN - 100 >= 0 ? "+" : "") + (rN - 100).toFixed(1) + "%"}</b></td>${live ? `<td>${rT == null ? "−" : (rT - 100 >= 0 ? "+" : "") + (rT - 100).toFixed(1) + "%"}</td>` : ""}</tr></table>
+    ${live && prevTot == null ? `<div class="hint">去年の売上総額は記録がないので、前年比は店落ちだけです</div>` : ""}</div>`;
+}
+document.head.insertAdjacentHTML("beforeend", `<style>.dsum{max-width:560px;margin:0 0 10px}.dsum td small{color:var(--sub);font-size:11.5px;margin-left:4px}.dsum tr.avg td{color:var(--sub);font-size:12.5px;border-top:none}.dsum tr.yoy td{background:#FFF8E6}.dsum .down{color:#d9534f}.dsum .up{color:#1f7a55}</style>`);
+function renderDaily(){
+  const ms = dailyMonths(); if(!ms.length){ $("v_daily").innerHTML = `<div class="box">数字がありません</div>`; return; }
+  if(!dailyYm || !ms.includes(dailyYm)) dailyYm = ms.includes(KB.bizDateOf().slice(0, 7)) ? KB.bizDateOf().slice(0, 7) : ms[0];
+  const { rows, live } = dailyRows(dailyYm), DOW = "日月火水木金土";
+  const Y = v => v == null ? "−" : yen(v);
+  const sum = k => rows.reduce((a, r) => a + (r[k] || 0), 0), has = rows.filter(r => r.net != null && !r.future && (r.cnt || r.net));
+  const head = live ? ["日", "本数", "売上総額", "カード", "キャスト報酬", "店落ち（暫定＋雑費）", "内勤の日払い", "店落ち（日払いを引いた額）"] : ["日", "店落ち"];
+  const line = r => { const dt = new Date(r.d + "T12:00:00Z"), w = dt.getUTCDay(), cls = w === 0 ? "sun" : w === 6 ? "sat" : "";
+    const lab = `<td class="l ${cls}">${Number(r.d.slice(8))}日（${DOW[w]}）</td>`;
+    if(r.future) return `<tr class="fut">${lab}${head.slice(1).map(() => `<td>−</td>`).join("")}</tr>`;
+    return live ? `<tr>${lab}<td>${r.cnt}</td><td><b>${Y(r.total)}</b></td><td>${Y(r.card)}</td><td>${Y(r.back)}</td><td>${Y(r.drop)}</td><td>${Y(r.pay)}</td><td><b>${Y(r.net)}</b></td></tr>`
+      : `<tr>${lab}<td><b>${Y(r.net)}</b></td></tr>`; };
+  const tot = live ? `<tr class="tot"><td class="l">合計</td><td>${sum("cnt")}</td><td><b>${yen(sum("total"))}</b></td><td>${yen(sum("card"))}</td><td>${yen(sum("back"))}</td><td>${yen(sum("drop"))}</td><td>${yen(sum("pay"))}</td><td><b>${yen(sum("net"))}</b></td></tr>`
+    : `<tr class="tot"><td class="l">合計</td><td><b>${yen(sum("net"))}</b></td></tr>`;
+  const avg = has.length ? (live ? `1日平均（数字のある${has.length}日）：売上総額 <b>${yen(Math.round(has.reduce((a, r) => a + r.total, 0) / has.length))}</b>・店落ち <b>${yen(Math.round(has.reduce((a, r) => a + r.net, 0) / has.length))}</b>`
+    : `1日平均（${has.length}日）：店落ち <b>${yen(Math.round(has.reduce((a, r) => a + r.net, 0) / has.length))}</b>`) : "";
+  $("v_daily").innerHTML = `<div class="box"><h3>📅 日ごとの売上総額・店落ち
+      <select id="dailyYm" onchange="dailyYm=this.value;renderDaily()" style="margin-left:8px">${ms.map(m => `<option value="${m}" ${m === dailyYm ? "selected" : ""}>${ymLabel(m)}</option>`).join("")}</select></h3>
+    <div class="hint" style="margin:2px 0 8px">${live ? "新しい記録簿の数字。店落ち＝総額−キャスト報酬＋雑費、いちばん右は内勤の日払いを引いた額（記録簿・集計の店落ちと同じ）" : "エクセル（売上管理）の数字です。この月は店落ちだけ記録があります（売上総額はありません）"}</div>
+    <div style="font-size:13.5px;margin-bottom:6px">${avg}</div>
+    ${dailySummary(dailyYm, rows, live)}
+    <div class="tw"><table class="t daily"><tr>${head.map((h, i) => `<th class="${i ? "" : "l"}">${h}</th>`).join("")}</tr>${rows.map(line).join("")}${tot}</table></div></div>`;
+}
+window.addEventListener("message", e => { if(e.origin === location.origin && e.data && e.data.kbAnalH){ const fr = $("analFrame"); if(fr) fr.style.height = Math.max(600, Number(e.data.kbAnalH) + 20) + "px"; } });   // 分析のタブの高さ
+// 📈 上の期間を、分析のタブ（中のページ）にも送る（2026/12/16 店長：期間が2つあってまぎらわしい。分析の中で「日」などを選ぶのはそのまま）
+function analRange(){
+  let a = $("fromYm").value, b = $("toYm").value; if(!a || !b) return null;
+  if(a > b) [a, b] = [b, a];
+  const [y, m] = b.split("-").map(Number), last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return { from: a + "-01", to: b + "-" + String(last).padStart(2, "0") };
+}
+function analSync(){
+  const fr = $("analFrame"), r = analRange();
+  if(!fr || !r || !String(curTab).startsWith("a_") || !fr.contentWindow) return;
+  try{ fr.contentWindow.postMessage({ kbAnalRange: r }, location.origin); }catch(e){}
+}
+{ const __r = render; render = function(){ const x = __r.apply(this, arguments); analSync(); return x; }; }
+{ const __t = tab; tab = function(){ const x = __t.apply(this, arguments); analSync(); return x; }; }
+$("analFrame").addEventListener("load", analSync);
+document.head.insertAdjacentHTML("beforeend", `<style>.t.daily td.sun{color:#d9534f}.t.daily td.sat{color:#2f6fd0}.t.daily tr.fut td{color:#bbb}.t.daily tr.tot td{border-top:2px solid var(--line);font-weight:800}</style>`);
+function liveNote(){ return liveYm ? `<span class="livebadge">${ymLabel(liveYm)}からは新しい記録簿の数字</span>` : ""; }
+
+/* ---------- 💴 売上 ---------- */
+let salesUnit = "month";
+function renderSales(){
+  const R = range(), months = R.months;
+  const sumM = ms=>ms.reduce((a, ym)=>a + n0(valOfMonth(ym)), 0);
+  const cntM = ms=>ms.filter(ym=>valOfMonth(ym) != null).length;
+  const drop = sumM(months);
+  const cm = castMonths(months);
+  const reward = cm.reduce((a, x)=>a + n0(x.reward), 0);
+  const cnt = cm.reduce((a, x)=>a + n0(x.cnt), 0), nw = cm.reduce((a, x)=>a + n0(x.n_new), 0), rp = cm.reduce((a, x)=>a + n0(x.n_repeat), 0), hn = cm.reduce((a, x)=>a + n0(x.n_honshi), 0);
+  const days = Object.keys(dailyVals(months)).length;
+  // 前年の同じ期間（両方に数字がある月だけでくらべる）
+  const both = months.filter(ym=>valOfMonth(ym) != null && valOfMonth(ymAdd(ym, -12)) != null);
+  const yoy = both.length ? pct(sumM(both), sumM(both.map(ym=>ymAdd(ym, -12)))) : "−";
+  const el = $("v_sales");
+  el.innerHTML = `
+    <div class="cards">
+      <div class="c"><div class="k">店落ち（雑費込み）</div><div class="v pink">${cntM(months) ? yen(Math.round(drop)) : "−"}</div><div class="s">${cntM(months)}か月ぶん</div></div>
+      <div class="c"><div class="k">前年の同じ月とくらべて</div><div class="v green">${yoy}</div><div class="s">両方に数字がある月で</div></div>
+      <div class="c"><div class="k">1日平均の店落ち</div><div class="v">${days ? yen(Math.round(Object.values(dailyVals(months)).reduce((a, b)=>a + b, 0) / days)) : "−"}</div><div class="s">${days}日ぶん</div></div>
+      <div class="c"><div class="k">キャスト報酬</div><div class="v">${yen(Math.round(reward))}</div></div>
+      <div class="c"><div class="k">本数</div><div class="v">${cnt.toLocaleString("ja-JP")}本</div></div>
+      <div class="c"><div class="k">新規／店リピ／本指名</div><div class="v" style="font-size:16px">${nw}／${rp}／${hn}</div><div class="s">${pct(nw, cnt)}／${pct(rp, cnt)}／${pct(hn, cnt)}</div></div>
+    </div>
+    <div class="box"><h3>📈 店落ちの推移 <small>${ymLabel(R.from)}〜${ymLabel(R.to)}</small> ${liveNote()}
+      <span class="r"><span class="seg">${[["day", "日"], ["month", "月"], ["year", "年"]].map(([k, l])=>`<button type="button" class="${salesUnit === k ? "on" : ""}" onclick="salesUnit='${k}';renderSales()">${l}</button>`).join("")}</span></span></h3>
+      <div class="chartwrap tall"><canvas id="ch_sales"></canvas></div>
+      <div class="hint">${salesUnit === "month" ? "棒＝その月、線＝前の年の同じ月" : salesUnit === "day" ? "1日ずつ（営業日。朝6時まで）" : "年ごと（期間に入っている月だけ足しています）"}。
+        店落ち＝暫定的な残額（総額 − 報酬）＋ 雑費。<br>過去の数字は2018年12月から（売上管理.xlsx の年間比較＝各日の記録簿の「暫定的な残額の合計＋雑費合計」。内勤の日払いも引いたあと）</div></div>
+    <div class="box"><h3>📅 年間比較（月ごとの店落ち）</h3><div class="tw" id="yearTable"></div></div>
+    <div class="grid2x">
+      <div class="box"><h3>🌞／🌙 受けた内勤で<small>🌞 きゃ・らん・すや／🌙 わか・かみ</small></h3><div class="chartwrap"><canvas id="ch_band"></canvas></div><div class="tw" id="bandTable" style="margin-top:8px"></div></div>
+      <div class="box"><h3>🙋 新規・店リピ・本指名</h3><div class="chartwrap"><canvas id="ch_visit"></canvas></div><div class="tw" id="visitTable" style="margin-top:8px"></div></div>
+    </div>`;
+  // 推移のグラフ
+  if(salesUnit === "day"){
+    const ds = dailyVals(months), keys = Object.keys(ds).sort();
+    chart("ch_sales", { type: "line", data: { labels: keys.map(d=>d.slice(5).replace("-", "/")), datasets: [{ label: "店落ち", data: keys.map(k=>ds[k]), borderColor: COLORS[0], backgroundColor: "rgba(229,99,140,.12)", fill: true, pointRadius: keys.length > 90 ? 0 : 2, tension: .2 }] }, options: { scales: { y: yenAxis } } });
+  }else if(salesUnit === "month"){
+    chart("ch_sales", { data: { labels: months.map(ymLabel), datasets: [
+      { type: "bar", label: "店落ち", data: months.map(ym=>valOfMonth(ym)), backgroundColor: "rgba(229,99,140,.75)", borderRadius: 6 },
+      { type: "line", label: "前の年", data: months.map(ym=>valOfMonth(ymAdd(ym, -12))), borderColor: COLORS[1], pointRadius: 2, tension: .2 } ] }, options: { scales: { y: yenAxis } } });
+  }else{
+    const ys = [...new Set(months.map(m=>m.slice(0, 4)))];
+    chart("ch_sales", { type: "bar", data: { labels: ys.map(y=>y + "年"), datasets: [{ label: "店落ち", data: ys.map(y=>sumM(months.filter(m=>m.startsWith(y)))), backgroundColor: "rgba(229,99,140,.75)", borderRadius: 6 }] }, options: { scales: { y: yenAxis } } });
+  }
+  // 年間比較の表（期間に入っている年）
+  const years = [...new Set(months.map(m=>m.slice(0, 4)))];
+  const cell = (y, m)=>valOfMonth(y + "-" + String(m).padStart(2, "0"));
+  let h = `<table class="t"><tr><th class="l">月</th>${years.map(y=>`<th>${y}年</th><th>前年比</th>`).join("")}</tr>`;
+  for(let m = 1; m <= 12; m++){
+    h += `<tr><td class="l">${m}月</td>` + years.map(y=>{ const v = cell(y, m), p = cell(y - 1, m); const r = v != null && p ? v / p - 1 : null;
+      return `<td>${v != null ? yen0(v) : ""}</td><td class="${r == null ? "" : r >= 0 ? "up" : "down"}">${r == null ? "" : (r >= 0 ? "+" : "") + Math.round(r * 1000) / 10 + "%"}</td>`; }).join("") + `</tr>`;
+  }
+  h += `<tr class="sum"><td class="l">合計</td>` + years.map(y=>{ let v = 0, vb = 0, p = 0; for(let m = 1; m <= 12; m++){ const a = cell(y, m), b = cell(y - 1, m); if(a != null){ v += a; if(b){ vb += a; p += b; } } }
+    const r = p ? vb / p - 1 : null; return `<td>${yen0(v)}</td><td class="${r == null ? "" : r >= 0 ? "up" : "down"}">${r == null ? "" : (r >= 0 ? "+" : "") + Math.round(r * 1000) / 10 + "%"}</td>`; }).join("") + `</tr></table>`;
+  $("yearTable").innerHTML = h + `<div class="hint">前年比は、前の年の同じ月とくらべた増減。合計の前年比は、両方の年に数字がある月だけでくらべています</div>`;
+  // 🌞／🌙（2026/11/14 店長）：🌞＝きゃ・らん・すや が受けた／🌙＝わか・かみ が受けた（記録簿の月）。エクセルの月は受けた人がわからないので、22時より前＝🌞・22時から＝🌙
+  const band = groupRows("team", months);
+  const bm = months.filter(ym=>band.some(b=>b.ym === ym));
+  const bv = (ym, k, f)=>band.filter(b=>b.ym === ym && b.key === k).reduce((a, b)=>a + b[f], 0);
+  const oldYm = ym => band.some(b => b.ym === ym && b.old);
+  chart("ch_band", { type: "bar", data: { labels: bm.map(ym => ymLabel(ym) + (oldYm(ym) ? "*" : "")), datasets: [
+    { label: "🌞 店落ち", data: bm.map(ym=>Math.round(bv(ym, "day", "drop"))), backgroundColor: "rgba(242,201,76,.8)", stack: "s" },
+    { label: "🌙 店落ち", data: bm.map(ym=>Math.round(bv(ym, "night", "drop"))), backgroundColor: "rgba(91,80,160,.8)", stack: "s" },
+    ...(bm.some(ym => bv(ym, "other", "cnt")) ? [{ label: "❔ ほかの人", data: bm.map(ym=>Math.round(bv(ym, "other", "drop"))), backgroundColor: "rgba(160,160,170,.7)", stack: "s" }] : []) ] }, options: { scales: { y: Object.assign({ stacked: true }, yenAxis), x: { stacked: true } } } });
+  $("bandTable").innerHTML = bm.length ? `<table class="t"><tr><th class="l">月</th><th>🌞 本数</th><th>🌙 本数</th><th>🌞 単価</th><th>🌙 単価</th><th>🌙の割合</th></tr>` + bm.map(ym=>{
+    const dc = bv(ym, "day", "cnt"), nc = bv(ym, "night", "cnt"), dd = bv(ym, "day", "drop"), nd = bv(ym, "night", "drop"), od = bv(ym, "other", "drop");
+    return `<tr><td class="l">${ymLabel(ym)}${oldYm(ym) ? "*" : ""}</td><td>${dc}</td><td>${nc}</td><td>${dc ? yen0(dd / dc) : ""}</td><td>${nc ? yen0(nd / nc) : ""}</td><td>${pct(nd, dd + nd + od)}</td></tr>`; }).join("") + `</table><div class="hint">🌞＝きゃ・らん・すや が受けた予約／🌙＝わか・かみ が受けた予約。単価＝店落ち÷本数。🌙の割合は店落ちで<br>* のついた月はエクセルの数字で、受けた人がわからないので、22時より前＝🌞・22時から＝🌙 にしています</div>` : `<div class="hint">この期間の🌞／🌙の数字はありません（過去の数字は2026年1月から）</div>`;
+  // 新規・店リピ・本指名
+  const vm = months.filter(ym=>cm.some(x=>x.ym === ym));
+  const vv = (ym, f)=>cm.filter(x=>x.ym === ym).reduce((a, x)=>a + n0(x[f]), 0);
+  chart("ch_visit", { type: "bar", data: { labels: vm.map(ymLabel), datasets: [
+    { label: "新規", data: vm.map(ym=>vv(ym, "n_new")), backgroundColor: "rgba(95,208,160,.85)", stack: "s" },
+    { label: "店リピ", data: vm.map(ym=>vv(ym, "n_repeat")), backgroundColor: "rgba(168,139,255,.85)", stack: "s" },
+    { label: "本指名", data: vm.map(ym=>vv(ym, "n_honshi")), backgroundColor: "rgba(229,99,140,.85)", stack: "s" } ] }, options: { scales: { y: { stacked: true }, x: { stacked: true } } } });
+  $("visitTable").innerHTML = vm.length ? `<table class="t"><tr><th class="l">月</th><th>新規</th><th>店リピ</th><th>本指名</th><th>合計</th><th>新規率</th><th>店リピ率</th><th>本指名率</th></tr>` + vm.map(ym=>{
+    const a = vv(ym, "n_new"), b = vv(ym, "n_repeat"), c = vv(ym, "n_honshi"), t = a + b + c;
+    return `<tr><td class="l">${ymLabel(ym)}</td><td>${a}</td><td>${b}</td><td>${c}</td><td>${t}</td><td>${pct(a, t)}</td><td>${pct(b, t)}</td><td>${pct(c, t)}</td></tr>`; }).join("") + `</table>` : `<div class="hint">この期間のキャスト別の数字はありません（過去の数字は2025年1月から）</div>`;
+}
+
+/* ---------- 💗 キャスト ---------- */
+let castSort = { k: "drop_yen", dir: -1 }, castSel = "", castDayYm = "";
+const CAST_COLS = [["cast_name", "キャスト", "l"], ["days_work", "出勤日数"], ["work_hours", "実働時間"], ["days_ocha", "お茶"], ["days_absent", "欠勤"], ["cnt", "本数"],
+  ["n_new", "新規"], ["n_repeat", "店リピ"], ["n_honshi", "本指名"], ["drop_yen", "店落ち"], ["reward", "報酬"], ["wage", "時給換算"], ["per_h", "本/時間"], ["mark", "効率"]];
+function castTotals(months){
+  const by = {};
+  castMonths(months).forEach(x=>{
+    const a = by[x.cast_name] = by[x.cast_name] || { cast_name: x.cast_name, days_work: 0, work_hours: 0, days_ocha: 0, days_absent: 0, cnt: 0, n_new: 0, n_repeat: 0, n_honshi: 0, drop_yen: 0, reward: 0 };
+    ["days_work", "work_hours", "days_ocha", "days_absent", "cnt", "n_new", "n_repeat", "n_honshi", "drop_yen", "reward"].forEach(f=>{ a[f] += n0(x[f]); });
+  });
+  const list = Object.values(by).filter(a=>a.work_hours || a.cnt || a.drop_yen || a.days_absent);
+  const H_ = list.reduce((s, a)=>s + a.work_hours, 0), W_ = list.reduce((s, a)=>s + a.reward, 0);
+  const avg = H_ ? W_ / H_ : 0;
+  list.forEach(a=>{ a.wage = a.work_hours ? a.reward / a.work_hours : 0; a.per_h = a.work_hours ? a.cnt / a.work_hours : 0;
+    const r = avg ? a.wage / avg : 0; a.mark = !a.work_hours ? "" : r >= 1.2 ? "◎" : r >= 0.9 ? "○" : r >= 0.6 ? "△" : "×"; a.markR = r; });
+  return { list, avg };
+}
+let castNames = [];   // 名前を押したとき用（名前に ' などが入っていても大丈夫なように番号で渡す）
+function renderCast(){
+  castNames = [];
+  const R = range(), { list, avg } = castTotals(R.months);
+  const k = castSort.k;
+  list.sort((a, b)=>{ const x = k === "mark" ? a.markR : a[k], y = k === "mark" ? b.markR : b[k]; return (typeof x === "string" ? String(x).localeCompare(String(y), "ja") : (x || 0) - (y || 0)) * castSort.dir; });
+  const tot = f=>list.reduce((s, a)=>s + n0(a[f]), 0);
+  const fmt = (a, f)=>{
+    if(f === "cast_name") return `<a onclick="pickCast(${castNames.push(a.cast_name) - 1})">${esc(a.cast_name)}</a>`;
+    if(f === "work_hours") return fmtH(a.work_hours);
+    if(f === "drop_yen" || f === "reward" || f === "wage") return yen0(a[f]);
+    if(f === "per_h") return a.per_h ? a.per_h.toFixed(2) : "";
+    if(f === "mark") return `<span class="mark ${{ "◎": "a", "○": "b", "△": "c", "×": "d" }[a.mark] || ""}">${a.mark}</span>`;
+    return n0(a[f]) || "";
+  };
+  $("v_cast").innerHTML = `
+    <div class="box"><h3>💗 キャスト別 <small>${ymLabel(R.from)}〜${ymLabel(R.to)}・見出しを押すと並びかえ・名前を押すとくわしく</small> ${liveNote()}</h3>
+      <div class="tw"><table class="t"><tr>${CAST_COLS.map(([f, l, c])=>`<th class="sort ${c || ""}" onclick="sortCast('${f}')">${l}${castSort.k === f ? (castSort.dir < 0 ? " ▼" : " ▲") : ""}</th>`).join("")}</tr>
+      ${list.map(a=>`<tr>${CAST_COLS.map(([f, , c])=>`<td class="${c || ""}">${fmt(a, f)}</td>`).join("")}</tr>`).join("")}
+      <tr class="sum"><td class="l">合計（${list.length}人）</td><td>${tot("days_work")}</td><td>${fmtH(tot("work_hours"))}</td><td>${tot("days_ocha")}</td><td>${tot("days_absent")}</td><td>${tot("cnt")}</td><td>${tot("n_new")}</td><td>${tot("n_repeat")}</td><td>${tot("n_honshi")}</td><td>${yen0(tot("drop_yen"))}</td><td>${yen0(tot("reward"))}</td><td>${yen0(avg)}</td><td></td><td></td></tr>
+      </table></div>
+      <div class="hint">キャスト別の店落ちは、内勤の日払いを引く前の数字です（全員を足すと、店落ちタブの数字より少し多くなります）。<br>実働時間＝出勤した日（お茶の日も入る）の勤務時間。欠勤の日は入りません。時給換算＝報酬÷実働時間。<br>効率：全体の平均時給（${yen0(avg)}円）とくらべて ◎1.2倍以上 ○0.9倍以上 △0.6倍以上 ×それより下</div></div>
+    <div id="castDetail"></div>`;
+  if(castSel) renderCastDetail();
+}
+function sortCast(f){ castSort = { k: f, dir: castSort.k === f ? -castSort.dir : (f === "cast_name" ? 1 : -1) }; renderCast(); }
+function pickCast(i){ castSel = castNames[i]; castDayYm = ""; renderCastDetail(); $("castDetail").scrollIntoView({ behavior: "smooth", block: "start" }); }
+/* 👤 キャストの日ごと：エクセルの【名前】のシートと同じ形（2026/11/20 店長）
+   1日〜月末を全部（出勤のない日も1行）・合計／月・勤怠集計（欠勤・お茶・遅刻・早出・早退・延長の回数と時間）・割合（新規・店リピ・本指名） */
+/* ⑥ 12/11 店長：欠勤が「シフト取り下げ（何日前）」か「当日欠勤」か・理由を見る
+   記録簿の 出勤・欠勤の記録（attend_log）の 欠勤 の行：at＝休みにした時刻（シフトアプリで消した時刻）→ その日の何日前か */
+function absInfo(d, log){
+  const e = (Array.isArray(log) ? log : []).filter(a => a && a.kind === "欠勤").pop();
+  if(!e) return { kind: "当日欠勤", days: 0, reason: "" };
+  const r = String(e.reason || ""), t = e.at ? new Date(e.at) : null;
+  const bd = t && !isNaN(t) ? KB.realBizDateOf(t) : d;
+  const days = Math.max(0, Math.round((Date.parse(d + "T00:00:00Z") - Date.parse(bd + "T00:00:00Z")) / 86400000));
+  const early = days > 0 || /^シフト取り下げ/.test(r);
+  return { kind: early ? "取り下げ" : "当日欠勤", days, reason: r.replace(/^(シフト取り下げ|当日シフトで休みに)：?/, "").trim() };
+}
+const absTxt = a => !a ? "" : (a.kind === "取り下げ" ? (a.days ? a.days + "日前に取り下げ" : "取り下げ") : "当日欠勤") + (a.reason ? "：" + a.reason : "");
+function castDayTable(ym, days){
+  const [y, m] = ym.split("-").map(Number), last = new Date(Date.UTC(y, m, 0)).getUTCDate(), DOW = "日月火水木金土";
+  const by = {}; days.forEach(x => { by[String(x.d).slice(0, 10)] = x; });
+  const hh = v => (Math.round(n0(v) * 10) / 10).toFixed(1) + "h";
+  const rows = [];
+  for(let i = 1; i <= last; i++){
+    const d = ym + "-" + String(i).padStart(2, "0"), x = by[d], w = new Date(d + "T12:00:00Z").getUTCDay(), cls = w === 0 ? "sun" : w === 6 ? "sat" : "";
+    const lab = `<td class="l ${cls}">${i}日(${DOW[w]})</td>`;
+    if(!x){ rows.push(`<tr class="none">${lab}<td></td><td></td><td></td><td class="l"></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>`); continue; }
+    const st = x.status || "";
+    const inZ = x.late_h ? `<span class="late">遅刻${hh(x.late_h)}</span>` : x.early_in_h ? `早出${hh(x.early_in_h)}` : "";
+    const outZ = x.early_h ? `<span class="late">早退${hh(x.early_h)}</span>` : x.ext_h ? `延長${hh(x.ext_h)}` : "";
+    const moved = x.plan_shift && x.real_shift && x.plan_shift !== x.real_shift;
+    rows.push(`<tr class="${st === "欠勤" ? "absent" : st === "お茶" ? "ocha" : ""}">${lab}<td>${fmtH(x.work_hours)}</td><td>${esc(x.plan_shift || "")}</td><td class="${moved ? "late" : ""}">${esc(x.real_shift || "")}</td><td class="l ${st === "欠勤" ? "late" : ""}">${esc(st)}${x.abs ? `<div class="absn">${esc(absTxt(x.abs))}</div>` : ""}</td>
+      <td>${inZ}</td><td>${outZ}</td><td>${yen0(x.drop_yen)}</td><td>${yen0(x.reward)}</td><td>${n0(x.n_new)}</td><td>${n0(x.n_repeat)}</td><td>${n0(x.n_honshi)}</td><td>${n0(x.cnt)}</td></tr>`);
+  }
+  const S = f => days.reduce((a, x) => a + n0(x[f]), 0), C = f => days.filter(x => n0(x[f]) > 0).length;
+  const cnt = S("cnt"), pct = v => cnt ? (Math.round(v / cnt * 1000) / 10).toFixed(1) + "%" : "−";
+  const absK = k => days.filter(x => x.status === "欠勤" && x.abs && x.abs.kind === k).length;
+  const kin = [["欠勤（回）", days.filter(x => x.status === "欠勤").length], ["└ 当日欠勤", absK("当日欠勤")], ["└ シフト取り下げ", absK("取り下げ")], ["お茶（回）",days.filter(x => x.status === "お茶").length],
+    ["遅刻（回）", C("late_h")], ["遅刻（h）", hh(S("late_h"))], ["早出（回）", C("early_in_h")], ["早出（h）", hh(S("early_in_h"))],
+    ["早退（回）", C("early_h")], ["早退（h）", hh(S("early_h"))], ["延長（回）", C("ext_h")], ["延長（h）", hh(S("ext_h"))]];
+  return `<div class="cdwrap"><div class="tw"><table class="t cday"><tr><th class="l">日付</th><th>出勤時間</th><th>元シフト</th><th>実シフト</th><th class="l">状態</th><th>出勤ずれ</th><th>退勤ずれ</th><th>店落ち</th><th>報酬</th><th>新規</th><th>店リピ</th><th>本指名</th><th>本数</th></tr>
+      ${rows.join("")}
+      <tr class="tot"><td class="l">合計／月</td><td>${fmtH(S("work_hours"))}</td><td></td><td></td><td class="l"></td><td></td><td></td><td>${yen(S("drop_yen"))}</td><td>${yen(S("reward"))}</td><td>${S("n_new")}</td><td>${S("n_repeat")}</td><td>${S("n_honshi")}</td><td>${cnt}</td></tr></table></div>
+    <div class="cdside"><table class="t"><tr><th class="l" colspan="2">勤怠集計</th></tr>${kin.map(([k, v]) => `<tr><td class="l">${k}</td><td>${v}</td></tr>`).join("")}</table>
+      <table class="t" style="margin-top:8px"><tr><th class="l" colspan="2">割合</th></tr><tr><td class="l">新規率</td><td>${pct(S("n_new"))}</td></tr><tr><td class="l">店リピ率</td><td>${pct(S("n_repeat"))}</td></tr><tr><td class="l">本指名率</td><td>${pct(S("n_honshi"))}</td></tr></table></div></div>
+    <div class="hint">出勤ずれ＝元のシフトより遅く来た（遅刻）・早く来た（早出）、退勤ずれ＝早く帰った（早退）・遅くまでいた（延長）。過去の日ごとの数字は2026年1月から（エクセルの月は 早出・延長 がありません）</div>`;
+}
+document.head.insertAdjacentHTML("beforeend", `<style>.cdwrap{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}.cdwrap > .tw{flex:1 1 640px;min-width:0}.cdside{flex:0 0 180px}
+  .t.cday td.sun{color:#d9534f}.t.cday td.sat{color:#2f6fd0}.t.cday .late{color:#d9534f;font-weight:800}.t.cday tr.none td{background:#FAF7F8}.t.cday tr.tot td{border-top:2px solid var(--line);font-weight:800}.t.cday .absn{font-size:11px;font-weight:700;color:#9B1230;white-space:normal;max-width:220px}</style>`);
+function renderCastDetail(){
+  const R = range(), nm = castSel;
+  const cm = castMonths(R.months).filter(x=>x.cast_name === nm);
+  const ms = R.months.filter(ym=>cm.some(x=>x.ym === ym));
+  const v = (ym, f)=>n0((cm.find(x=>x.ym === ym) || {})[f]);
+  // 年ごと
+  const years = [...new Set(ms.map(m=>m.slice(0, 4)))];
+  const yv = (y, f)=>ms.filter(m=>m.startsWith(y)).reduce((a, m)=>a + v(m, f), 0);
+  // 日ごと（月を選ぶ）
+  const dayMonths = R.months.filter(ym=>castDays(nm, [ym]).length);
+  if(!dayMonths.includes(castDayYm)) castDayYm = dayMonths[dayMonths.length - 1] || "";
+  const days = castDayYm ? castDays(nm, [castDayYm]) : [];
+  const row = (lab, get)=>`<tr><td class="l">${lab}</td><td>${n0(get("days_work")) || ""}</td><td>${fmtH(get("work_hours"))}</td><td>${n0(get("days_ocha")) || ""}</td><td>${n0(get("days_absent")) || ""}</td><td>${n0(get("cnt")) || ""}</td><td>${n0(get("n_new")) || ""}</td><td>${n0(get("n_repeat")) || ""}</td><td>${n0(get("n_honshi")) || ""}</td><td>${yen0(get("drop_yen"))}</td><td>${yen0(get("reward"))}</td><td>${get("work_hours") ? yen0(get("reward") / get("work_hours")) : ""}</td></tr>`;
+  const head = `<tr><th class="l"></th><th>出勤日数</th><th>実働時間</th><th>お茶</th><th>欠勤</th><th>本数</th><th>新規</th><th>店リピ</th><th>本指名</th><th>店落ち</th><th>報酬</th><th>時給換算</th></tr>`;
+  $("castDetail").innerHTML = `
+    <div class="box"><h3>👤 ${esc(nm)} <small>${ymLabel(R.from)}〜${ymLabel(R.to)}</small><span class="r"><button class="btn btn-ghost btn-sm" onclick="castSel='';$('castDetail').innerHTML=''">✖ とじる</button></span></h3>
+      <div class="chartwrap"><canvas id="ch_cast"></canvas></div>
+      <div class="grid2x" style="margin-top:10px">
+        <div><b style="font-size:13px">月ごと</b><div class="tw"><table class="t">${head}${ms.map(ym=>row(ymLabel(ym), f=>v(ym, f))).join("")}</table></div></div>
+        <div><b style="font-size:13px">年ごと</b><div class="tw"><table class="t">${head}${years.map(y=>row(y + "年", f=>yv(y, f))).join("")}</table></div></div>
+      </div>
+      <div style="margin-top:12px"><b style="font-size:13px">日ごと</b>
+        ${dayMonths.length ? `<select onchange="castDayYm=this.value;renderCastDetail()" style="margin-left:8px;font-family:inherit;padding:4px 8px;border-radius:8px;border:1.5px solid var(--line)">${dayMonths.map(ym=>`<option value="${ym}" ${ym === castDayYm ? "selected" : ""}>${ymLabel(ym)}</option>`).join("")}</select>` : ""}
+        ${days.length ? castDayTable(castDayYm, days) : `<div class="hint">この期間の日ごとの数字はありません（過去の日ごとの数字は2026年1月から）</div>`}
+      </div></div>`;
+  chart("ch_cast", { data: { labels: ms.map(ymLabel), datasets: [
+    { type: "bar", label: "店落ち", data: ms.map(ym=>Math.round(v(ym, "drop_yen"))), backgroundColor: "rgba(95,208,160,.8)", borderRadius: 4, yAxisID: "y" },
+    { type: "bar", label: "報酬", data: ms.map(ym=>Math.round(v(ym, "reward"))), backgroundColor: "rgba(229,99,140,.7)", borderRadius: 4, yAxisID: "y" },
+    { type: "line", label: "本数", data: ms.map(ym=>v(ym, "cnt")), borderColor: COLORS[1], yAxisID: "y2", tension: .2 },
+    { type: "line", label: "実働時間", data: ms.map(ym=>Math.round(v(ym, "work_hours"))), borderColor: COLORS[3], yAxisID: "y2", tension: .2, borderDash: [4, 3] } ] },
+    options: { scales: { y: Object.assign({ position: "left" }, yenAxis), y2: { position: "right", grid: { drawOnChartArea: false } } } } });
+}
+
+/* ---------- 📍 エリア ---------- */
+let areaMetric = "cnt";
+function renderArea(){
+  const R = range(), rows = groupRows("area", R.months);
+  const ms = R.months.filter(ym=>rows.some(r=>r.ym === ym));
+  const areas = [...new Set(rows.map(r=>r.key))].sort((a, b)=>{ const i = AREAS.indexOf(a), j = AREAS.indexOf(b); return (i < 0 ? 99 : i) - (j < 0 ? 99 : j) || String(a).localeCompare(String(b), "ja"); });
+  const val = (ym, a)=>rows.filter(r=>r.ym === ym && r.key === a).reduce((s, r)=>s + r[areaMetric], 0);
+  const tot = a=>rows.filter(r=>r.key === a).reduce((s, r)=>s + r[areaMetric], 0);
+  const fmt = v=>areaMetric === "cnt" ? v : yen0(v);
+  // エリア別のキャストランキング
+  const rank = areas.map(a=>{ const by = sumBy(rows.filter(r=>r.key === a), r=>r.cast, r=>r[areaMetric]); return [a, Object.entries(by).sort((x, y)=>y[1] - x[1]).slice(0, 10)]; });
+  $("v_area").innerHTML = `
+    <div class="box"><h3>📍 エリアごと <small>${ymLabel(R.from)}〜${ymLabel(R.to)}</small> ${liveNote()}
+      <span class="r seg">${[["cnt", "本数"], ["drop", "店落ち"]].map(([k, l])=>`<button type="button" class="${areaMetric === k ? "on" : ""}" onclick="areaMetric='${k}';renderArea()">${l}</button>`).join("")}</span></h3>
+      <div class="chartwrap tall"><canvas id="ch_area"></canvas></div>
+      <div class="tw" style="margin-top:8px"><table class="t"><tr><th class="l">月</th>${areas.map(a=>`<th>${esc(a)}</th>`).join("")}<th>合計</th></tr>
+        ${ms.map(ym=>`<tr><td class="l">${ymLabel(ym)}</td>${areas.map(a=>`<td>${fmt(val(ym, a)) || ""}</td>`).join("")}<td>${fmt(areas.reduce((s, a)=>s + val(ym, a), 0))}</td></tr>`).join("")}
+        <tr class="sum"><td class="l">合計</td>${areas.map(a=>`<td>${fmt(tot(a))}</td>`).join("")}<td>${fmt(areas.reduce((s, a)=>s + tot(a), 0))}</td></tr></table></div>
+      ${ms.length ? "" : `<div class="hint">この期間のエリアの数字はありません（過去の数字は2026年1月から）</div>`}</div>
+    <div class="box"><h3>🏆 エリア別 キャストランキング（${areaMetric === "cnt" ? "本数" : "店落ち"}・TOP10）</h3>
+      <div class="areaRank">${rank.map(([a, list])=>`<div class="ar"><b>${esc(a)}</b><ol>${list.map(([c, v])=>`<li>${esc(c)}　${fmt(Math.round(v))}${areaMetric === "cnt" ? "本" : "円"}</li>`).join("")}</ol></div>`).join("")}</div></div>`;
+  chart("ch_area", { type: "bar", data: { labels: ms.map(ymLabel), datasets: areas.map((a, i)=>({ label: a, data: ms.map(ym=>Math.round(val(ym, a))), backgroundColor: COLORS[i % COLORS.length], stack: "s" })) },
+    options: { scales: { y: Object.assign({ stacked: true }, areaMetric === "drop" ? yenAxis : {}), x: { stacked: true } } } });
+}
+
+/* ---------- 📣 媒体 ---------- */
+let mediaMetric = "cnt";
+// 🏪 店舗 × 媒体（月ごと）：本数・売上・店落ち。新しい記録簿の数字だけ（過去のエクセルには店舗×媒体がない）2026/11/6
+let smMetric = "cnt";
+function storeMediaHtml(R){
+  const rows = [];
+  L.res.forEach(r=>{
+    if(!R.months.includes(r.ym) || !isLive(r.ym)) return;
+    const ms = r.media.length ? r.media : ["媒体未記入"];
+    ms.forEach(m=>rows.push({ ym: r.ym, key: r.store + "|" + m, cnt: r.fee ? 0 : 1 / ms.length, total: r.total / ms.length, drop: r.drop / ms.length }));
+  });
+  const ms = R.months.filter(ym=>rows.some(r=>r.ym === ym));
+  const fmt = v=>smMetric === "cnt" ? (Math.round(v * 10) / 10 || "") : (v ? yen0(v) : "");
+  const sum = sumBy(rows, r=>r.key, r=>r[smMetric]);
+  const keys = Object.keys(sum).sort((a, b)=>{ const [sa] = a.split("|"), [sb] = b.split("|"); return sa === sb ? sum[b] - sum[a] : sa.localeCompare(sb, "ja"); });
+  const cell = (ym, k)=>rows.filter(r=>r.ym === ym && r.key === k).reduce((s, r)=>s + r[smMetric], 0);
+  let last = "";
+  return `<div class="box"><h3>🏪 店舗 × 媒体 <small>${ymLabel(R.from)}〜${ymLabel(R.to)}・月ごと</small>
+      <span class="r seg">${[["cnt", "本数"], ["total", "売上"], ["drop", "店落ち"]].map(([k, l])=>`<button type="button" class="${smMetric === k ? "on" : ""}" onclick="smMetric='${k}';renderMedia()">${l}</button>`).join("")}</span></h3>
+    ${keys.length ? `<div class="tw"><table class="t"><tr><th class="l">店舗</th><th class="l">媒体</th>${ms.map(ym=>`<th>${ymLabel(ym)}</th>`).join("")}<th>合計</th></tr>
+      ${keys.map(k=>{ const [s, m] = k.split("|"); const head = s !== last; last = s; return `<tr${head ? ' style="border-top:2px solid #E9C9D3"' : ""}><td class="l">${head ? `<b>${esc(s)}</b>` : ""}</td><td class="l">${esc(m)}</td>${ms.map(ym=>`<td>${fmt(cell(ym, k))}</td>`).join("")}<td><b>${fmt(sum[k])}</b></td></tr>`; }).join("")}</table></div>`
+      : `<div class="hint">この期間の数字はまだありません（店舗×媒体は、新しい記録簿の${liveYm ? ymLabel(liveYm) : ""}からです）</div>`}
+    <div class="hint">媒体が2つ入っている予約は、半分ずつ数えています。店落ち＝総額−報酬＋雑費（内勤の日払いは引いていません）</div></div>`;
+}
+function feeOf(media, area, ym){
+  const list = H.fees.filter(f=>f.media === media && f.area === area && ymOf(f.from_ym) <= ym).sort((a, b)=>String(b.from_ym).localeCompare(String(a.from_ym)));
+  return list[0] ? n0(list[0].monthly_fee) : null;
+}
+function renderMedia(){
+  const R = range(), rows = mediaRows(R.months);
+  const ms = R.months.filter(ym=>rows.some(r=>r.ym === ym));
+  const byMedia = sumBy(rows, r=>r.media, r=>r[mediaMetric]);
+  const medias = Object.keys(byMedia).sort((a, b)=>byMedia[b] - byMedia[a]);
+  const val = (ym, m)=>rows.filter(r=>r.ym === ym && r.media === m).reduce((s, r)=>s + r[mediaMetric], 0);
+  const fmt = v=>mediaMetric === "cnt" ? Math.round(v) : yen0(v);
+  // 媒体×エリア（期間の合計）
+  const ma = sumBy(rows, r=>r.media + "|" + r.area, r=>r.cnt), md = sumBy(rows, r=>r.media + "|" + r.area, r=>r.drop);
+  const pairs = Object.keys(ma).concat(Object.keys(md)).filter((k, i, a)=>a.indexOf(k) === i).sort((a, b)=>(md[b] || 0) - (md[a] || 0));
+  // 掲載料がある媒体の収支（媒体名がふくまれるものを足す：ヘブン ＝ ヘブン＋ヘブンネット予約）
+  const feeKeys = [...new Set(H.fees.map(f=>f.media + "|" + f.area))];
+  const bal = feeKeys.map(k=>{ const [m, a] = k.split("|");
+    const months = R.months.map(ym=>{ const drop = rows.filter(r=>r.ym === ym && r.area === a && String(r.media).includes(m)).reduce((s, r)=>s + r.drop, 0); const fee = feeOf(m, a, ym); return { ym, drop, fee, bal: fee == null ? null : drop - fee }; });
+    return { m, a, months }; });
+  $("v_media").innerHTML = `
+    <div class="box"><h3>📣 媒体ごと <small>${ymLabel(R.from)}〜${ymLabel(R.to)}</small> ${liveNote()}
+      <span class="r seg">${[["cnt", "本数"], ["drop", "店落ち"]].map(([k, l])=>`<button type="button" class="${mediaMetric === k ? "on" : ""}" onclick="mediaMetric='${k}';renderMedia()">${l}</button>`).join("")}</span></h3>
+      <div class="chartwrap tall"><canvas id="ch_media"></canvas></div>
+      <div class="tw" style="margin-top:8px"><table class="t"><tr><th class="l">媒体</th>${ms.map(ym=>`<th>${ymLabel(ym)}</th>`).join("")}<th>合計</th><th>月平均</th></tr>
+        ${medias.map(m=>`<tr><td class="l">${esc(m)}</td>${ms.map(ym=>`<td>${fmt(val(ym, m)) || ""}</td>`).join("")}<td>${fmt(byMedia[m])}</td><td>${ms.length ? fmt(byMedia[m] / ms.length) : ""}</td></tr>`).join("")}</table></div>
+      ${ms.length ? "" : `<div class="hint">この期間の媒体の数字はありません（過去の数字は2026年1月から）</div>`}</div>
+    ${storeMediaHtml(R)}
+    <div class="grid2x">
+      <div class="box"><h3>🗂 媒体 × 登録エリア（期間の合計）</h3><div class="tw"><table class="t"><tr><th class="l">媒体</th><th class="l">エリア</th><th>本数</th><th>店落ち</th><th>1本あたり</th></tr>
+        ${pairs.map(k=>{ const [m, a] = k.split("|"); const c = ma[k] || 0, d = md[k] || 0; return `<tr><td class="l">${esc(m)}</td><td class="l">${esc(a)}</td><td>${Math.round(c) || ""}</td><td>${yen0(d)}</td><td>${c ? yen0(d / c) : ""}</td></tr>`; }).join("")}</table></div></div>
+      <div class="box"><h3>💰 掲載料と収支 <small>店落ち − 掲載料</small></h3>
+        ${bal.map(b=>`<b style="font-size:13px">${esc(b.m)}（${esc(b.a)}）</b><div class="tw"><table class="t" style="margin-bottom:10px"><tr><th class="l">月</th><th>店落ち</th><th>掲載料</th><th>収支</th></tr>
+          ${b.months.filter(x=>x.drop || x.fee).map(x=>`<tr><td class="l">${ymLabel(x.ym)}</td><td>${yen0(x.drop)}</td><td>${x.fee == null ? "" : yen0(x.fee)}</td><td class="${x.bal == null ? "" : x.bal >= 0 ? "up" : "down"}">${x.bal == null ? "" : yen0(x.bal)}</td></tr>`).join("")}</table></div>`).join("") || `<div class="hint">掲載料がまだ入っていません</div>`}
+        <div class="hint">店落ちは、媒体名に「${esc("ヘブン")}」などがふくまれるものを足しています（ヘブン＝ヘブン＋ヘブンネット予約）</div>
+        <details style="margin-top:8px"><summary style="cursor:pointer;font-weight:800;font-size:13px">⚙️ 掲載料を入れる・直す</summary>
+          <div class="tw"><table class="t"><tr><th class="l">媒体</th><th class="l">エリア</th><th>いつから</th><th>月の掲載料</th><th class="l">メモ</th><th></th></tr>
+            ${H.fees.map(f=>`<tr><td class="l">${esc(f.media)}</td><td class="l">${esc(f.area)}</td><td>${ymLabel(ymOf(f.from_ym))}</td><td>${yen0(f.monthly_fee)}</td><td class="l">${esc(f.note || "")}</td><td><button class="btn btn-danger btn-sm" onclick="delFee(${f.id})">消す</button></td></tr>`).join("")}</table></div>
+          <div class="feeRow"><input id="fe_media" placeholder="媒体（例：ヘブン）" style="width:130px"><input id="fe_area" placeholder="エリア（例：池袋）" style="width:110px">
+            <input type="month" id="fe_from"><input type="number" id="fe_fee" placeholder="月の掲載料" style="width:120px"><input id="fe_note" placeholder="メモ" style="width:140px">
+            <button class="btn btn-primary btn-sm" onclick="addFee()">＋ 足す</button></div>
+          <div class="hint">「いつから」の月から、次に変わるまで毎月その掲載料で計算します（プランアップしたら、その月から新しい行を足す）</div></details></div>
+    </div>`;
+  const top = medias.slice(0, 10);
+  chart("ch_media", { type: "line", data: { labels: ms.map(ymLabel), datasets: top.map((m, i)=>({ label: m, data: ms.map(ym=>Math.round(val(ym, m))), borderColor: COLORS[i % COLORS.length], backgroundColor: COLORS[i % COLORS.length], tension: .2 })) },
+    options: { scales: { y: mediaMetric === "drop" ? yenAxis : {} } } });
+}
+async function addFee(){
+  const media = $("fe_media").value.trim(), area = $("fe_area").value.trim(), from = $("fe_from").value, fee = Number($("fe_fee").value);
+  if(!media || !from || !(fee >= 0)){ toast("媒体・いつから・掲載料を入れてください"); return; }
+  try{
+    q(await sb.from("kb_media_fees").upsert({ media, area, from_ym: from + "-01", monthly_fee: Math.round(fee), note: $("fe_note").value.trim() }, { onConflict: "media,area,from_ym" }));
+    H.fees = await fetchAll("kb_media_fees", "*", "from_ym"); toast("掲載料を入れました"); renderMedia();
+  }catch(e){ toast("入れられませんでした：" + (e.message || e)); }
+}
+async function delFee(id){
+  if(!confirm("この掲載料の行を消しますか？")) return;
+  try{ q(await sb.from("kb_media_fees").delete().eq("id", id)); H.fees = H.fees.filter(f=>f.id !== id); renderMedia(); }
+  catch(e){ toast("消せませんでした：" + (e.message || e)); }
+}
+
+init();
+</script>
+<script src="stats_diary.js?v=2"></script><!-- 📷 写メ日記（2026/12/5） -->
+<script src="stats_daily2.js?v=4"></script>
+<script src="stats_preview.js?v=1"></script><!-- 🧪 プレビュー（2026/12/22） --><!-- 📅 日ごと：出勤人数・写メ日記 昼/夜・🆚 去年とくらべる・📉 去年とのちがい（2026/12/21） -->
+<!-- ポータルに戻るボタン（全アプリ共通） --><a href="https://sakuramoong-app.github.io/portal/" title="ポータルに戻る" style="position:fixed;left:12px;bottom:12px;z-index:950;background:#fff;color:#e5638c;border:1.5px solid #ffc2d1;border-radius:99px;padding:8px 14px;font-size:13px;font-weight:800;text-decoration:none;box-shadow:0 4px 14px rgba(229,99,140,.2);font-family:inherit;">🏠 ポータル</a>
+</body>
+</html>
