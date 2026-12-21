@@ -396,9 +396,10 @@ function rankWeekTable(rg){
   list.sort((a, b) => (val(b, rkWSort) ?? -1) - (val(a, rkWSort) ?? -1));
   const max = [0, 1, 2, 3, 4, 5, 6].map(w => Math.max(0, ...list.map(a => val(a, w) || 0)));
   const cell = (a, w) => { const v = val(a, w); if(v == null || (!per && !v)) return `<td class="z">−</td>`;
-    const t = per ? `${a.days[w]}日出勤・${a.c[w]}本・合計 ${yen(a.s[w])}` : `${a.c[w]}本${a.days[w] ? "・" + a.days[w] + "日出勤" : ""}`;
+    const cw = w === 7 ? a.cnt : a.c[w], dw2 = w === 7 ? a.dtot : a.days[w], sw = w === 7 ? a.tot : a.s[w];   // 7＝全部（12/22：「undefined本」になっていた）
+    const t = per ? `${dw2}日出勤・${cw}本・合計 ${yen(sw)}` : `${cw}本${dw2 ? "・" + dw2 + "日出勤" : ""}`;
     const hot = max[w] && v >= max[w] * 0.999 ? " top" : "";
-    return `<td class="${hot.trim()}" title="${t}">${num(Math.round(v))}<small>${per ? a.days[w] + "日" : a.c[w] + "本"}</small></td>`; };
+    return `<td class="${hot.trim()}" title="${t}">${num(Math.round(v))}<small>${per ? dw2 + "日" : cw + "本"}</small></td>`; };
   const colSum = w => list.reduce((p, a) => p + a.s[w], 0), colCnt = w => list.reduce((p, a) => p + a.c[w], 0);
   return `<div class="tw"><table class="t rkw"><tr><th>#</th><th class="l">キャスト</th>${[...W].map((c, i) => `<th class="sort ${rkWSort === i ? "on" : ""} ${i === 0 ? "sun" : i === 6 ? "sat" : ""}" onclick="rkWSort=${i};render()">${c}${rkWSort === i ? " ▼" : ""}</th>`).join("")}<th class="sort ${rkWSort === 7 ? "on" : ""}" onclick="rkWSort=7;render()">全部${rkWSort === 7 ? " ▼" : ""}</th>${selTh}</tr>
       ${list.map((a, i) => `<tr><td>${i + 1}</td><td class="l"><a onclick="castSel='${esc(a.id)}';tab('cast')">${esc(a.cast)}</a></td>${[0, 1, 2, 3, 4, 5, 6].map(w => cell(a, w)).join("")}${cell(a, 7)}${selTd(a)}</tr>`).join("")}
@@ -420,7 +421,7 @@ function rankWeekDiffHtml(A, B){
     return { w, sa, sb, da, db, ca, cb, pa: da ? sa / da : null, pb: db ? sb / db : null }; });
   const sg = v => (v > 0 ? "＋" : v < 0 ? "−" : "±") + num(Math.abs(Math.round(v)));
   const cls = (a, b) => a == null || b == null ? "" : a >= b ? "up" : "down";
-  return `<h4 style="margin:14px 0 6px">📉 曜日ごとの去年とのちがい（お店ぜんたい）</h4><div class="tw"><table class="t rkwd"><tr><th class="l">曜日</th><th>売上</th><th>去年</th><th>ちがい</th><th>本数</th><th>去年</th><th>出勤のべ</th><th>去年</th><th>1出勤あたり</th><th>去年</th></tr>
+  return `<h4 style="margin:14px 0 6px">📉 曜日ごとの去年とのちがい（お店ぜんたい）</h4><div class="tw rkfit"><table class="t rkwd"><tr><th class="l">曜日</th><th>売上</th><th>去年</th><th>ちがい</th><th>本数</th><th>去年</th><th>出勤のべ</th><th>去年</th><th>1出勤あたり</th><th>去年</th></tr>
     ${rows.map(r => `<tr><td class="l ${r.w === 0 ? "sun" : r.w === 6 ? "sat" : ""}">${W[r.w]}</td><td>${num(r.sa)}</td><td>${num(r.sb)}</td><td class="${cls(r.sa, r.sb)}">${sg(r.sa - r.sb)}</td><td>${r.ca}</td><td>${r.cb}</td><td>${r.da || "−"}</td><td>${r.db || "−"}</td><td class="${cls(r.pa, r.pb)}">${r.pa == null ? "−" : num(Math.round(r.pa))}</td><td>${r.pb == null ? "−" : num(Math.round(r.pb))}</td></tr>`).join("")}
     </table></div><div class="hint">出勤のべ＝その曜日に出勤した子の数の合計（お茶も入る・欠勤は入れない）。2025年1〜2月の「お茶か欠勤かわからない日」は入れていません</div>`;
 }
@@ -444,8 +445,13 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   table.rkw td small{display:block;font-size:10.5px;color:var(--sub);font-weight:600} table.rkw td.z{color:#ccc}
   table.rkw td.top{background:#FFF3C4;font-weight:900} table.rkw td.top::before{content:"🥇"}
   table.rkw .sel{background:#FDEFF4} table.rkw th.sel{color:var(--pink-deep)}
-  .rksplit{display:grid;grid-template-columns:1fr 1fr;gap:12px} .rksplit h4{margin:6px 0;font-size:14.5px} @media (max-width:1100px){ .rksplit{grid-template-columns:1fr} }
-  .rksplit table.rkw td,.rksplit table.rkw th{padding:4px 5px;font-size:12px}
+  /* 🆚 くらべる：今年と去年を上下に。横スクロールなしで画面の幅におさめる（2026/12/22 店長） */
+  .rksplit{display:flex;flex-direction:column;gap:10px} .rksplit h4{margin:6px 0 4px;font-size:14.5px}
+  .rksplit .tw,.rkfit{overflow-x:visible} .rksplit table.rkw,table.rkwd{width:100%;table-layout:fixed;white-space:normal}
+  .rksplit table.rkw td,.rksplit table.rkw th,table.rkwd td,table.rkwd th{padding:3px 3px;font-size:12px;overflow:hidden;text-overflow:ellipsis;word-break:break-all}
+  .rksplit table.rkw th:first-child,.rksplit table.rkw td:first-child{width:22px} .rksplit table.rkw th:nth-child(2),.rksplit table.rkw td:nth-child(2){width:74px}
+  .rksplit table.rkw td small{font-size:9.5px} table.rkwd th:first-child{width:34px}
+  @media (max-width:600px){ .rksplit table.rkw td,.rksplit table.rkw th,table.rkwd td,table.rkwd th{font-size:10.5px;padding:2px 1px} .rksplit table.rkw td small{display:none} }
   .rkcmpbtn{margin-left:8px;font-size:13px} .rkcmpbtn.on{background:var(--pink);color:#fff;border-color:var(--pink)}
   table.rkwd td.up{color:#1E7A3C;font-weight:800} table.rkwd td.down{color:#C0392B;font-weight:800} table.rkwd td.sun{color:#d9534f} table.rkwd td.sat{color:#2f6fd0}
   table.rkw th.sun{color:#d9534f} table.rkw th.sat{color:#2f6fd0} table.rkw tr.tot td{border-top:2px solid var(--line);font-weight:800}
