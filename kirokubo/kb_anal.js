@@ -288,6 +288,8 @@
       const d = String(x.d).slice(0, 10), skip = String(x.xl_skip || ""), st = String(x.status || "");
       const dead = /キャンセル/.test(st) ? "cancel" : /トビ|飛/.test(st) ? "tobi" : /流れ/.test(st) ? "flowed" : "";
       const live = n0(x.base) > 0, c = who(x.cast_name);
+      // 基本料金なしの行（キャンセル料・カード清算済・マイナスの直しなど）の 暫定＋雑費 も、その日のお店の店落ちに入れる（対応表ありのとき＝プレビュー。売上管理と1円まで同じになる・SQL 1085・12/22）
+      if(map && !live){ const v0 = n0(x.zantei) + n0(x.zappi); if(v0) M.pay[d] = (M.pay[d] || 0) - v0; }
       if(!live && !dead) return;   // 金額のない行（空いた枠など）は入れない
       const total = live && !/total/.test(skip) ? n0(x.total) : 0, zappi = live ? n0(x.zappi) : 0, drop = live ? n0(x.zantei) + zappi : 0;
       M.R.push({ id: "xl" + d + "-" + x.seq, d, cast_id: c.id, cast: c.cast,

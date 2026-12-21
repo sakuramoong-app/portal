@@ -49,8 +49,8 @@ async function pvPrep(){
   xr.forEach(x => {
     const d = String(x.d).slice(0, 10);
     if(day[d] == null) day[d] = 0;
+    day[d] += n0(x.zantei) + n0(x.zappi);   // 基本料金なしの行（キャンセル料・カード清算済・マイナスの直しなど）も入れる。これで売上管理と1円まで同じ（SQL 1085・12/22）
     if(n0(x.base) > 0){
-      day[d] += n0(x.zantei) + n0(x.zappi);
       const m = PV.xn[x.cast_name]; if(m && !m.inCast){ const ym = d.slice(0, 7); PV.noCastYen[ym] = n0(PV.noCastYen[ym]) + (/total/.test(String(x.xl_skip || "")) ? 0 : n0(x.total)); }
     }
   });
