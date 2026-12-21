@@ -383,7 +383,7 @@ function rankWeekCalc(rg){
   (M.D || []).forEach(x => { if(!inR(x.d) || x.absent || !out[x.cast_id]) return; out[x.cast_id].days[dw(x.d)]++; });
   return Object.values(out).map(a => Object.assign(a, { tot: a.s.reduce((p, v) => p + v, 0), cnt: a.c.reduce((p, v) => p + v, 0), dtot: a.days.reduce((p, v) => p + v, 0) }));
 }
-function rankWeekHtml(rg){
+function rankWeekTable(rg){
   const W = "日月火水木金土", per = rkWMode === "per", list = rankWeekCalc(rg), sel = rankDow.slice();
   // 📆 えらんだ曜日（いくつでも）の合算と平均（2026/12/22 店長）：8＝合計、9＝1出勤あたり
   list.forEach(a => { a.selS = sel.reduce((p, w) => p + a.s[w], 0); a.selC = sel.reduce((p, w) => p + a.c[w], 0); a.selD = sel.reduce((p, w) => p + a.days[w], 0); });
@@ -400,19 +400,54 @@ function rankWeekHtml(rg){
     const hot = max[w] && v >= max[w] * 0.999 ? " top" : "";
     return `<td class="${hot.trim()}" title="${t}">${num(Math.round(v))}<small>${per ? a.days[w] + "日" : a.c[w] + "本"}</small></td>`; };
   const colSum = w => list.reduce((p, a) => p + a.s[w], 0), colCnt = w => list.reduce((p, a) => p + a.c[w], 0);
-  return `<div class="box"><h3>📆 曜日ごとのキャスト別売上<small>見出しの曜日を押すと、その曜日の多い順</small></h3>
+  return `<div class="tw"><table class="t rkw"><tr><th>#</th><th class="l">キャスト</th>${[...W].map((c, i) => `<th class="sort ${rkWSort === i ? "on" : ""} ${i === 0 ? "sun" : i === 6 ? "sat" : ""}" onclick="rkWSort=${i};render()">${c}${rkWSort === i ? " ▼" : ""}</th>`).join("")}<th class="sort ${rkWSort === 7 ? "on" : ""}" onclick="rkWSort=7;render()">全部${rkWSort === 7 ? " ▼" : ""}</th>${selTh}</tr>
+      ${list.map((a, i) => `<tr><td>${i + 1}</td><td class="l"><a onclick="castSel='${esc(a.id)}';tab('cast')">${esc(a.cast)}</a></td>${[0, 1, 2, 3, 4, 5, 6].map(w => cell(a, w)).join("")}${cell(a, 7)}${selTd(a)}</tr>`).join("")}
+      ${per ? "" : `<tr class="tot"><td></td><td class="l">合計</td>${[0, 1, 2, 3, 4, 5, 6].map(w => `<td>${num(colSum(w))}<small>${colCnt(w)}本</small></td>`).join("")}<td>${num(list.reduce((p, a) => p + a.tot, 0))}</td>${sel.length ? `<td class="sel">${num(list.reduce((p, a) => p + a.selS, 0))}<small>${list.reduce((p, a) => p + a.selC, 0)}本</small></td><td class="sel"></td>` : ""}</tr>`}
+    </table></div>`;
+}
+/* 🆚 去年とくらべる（2026/12/22 店長：日ごとのページみたいに）：左＝えらんだ期間、右＝去年の同じ期間。下に曜日ごとのちがい
+   今が入っている期間は、どちらも「きのうまで」でくらべる */
+let rkCmp = (() => { try{ return localStorage.getItem("kbRkCmp") === "1"; }catch(e){ return false; } })();
+function setRkCmp(on){ rkCmp = !!on; try{ localStorage.setItem("kbRkCmp", on ? "1" : "0"); }catch(e){} render(); }
+function rankCmpRanges(rg){
+  const y = KBA.addDays(KB.bizDateOf(), -1), a = { kind: "custom", from: rg.from, to: rg.to < y ? rg.to : y };
+  const sh = d => { const yy = Number(d.slice(0, 4)) - 1; let s = yy + d.slice(4); if(s.slice(5) === "02-29") s = yy + "-02-28"; return s; };
+  return { a, b: { kind: "custom", from: sh(a.from), to: sh(a.to) }, cut: a.to !== rg.to };
+}
+function rankWeekDiffHtml(A, B){
+  const W = "日月火水木金土", tot = (L, k, w) => L.reduce((p, x) => p + x[k][w], 0);
+  const rows = [0, 1, 2, 3, 4, 5, 6].map(w => { const sa = tot(A, "s", w), sb = tot(B, "s", w), da = tot(A, "days", w), db = tot(B, "days", w), ca = tot(A, "c", w), cb = tot(B, "c", w);
+    return { w, sa, sb, da, db, ca, cb, pa: da ? sa / da : null, pb: db ? sb / db : null }; });
+  const sg = v => (v > 0 ? "＋" : v < 0 ? "−" : "±") + num(Math.abs(Math.round(v)));
+  const cls = (a, b) => a == null || b == null ? "" : a >= b ? "up" : "down";
+  return `<h4 style="margin:14px 0 6px">📉 曜日ごとの去年とのちがい（お店ぜんたい）</h4><div class="tw"><table class="t rkwd"><tr><th class="l">曜日</th><th>売上</th><th>去年</th><th>ちがい</th><th>本数</th><th>去年</th><th>出勤のべ</th><th>去年</th><th>1出勤あたり</th><th>去年</th></tr>
+    ${rows.map(r => `<tr><td class="l ${r.w === 0 ? "sun" : r.w === 6 ? "sat" : ""}">${W[r.w]}</td><td>${num(r.sa)}</td><td>${num(r.sb)}</td><td class="${cls(r.sa, r.sb)}">${sg(r.sa - r.sb)}</td><td>${r.ca}</td><td>${r.cb}</td><td>${r.da || "−"}</td><td>${r.db || "−"}</td><td class="${cls(r.pa, r.pb)}">${r.pa == null ? "−" : num(Math.round(r.pa))}</td><td>${r.pb == null ? "−" : num(Math.round(r.pb))}</td></tr>`).join("")}
+    </table></div><div class="hint">出勤のべ＝その曜日に出勤した子の数の合計（お茶も入る・欠勤は入れない）。2025年1〜2月の「お茶か欠勤かわからない日」は入れていません</div>`;
+}
+function rankWeekHtml(rg){
+  const W = "日月火水木金土", per = rkWMode === "per", sel = rankDow.slice(), selName = sel.map(i => W[i]).join("・");
+  let body;
+  if(rkCmp){
+    const R = rankCmpRanges(rg);
+    body = `${R.cut ? `<div class="hint">今の期間は途中なので、どちらも ${R.a.to.slice(5).replace("-", "/")} まででくらべています</div>` : ""}
+      <div class="rksplit"><div><h4>${rgText(R.a)}</h4>${rankWeekTable(R.a)}</div><div><h4>${rgText(R.b)}（去年）</h4>${rankWeekTable(R.b)}</div></div>
+      ${rankWeekDiffHtml(rankWeekCalc(R.a), rankWeekCalc(R.b))}`;
+  } else body = rankWeekTable(rg);
+  return `<div class="box"><h3>📆 曜日ごとのキャスト別売上<small>見出しの曜日を押すと、その曜日の多い順</small>
+      <button type="button" class="btn btn-sm rkcmpbtn ${rkCmp ? "on" : ""}" onclick="setRkCmp(${rkCmp ? "false" : "true"})">${rkCmp ? "✖ くらべるのをやめる" : "🆚 去年とくらべる"}</button></h3>
     ${rankDowHtml()}${sel.length ? `<div class="hint" style="margin:-4px 0 6px">えらんだ曜日（${selName}）の合計と、1出勤あたり（合計 ÷ その曜日に出勤した日数）を右に出します</div>` : `<div class="hint" style="margin:-4px 0 6px">曜日をいくつか押すと、その曜日を合わせた合計と平均が出ます</div>`}
     <div class="rkdow"><button type="button" class="${per ? "" : "on"}" onclick="setRkWMode('sum')">合計</button><button type="button" class="${per ? "on" : ""}" onclick="setRkWMode('per')">1出勤あたり</button>
       <small>${per ? "その曜日の売上 ÷ その曜日に出勤した日数（お茶も出勤・欠勤は入れない）" : "期間の中の、その曜日の売上の合計（小さい数字＝本数）"}　🥇＝その曜日でいちばん</small></div>
-    <div class="tw"><table class="t rkw"><tr><th>#</th><th class="l">キャスト</th>${[...W].map((c, i) => `<th class="sort ${rkWSort === i ? "on" : ""} ${i === 0 ? "sun" : i === 6 ? "sat" : ""}" onclick="rkWSort=${i};render()">${c}${rkWSort === i ? " ▼" : ""}</th>`).join("")}<th class="sort ${rkWSort === 7 ? "on" : ""}" onclick="rkWSort=7;render()">全部${rkWSort === 7 ? " ▼" : ""}</th>${selTh}</tr>
-      ${list.map((a, i) => `<tr><td>${i + 1}</td><td class="l"><a onclick="castSel='${esc(a.id)}';tab('cast')">${esc(a.cast)}</a></td>${[0, 1, 2, 3, 4, 5, 6].map(w => cell(a, w)).join("")}${cell(a, 7)}${selTd(a)}</tr>`).join("")}
-      ${per ? "" : `<tr class="tot"><td></td><td class="l">合計</td>${[0, 1, 2, 3, 4, 5, 6].map(w => `<td>${num(colSum(w))}<small>${colCnt(w)}本</small></td>`).join("")}<td>${num(list.reduce((p, a) => p + a.tot, 0))}</td>${sel.length ? `<td class="sel">${num(list.reduce((p, a) => p + a.selS, 0))}<small>${list.reduce((p, a) => p + a.selC, 0)}本</small></td><td class="sel"></td>` : ""}</tr>`}
-    </table></div></div>`;
+    ${body}</div>`;
 }
 document.head.insertAdjacentHTML("beforeend", `<style>
   table.rkw td small{display:block;font-size:10.5px;color:var(--sub);font-weight:600} table.rkw td.z{color:#ccc}
   table.rkw td.top{background:#FFF3C4;font-weight:900} table.rkw td.top::before{content:"🥇"}
   table.rkw .sel{background:#FDEFF4} table.rkw th.sel{color:var(--pink-deep)}
+  .rksplit{display:grid;grid-template-columns:1fr 1fr;gap:12px} .rksplit h4{margin:6px 0;font-size:14.5px} @media (max-width:1100px){ .rksplit{grid-template-columns:1fr} }
+  .rksplit table.rkw td,.rksplit table.rkw th{padding:4px 5px;font-size:12px}
+  .rkcmpbtn{margin-left:8px;font-size:13px} .rkcmpbtn.on{background:var(--pink);color:#fff;border-color:var(--pink)}
+  table.rkwd td.up{color:#1E7A3C;font-weight:800} table.rkwd td.down{color:#C0392B;font-weight:800} table.rkwd td.sun{color:#d9534f} table.rkwd td.sat{color:#2f6fd0}
   table.rkw th.sun{color:#d9534f} table.rkw th.sat{color:#2f6fd0} table.rkw tr.tot td{border-top:2px solid var(--line);font-weight:800}
 </style>`);
 function renderRank(rg){
