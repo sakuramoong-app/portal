@@ -10,7 +10,7 @@
      2025年はお茶の子が記録にないので、人数は「稼働（1本以上ついた子）」でくらべる
    ・写メ日記：kb_heaven_diary（store_key sakuramoon）
    ============================================================ */
-const DX = { cmp: (() => { try{ return localStorage.getItem("kbDailyCmp") === "1"; }catch(e){ return false; } })(), hist: {}, diary: {}, busy: {} };
+const DX = { cmp: (() => { try{ return localStorage.getItem("kbDailyCmp") === "1"; }catch(e){ return false; } })(), hist: {}, diary: {}, att: {}, busy: {} };   // att：kb_hist_att（2025年の出勤・お茶・欠勤。SQL 1080）
 const DX_VISIT = { "新": "new", "店リ": "repeat", "本指": "honshi" };
 const dxYmAdd = (ym, n) => { const [y, m] = ym.split("-").map(Number), t = new Date(Date.UTC(y, m - 1 + n, 1)); return t.toISOString().slice(0, 7); };
 const dxLast = ym => { const [y, m] = ym.split("-").map(Number); return new Date(Date.UTC(y, m, 0)).getUTCDate(); };
@@ -22,13 +22,14 @@ function dxStore(s){
 // 写メ日記の昼／夜：営業日（朝6時〜）の中で 6〜21時＝昼、21時〜翌6時＝夜（日本時間）
 const dxNight = posted => { const t = new Date(posted); if(isNaN(t)) return false; const h = (t.getUTCHours() + 9) % 24; return h >= 21 || h < 6; };
 async function dxEnsure(yms){
-  const need = yms.filter(ym => ym && !DX.busy[ym] && (DX.hist[ym] === undefined || DX.diary[ym] === undefined));
+  const need = yms.filter(ym => ym && !DX.busy[ym] && (DX.hist[ym] === undefined || DX.diary[ym] === undefined || DX.att[ym] === undefined));
   if(!need.length) return false;
   await Promise.all(need.map(async ym => {
     DX.busy[ym] = true;
     const a = ym + "-01", b = ym + "-" + String(dxLast(ym)).padStart(2, "0");
     try{
       if(DX.hist[ym] === undefined) DX.hist[ym] = isLive(ym) ? [] : await fetchAll("kb_hist_res", "d,seq,cast_name,status,kind,store,base,total,xl_skip", "d", x => x.gte("d", a).lte("d", b).order("seq")).catch(() => []);
+      if(DX.att[ym] === undefined) DX.att[ym] = isLive(ym) ? [] : await fetchAll("kb_hist_att", "d,cast_name,n_res,status", "d", x => x.gte("d", a).lte("d", b).order("cast_name")).catch(() => []);
       if(DX.diary[ym] === undefined) DX.diary[ym] = await fetchAll("kb_heaven_diary", "pd,biz_date,posted_at", "biz_date", x => x.eq("store_key", "sakuramoon").gte("biz_date", a).lte("biz_date", b).order("pd")).catch(() => []);
     }finally{ DX.busy[ym] = false; }
   }));
@@ -39,7 +40,9 @@ function dxMonth(ym, cut){
   const live = isLive(ym), last = dxLast(ym), today = KB.bizDateOf(), base = dailyRows(ym).rows;
   const res = live ? L.res.filter(r => r.ym === ym && !r.fee).map(r => ({ d: r.d, cast: r.cast, total: n0(r.total), visit: r.visit || "", store: dxStore(r.store) }))
     : (DX.hist[ym] || []).filter(x => n0(x.base) > 0).map(x => ({ d: String(x.d).slice(0, 10), cast: x.cast_name, total: /total/.test(String(x.xl_skip || "")) ? 0 : n0(x.total), visit: DX_VISIT[String(x.kind || "").trim()] || "", store: dxStore(x.store) }));
-  const att = (live ? L.days.filter(x => ymOf(x.d) === ym) : (H.cday || []).filter(x => ymOf(x.d) === ym)).map(x => ({ d: String(x.d).slice(0, 10), st: String(x.status || "") }));
+  // 出勤：新しい記録簿 → L.days ／ 2026/1〜 → H.cday（【名前】のシート）／ 2025年 → kb_hist_att（SQL 1080。不明＝お茶か欠勤かわからない）
+  const cdM = live ? [] : (H.cday || []).filter(x => ymOf(x.d) === ym);
+  const att = (live ? L.days.filter(x => ymOf(x.d) === ym) : cdM.length ? cdM : (DX.att[ym] || []).map(x => ({ d: x.d, status: x.status === "出勤" ? "" : x.status }))).map(x => ({ d: String(x.d).slice(0, 10), st: String(x.status || "") }));
   const dy = DX.diary[ym] || [];
   const hasRes = live || (DX.hist[ym] || []).length > 0, hasAtt = att.length > 0, hasDy = dy.length > 0;
   const days = [];
@@ -48,7 +51,7 @@ function dxMonth(ym, cut){
     const d = ym + "-" + String(i).padStart(2, "0"), rs = res.filter(r => r.d === d), at = att.filter(x => x.d === d), dd = dy.filter(x => x.biz_date === d), b = base[i - 1] || {};
     const night = dd.filter(x => dxNight(x.posted_at)).length;
     days.push({ d, i, w: new Date(d + "T12:00:00Z").getUTCDay(), future: d > today,
-      work: hasAtt ? at.filter(x => !/欠勤/.test(x.st)).length : null, ocha: hasAtt ? at.filter(x => /お茶/.test(x.st)).length : null, absent: hasAtt ? at.filter(x => /欠勤/.test(x.st)).length : null,
+      work: hasAtt ? at.filter(x => !/欠勤|不明/.test(x.st)).length : null, unk: hasAtt ? at.filter(x => x.st === "不明").length : null, ocha: hasAtt ? at.filter(x => /お茶/.test(x.st)).length : null, absent: hasAtt ? at.filter(x => /欠勤/.test(x.st)).length : null,
       act: hasRes ? new Set(rs.map(r => r.cast)).size : null, cnt: hasRes ? rs.length : null, total: hasRes ? rs.reduce((a, r) => a + r.total, 0) : null, net: b.net == null ? null : b.net,
       dyDay: hasDy ? dd.length - night : null, dyNight: hasDy ? night : null, rs });
   }
@@ -57,7 +60,7 @@ function dxMonth(ym, cut){
   const stores = {}; all.forEach(r => { const s = stores[r.store] || (stores[r.store] = { cnt: 0, total: 0 }); s.cnt++; s.total += r.total; });
   const dowAvg = [0, 1, 2, 3, 4, 5, 6].map(w => { const l = days.filter(x => x.w === w && !x.future && x.total != null); return l.length ? Math.round(l.reduce((a, x) => a + x.total, 0) / l.length) : null; });
   return { ym, live, hasRes, hasAtt, hasDy, days, stores, dowAvg,
-    tot: { work: sum("work"), ocha: sum("ocha"), absent: sum("absent"), act: sum("act"), cnt: sum("cnt"), total: sum("total"), net: sum("net"), dyDay: sum("dyDay"), dyNight: sum("dyNight"), nNew: vis("new"), nRep: vis("repeat"), nHon: vis("honshi") } };
+    tot: { work: sum("work"), unk: sum("unk"), ocha: sum("ocha"), absent: sum("absent"), act: sum("act"), cnt: sum("cnt"), total: sum("total"), net: sum("net"), dyDay: sum("dyDay"), dyNight: sum("dyNight"), nNew: vis("new"), nRep: vis("repeat"), nHon: vis("honshi") } };
 }
 // くらべる日：今の月なら きのうまで（両方そろえる）
 function dxCut(ym){ const t = KB.bizDateOf(); return t.slice(0, 7) === ym ? Math.max(0, Number(t.slice(8)) - 1) : 0; }
@@ -75,7 +78,7 @@ const dxPc = (a, b) => a == null || !b ? "" : `<small class="${a >= b ? "up" : "
 const dxV = v => v == null ? "−" : Number(v).toLocaleString("ja-JP");
 function dxWhyHtml(A, B){
   if(!A.hasRes || !B.hasRes) return `<div class="box dxwhy"><h3>📉 去年とのちがい</h3><div class="hint">${!B.hasRes ? "去年のこの月は、予約の数字（記録簿エクセル）がありません。" : "この月の予約の数字がありません。"}</div></div>`;
-  const useWork = A.hasAtt && B.hasAtt, d = dxDecomp(A, B, useWork), pl = useWork ? "出勤" : "稼働";
+  const useWork = A.hasAtt && B.hasAtt && !A.tot.unk && !B.tot.unk, d = dxDecomp(A, B, useWork), pl = useWork ? "出勤" : "稼働";   // 不明（お茶か欠勤かわからない日）がある月は、稼働でくらべる
   const row = (lab, a, b, fmt) => `<tr><td class="l">${lab}</td><td>${fmt(a)}</td><td>${fmt(b)}</td><td>${a == null || b == null ? "−" : dxSg(a - b)}${dxPc(a, b)}</td></tr>`;
   const Y = v => v == null ? "−" : yen(Math.round(v)), N = v => v == null ? "−" : dxV(Math.round(v * 100) / 100);
   const T = A.tot, U = B.tot;
@@ -95,7 +98,7 @@ function dxWhyHtml(A, B){
     const worst = parts.slice().sort((a, b) => d[a[0]] - d[b[0]])[0];
     h += `<h4>売上の差 ${dxSg(d.diff)}円 を3つに分けると</h4><div class="dxparts">${parts.map(([k, t, s]) => `<div class="dxp ${d[k] < 0 ? "down" : "up"}"><b>${t}</b><div class="v">${dxSg(d[k])}円</div><small>${s}</small></div>`).join("")}</div>
       ${d.diff < 0 && d[worst[0]] < 0 ? `<div class="dxsay">👉 いちばん大きいのは「<b>${worst[1]}</b>」で ${dxSg(d[worst[0]])}円 です。</div>` : d.diff >= 0 ? `<div class="dxsay">👉 去年より売上が上がっています。</div>` : ""}
-      <div class="hint">売上 ＝ ${pl}人数 × 1人あたり本数 × 1本あたりの単価。3つを足すと、売上の差とぴったり同じになります。${useWork ? "" : "2025年はお茶の子の記録がないので、人数は「1本以上ついた子」でくらべています。"}</div>`;
+      <div class="hint">売上 ＝ ${pl}人数 × 1人あたり本数 × 1本あたりの単価。3つを足すと、売上の差とぴったり同じになります。${useWork ? "" : "お茶の子の記録がない（または、お茶か欠勤かわからない日がある）月なので、人数は「1本以上ついた子」でくらべています。"}</div>`;
   }
   const sk = [...new Set(Object.keys(A.stores).concat(Object.keys(B.stores)))].map(k => ({ k, a: A.stores[k] || { cnt: 0, total: 0 }, b: B.stores[k] || { cnt: 0, total: 0 } }))
     .sort((x, y) => (x.a.total - x.b.total) - (y.a.total - y.b.total));
@@ -112,12 +115,12 @@ function dxSideHtml(M){
   const DW = "日月火水木金土", Y = v => v == null ? "−" : dxV(v);
   const head = `<tr><th class="l">日</th><th>出勤</th><th>稼働</th><th>本数</th><th>売上総額</th><th>店落ち</th><th>日記<br>昼/夜</th></tr>`;
   const line = x => `<tr class="${x.future ? "fut" : ""}"><td class="l ${x.w === 0 ? "sun" : x.w === 6 ? "sat" : ""}">${x.i}（${DW[x.w]}）</td>
-    <td>${x.future ? "−" : x.work == null ? "−" : x.work + (x.ocha ? `<small>（茶${x.ocha}）</small>` : "")}</td><td>${x.future ? "−" : Y(x.act)}</td><td>${x.future ? "−" : Y(x.cnt)}</td><td>${x.future ? "−" : Y(x.total)}</td><td>${x.future ? "−" : Y(x.net)}</td>
+    <td>${x.future ? "−" : x.work == null ? "−" : x.work + (x.ocha ? `<small>（茶${x.ocha}）</small>` : "") + (x.unk ? `<small title="お茶か欠勤かわからない">（?${x.unk}）</small>` : "")}</td><td>${x.future ? "−" : Y(x.act)}</td><td>${x.future ? "−" : Y(x.cnt)}</td><td>${x.future ? "−" : Y(x.total)}</td><td>${x.future ? "−" : Y(x.net)}</td>
     <td>${x.future || x.dyDay == null ? "−" : x.dyDay + "/" + x.dyNight}</td></tr>`;
   const T = M.tot;
   return `<div class="dxside"><h4>${ymLabel(M.ym)}</h4><div class="tw"><table class="t daily dxT">${head}${M.days.map(line).join("")}
     <tr class="tot"><td class="l">合計</td><td>${T.work == null ? "−" : dxV(T.work)}</td><td>${Y(T.act)}</td><td>${Y(T.cnt)}</td><td>${Y(T.total)}</td><td>${Y(T.net)}</td><td>${T.dyDay == null ? "−" : T.dyDay + "/" + T.dyNight}</td></tr></table></div>
-    ${M.hasAtt ? "" : `<div class="hint">この月は出勤（お茶をふくむ）の記録がありません。稼働＝1本以上ついた子</div>`}${M.hasDy ? "" : `<div class="hint">写メ日記の数字は、とりはじめた日からです</div>`}</div>`;
+    ${M.hasAtt ? (M.tot.unk ? `<div class="hint">?＝本数0で「お茶／欠勤」のしるしがない子（2025年1〜2月の記録簿にはその欄がない）。出勤には入れていません</div>` : "") : `<div class="hint">この月は出勤（お茶をふくむ）の記録がありません。稼働＝1本以上ついた子</div>`}${M.hasDy ? "" : `<div class="hint">写メ日記の数字は、とりはじめた日からです</div>`}</div>`;
 }
 function dxToggleHtml(){ return `<button type="button" class="btn btn-sm dxbtn ${DX.cmp ? "on" : ""}" onclick="dxSetCmp(${DX.cmp ? "false" : "true"})">${DX.cmp ? "✖ くらべるのをやめる" : "🆚 去年とくらべる"}</button>`; }
 function dxSetCmp(on){ DX.cmp = !!on; try{ localStorage.setItem("kbDailyCmp", on ? "1" : "0"); }catch(e){} renderDaily(); }
@@ -145,7 +148,7 @@ function dxInject(M){
   const __rd = renderDaily;
   renderDaily = function(){
     const ym0 = dailyYm || KB.bizDateOf().slice(0, 7), want = DX.cmp ? [ym0, dxYmAdd(ym0, -12)] : [ym0];
-    if(want.some(ym => DX.hist[ym] === undefined || DX.diary[ym] === undefined)){
+    if(want.some(ym => DX.hist[ym] === undefined || DX.diary[ym] === undefined || DX.att[ym] === undefined)){
       if(!DX.cmp) __rd.apply(this, arguments);
       else $("v_daily").innerHTML = `<div class="box">読み込み中…</div>`;
       dxEnsure(want).then(ok => { if(ok && curTab === "daily") renderDaily(); }).catch(() => {});
