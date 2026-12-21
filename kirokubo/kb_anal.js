@@ -268,7 +268,7 @@
     const z = s.replace(/[：:]/g, ""); if(!/^\d{1,4}$/.test(z)) return null;
     const n = Number(z); return z.length <= 2 ? n % 24 : Math.floor(n / 100) % 24;
   }
-  function addHist(M, rows, staff, casts){
+  function addHist(M, rows, staff, casts, att){
     const norm = s => String(s || "").normalize("NFKC").replace(/[\s【】]/g, "");
     const idOf = {};
     (casts || []).forEach(c => [c.official_name, c.temp_name, c.shift_name].concat(c.aliases || []).forEach(n => { const k = norm(n); if(k && !idOf[k]) idOf[k] = c; }));
@@ -284,6 +284,10 @@
         hour: xlHour(x.start_t), dow: dowOf(d), start_at: "", end_at: "", fee: 0, feeBack: 0, xl: true });
     });
     (staff || []).forEach(s => { const d = String(s.d).slice(0, 10); M.pay[d] = (M.pay[d] || 0) - n0(s.zantei); });
+    // 📆 前の出勤（kb_hist_att／kb_hist_cast_day）：出勤日数・お茶・欠勤（時間はわからないので 0）。不明は入れない（2026/12/22）
+    M.D = M.D || [];
+    (att || []).forEach(x => { const st = String(x.status || ""); if(st === "不明") return; const d = String(x.d).slice(0, 10), c = idOf[norm(x.cast_name)];
+      M.D.push({ d, cast_id: c ? c.id : "xl:" + x.cast_name, cast: c ? (c.official_name || c.temp_name || x.cast_name) : String(x.cast_name || ""), hours: 0, absent: /欠勤/.test(st), ocha: /お茶/.test(st), xl: true }); });
     return M;
   }
 

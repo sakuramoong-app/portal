@@ -11,7 +11,7 @@
 <script src="/portal/session_guard.js"></script>
 <script src="kb_common.js?v=37"></script>
 <script src="kb_money.js?v=13"></script>
-<script src="kb_anal.js?v=9"></script>
+<script src="kb_anal.js?v=10"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <style>
   body{font-size:14.5px;}
@@ -139,7 +139,7 @@ async function init(){
 }
 async function load(){
   const today = KB.bizDateOf();
-  const [res, cds, shifts, casts, rules, pay, hist, stores, histx, xlRes, xlStaff, castAl] = await Promise.all([
+  const [res, cds, shifts, casts, rules, pay, hist, stores, histx, xlRes, xlStaff, castAl, xlAtt, xlCday] = await Promise.all([
     fetchAll("kb_reservations", "id,biz_date,cast_id,customer_id,store_key,dummy_name,course,start_at,end_at,status,visit_kind,total,course_back,option_back,extra_back,back_override,transfer_status,transfer_amount,transfer_back", "id", x => x.gte("biz_date", LIVE_FROM).eq("deleted", false)),
     fetchAll("kb_cast_days", "*", "biz_date", x => x.gte("biz_date", LIVE_FROM)),
     fetchAll("shift_weeks", "cast_name,wk,data", "wk", x => x.gte("wk", KBA.weekKeyOfYmd(LIVE_FROM))),
@@ -153,13 +153,16 @@ async function load(){
     fetchAll("kb_hist_res", "d,seq,cast_name,status,kind,store,start_t,course,base,total,zantei,zappi,xl_skip", "d", x => x.gte("d", HIST_FROM).lt("d", LIVE_FROM).order("seq")).catch(() => []),
     fetchAll("kb_hist_res_staff", "d,seq,zantei", "d", x => x.gte("d", HIST_FROM).lt("d", LIVE_FROM).order("seq")).catch(() => []),
     fetchAll("master_casts", "id,aliases", "id").catch(() => []),
+    // 📆 前の出勤（2026/12/22）：2025年＝kb_hist_att（SQL 1080）、2026/1〜＝kb_hist_cast_day（【名前】のシート）。1出勤あたりの数字に使う
+    fetchAll("kb_hist_att", "d,cast_name,status", "d", x => x.gte("d", HIST_FROM).lt("d", LIVE_FROM).order("cast_name")).catch(() => []),
+    fetchAll("kb_hist_cast_day", "d,cast_name,status", "d", x => x.gte("d", HIST_FROM).lt("d", LIVE_FROM).order("cast_name")).catch(() => []),
   ]);
   const payOf = {}; (pay || []).forEach(w => { payOf[w.biz_date] = (payOf[w.biz_date] || 0) + n0(w.day_paid); });
   HIST = {}; (hist || []).forEach(h => { HIST[String(h.d).slice(0, 10)] = n0(h.sales); });
   HISTX = {}; (histx || []).forEach(h => { HISTX[String(h.d).slice(0, 10)] = n0(h.total); });
   M = KBA.build({ res, cds, shifts, casts, rules, pay: payOf, today, from: LIVE_FROM });
   const alOf = {}; (castAl || []).forEach(c => { alOf[c.id] = c.aliases || []; });
-  KBA.addHist(M, xlRes, xlStaff, casts.map(c => Object.assign({}, c, { aliases: alOf[c.id] || [] })));
+  KBA.addHist(M, xlRes, xlStaff, casts.map(c => Object.assign({}, c, { aliases: alOf[c.id] || [] })), (() => { const ds = new Set((xlAtt || []).map(a => String(a.d).slice(0, 10))); return (xlAtt || []).concat((xlCday || []).filter(x => !ds.has(String(x.d).slice(0, 10)))); })());
   XL_DAYS = new Set((xlRes || []).map(x => String(x.d).slice(0, 10)));
   const used = new Set(M.R.map(r => r.store).filter(Boolean));
   STORES = (stores || []).filter(s => used.has(s.key)).sort((a, b) => n0(a.sort) - n0(b.sort)).map(s => s.key);
@@ -345,13 +348,81 @@ function renderCast(rg){
 
 /* ---------- 🏆 くらべる・ランキング ---------- */
 const RANK_COLS = [["cnt", "本数"], ["sales", "売上"], ["reward", "報酬"], ["drop", "店落ち"], ["hours", "出勤時間"], ["perHour", "1時間の報酬"], ["cntPer10h", "10時間の本数"], ["perCnt", "1本の報酬"], ["n_new", "新規"], ["n_repeat", "店リピ"], ["n_honshi", "本指名"], ["honRate", "本指名率"], ["keepRate", "指名定着"]];
+/* 📆 ランキングを曜日でしぼる（2026/12/22 店長：金曜・土曜のキャスト別売上を見たい）。曜日は営業日（朝6時で切りかえ）。空＝全部 */
+let rankDow = (() => { try{ return JSON.parse(localStorage.getItem("kbRankDow") || "[]"); }catch(e){ return []; } })();
+function setRankDow(w){ if(w === "all") rankDow = []; else if(w === "fs") rankDow = [5, 6]; else { const i = rankDow.indexOf(w); if(i >= 0) rankDow.splice(i, 1); else rankDow.push(w); rankDow.sort(); } try{ localStorage.setItem("kbRankDow", JSON.stringify(rankDow)); }catch(e){} if(typeof rkWSort !== "undefined") rkWSort = rankDow.length ? 8 : (rkWSort >= 8 ? 7 : rkWSort); render(); }
+function rankDowHtml(){
+  const W = "日月火水木金土", fs = rankDow.length === 2 && rankDow[0] === 5 && rankDow[1] === 6;
+  return `<div class="rkdow">曜日：<button type="button" class="${rankDow.length ? "" : "on"}" onclick="setRankDow('all')">全部</button><button type="button" class="${fs ? "on" : ""}" onclick="setRankDow('fs')">金・土</button>
+    ${[...W].map((c, i) => `<button type="button" class="d ${rankDow.includes(i) ? "on" : ""} ${i === 0 ? "sun" : i === 6 ? "sat" : ""}" onclick="setRankDow(${i})">${c}</button>`).join("")}
+    ${rankDow.length ? `<small>（${rankDow.map(i => W[i]).join("・")}曜だけ。営業日＝朝6時で切りかえ）</small>` : ""}</div>`;
+}
+function rankDowM(){
+  if(!rankDow.length) return M;
+  const ok = d => rankDow.includes(new Date(String(d).slice(0, 10) + "T12:00:00Z").getUTCDay());
+  return Object.assign({}, M, { R: M.R.filter(r => ok(r.d)), D: (M.D || []).filter(x => ok(x.d)) });
+}
+document.head.insertAdjacentHTML("beforeend", `<style>
+  .rkdow{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:0 0 8px;font-weight:800;font-size:13px}
+  .rkdow button{font-family:inherit;font-weight:800;font-size:13px;border:1.5px solid var(--line);background:#fff;border-radius:99px;padding:3px 10px;cursor:pointer;color:var(--sub)}
+  .rkdow button.d{min-width:32px} .rkdow button.sun{color:#d9534f} .rkdow button.sat{color:#2f6fd0}
+  .rkdow button.on{background:var(--pink);border-color:var(--pink);color:#fff} .rkdow small{color:var(--sub);font-weight:700}
+</style>`);
+/* 📆 キャスト × 曜日の売上（2026/12/22 店長：曜日ごとがいい）。行＝キャスト、列＝日〜土。見出しを押すと、その曜日で並べかえ
+   ・合計 ／ 1出勤あたり（その曜日の売上 ÷ その曜日に出勤した日数。お茶も出勤に入る・欠勤は入れない） */
+let rkWSort = 5, rkWMode = (() => { try{ return localStorage.getItem("kbRkWMode") || "sum"; }catch(e){ return "sum"; } })();
+function setRkWMode(m){ rkWMode = m; try{ localStorage.setItem("kbRkWMode", m); }catch(e){} render(); }
+function rankWeekCalc(rg){
+  const inR = d => d >= rg.from && d <= rg.to, dw = d => new Date(String(d).slice(0, 10) + "T12:00:00Z").getUTCDay(), out = {};
+  const get = (id, nm) => out[id] = out[id] || { id, cast: nm, s: [0, 0, 0, 0, 0, 0, 0], c: [0, 0, 0, 0, 0, 0, 0], days: [0, 0, 0, 0, 0, 0, 0] };
+  M.R.forEach(r => {
+    if(!r.live || !r.cast_id || !inR(r.d)) return;
+    if(pick && !pick.includes(r.store)) return;
+    const a = get(r.cast_id, r.cast), w = dw(r.d); a.s[w] += r.total; a.c[w]++;
+  });
+  (M.D || []).forEach(x => { if(!inR(x.d) || x.absent || !out[x.cast_id]) return; out[x.cast_id].days[dw(x.d)]++; });
+  return Object.values(out).map(a => Object.assign(a, { tot: a.s.reduce((p, v) => p + v, 0), cnt: a.c.reduce((p, v) => p + v, 0), dtot: a.days.reduce((p, v) => p + v, 0) }));
+}
+function rankWeekHtml(rg){
+  const W = "日月火水木金土", per = rkWMode === "per", list = rankWeekCalc(rg), sel = rankDow.slice();
+  // 📆 えらんだ曜日（いくつでも）の合算と平均（2026/12/22 店長）：8＝合計、9＝1出勤あたり
+  list.forEach(a => { a.selS = sel.reduce((p, w) => p + a.s[w], 0); a.selC = sel.reduce((p, w) => p + a.c[w], 0); a.selD = sel.reduce((p, w) => p + a.days[w], 0); });
+  if(!sel.length && rkWSort >= 8) rkWSort = 7;
+  const val = (a, w) => w === 8 ? a.selS : w === 9 ? (a.selD ? a.selS / a.selD : null)
+    : w === 7 ? (per ? (a.dtot ? a.tot / a.dtot : null) : a.tot) : (per ? (a.days[w] ? a.s[w] / a.days[w] : null) : a.s[w]);
+  const selName = sel.map(i => W[i]).join("・");
+  const selTh = sel.length ? `<th class="sort sel ${rkWSort === 8 ? "on" : ""}" onclick="rkWSort=8;render()">${selName}<br>合計${rkWSort === 8 ? " ▼" : ""}</th><th class="sort sel ${rkWSort === 9 ? "on" : ""}" onclick="rkWSort=9;render()">${selName}<br>1出勤あたり${rkWSort === 9 ? " ▼" : ""}</th>` : "";
+  const selTd = a => sel.length ? `<td class="sel" title="${a.selC}本・${a.selD}日出勤">${a.selS ? num(a.selS) : "−"}<small>${a.selC}本・${a.selD}日</small></td><td class="sel">${a.selD ? num(Math.round(a.selS / a.selD)) : "−"}<small>${a.selD ? (Math.round(a.selC / a.selD * 10) / 10) + "本/日" : ""}</small></td>` : "";
+  list.sort((a, b) => (val(b, rkWSort) ?? -1) - (val(a, rkWSort) ?? -1));
+  const max = [0, 1, 2, 3, 4, 5, 6].map(w => Math.max(0, ...list.map(a => val(a, w) || 0)));
+  const cell = (a, w) => { const v = val(a, w); if(v == null || (!per && !v)) return `<td class="z">−</td>`;
+    const t = per ? `${a.days[w]}日出勤・${a.c[w]}本・合計 ${yen(a.s[w])}` : `${a.c[w]}本${a.days[w] ? "・" + a.days[w] + "日出勤" : ""}`;
+    const hot = max[w] && v >= max[w] * 0.999 ? " top" : "";
+    return `<td class="${hot.trim()}" title="${t}">${num(Math.round(v))}<small>${per ? a.days[w] + "日" : a.c[w] + "本"}</small></td>`; };
+  const colSum = w => list.reduce((p, a) => p + a.s[w], 0), colCnt = w => list.reduce((p, a) => p + a.c[w], 0);
+  return `<div class="box"><h3>📆 曜日ごとのキャスト別売上<small>見出しの曜日を押すと、その曜日の多い順</small></h3>
+    ${rankDowHtml()}${sel.length ? `<div class="hint" style="margin:-4px 0 6px">えらんだ曜日（${selName}）の合計と、1出勤あたり（合計 ÷ その曜日に出勤した日数）を右に出します</div>` : `<div class="hint" style="margin:-4px 0 6px">曜日をいくつか押すと、その曜日を合わせた合計と平均が出ます</div>`}
+    <div class="rkdow"><button type="button" class="${per ? "" : "on"}" onclick="setRkWMode('sum')">合計</button><button type="button" class="${per ? "on" : ""}" onclick="setRkWMode('per')">1出勤あたり</button>
+      <small>${per ? "その曜日の売上 ÷ その曜日に出勤した日数（お茶も出勤・欠勤は入れない）" : "期間の中の、その曜日の売上の合計（小さい数字＝本数）"}　🥇＝その曜日でいちばん</small></div>
+    <div class="tw"><table class="t rkw"><tr><th>#</th><th class="l">キャスト</th>${[...W].map((c, i) => `<th class="sort ${rkWSort === i ? "on" : ""} ${i === 0 ? "sun" : i === 6 ? "sat" : ""}" onclick="rkWSort=${i};render()">${c}${rkWSort === i ? " ▼" : ""}</th>`).join("")}<th class="sort ${rkWSort === 7 ? "on" : ""}" onclick="rkWSort=7;render()">全部${rkWSort === 7 ? " ▼" : ""}</th>${selTh}</tr>
+      ${list.map((a, i) => `<tr><td>${i + 1}</td><td class="l"><a onclick="castSel='${esc(a.id)}';tab('cast')">${esc(a.cast)}</a></td>${[0, 1, 2, 3, 4, 5, 6].map(w => cell(a, w)).join("")}${cell(a, 7)}${selTd(a)}</tr>`).join("")}
+      ${per ? "" : `<tr class="tot"><td></td><td class="l">合計</td>${[0, 1, 2, 3, 4, 5, 6].map(w => `<td>${num(colSum(w))}<small>${colCnt(w)}本</small></td>`).join("")}<td>${num(list.reduce((p, a) => p + a.tot, 0))}</td>${sel.length ? `<td class="sel">${num(list.reduce((p, a) => p + a.selS, 0))}<small>${list.reduce((p, a) => p + a.selC, 0)}本</small></td><td class="sel"></td>` : ""}</tr>`}
+    </table></div></div>`;
+}
+document.head.insertAdjacentHTML("beforeend", `<style>
+  table.rkw td small{display:block;font-size:10.5px;color:var(--sub);font-weight:600} table.rkw td.z{color:#ccc}
+  table.rkw td.top{background:#FFF3C4;font-weight:900} table.rkw td.top::before{content:"🥇"}
+  table.rkw .sel{background:#FDEFF4} table.rkw th.sel{color:var(--pink-deep)}
+  table.rkw th.sun{color:#d9534f} table.rkw th.sat{color:#2f6fd0} table.rkw tr.tot td{border-top:2px solid var(--line);font-weight:800}
+</style>`);
 function renderRank(rg){
-  const list = KBA.casts(M, rg, pick, KB.bizDateOf()).filter(x => x.cnt || x.hours).map(x => Object.assign(x, { keepRate: x.keep.base ? x.keep.rate : null }));
+  const full = rankDow.length ? Object.fromEntries(KBA.casts(M, rg, pick, KB.bizDateOf()).map(x => [x.cast_id, x.keep])) : null;   // 指名定着は、曜日でしぼらずに見る
+  const list = KBA.casts(rankDowM(), rg, pick, KB.bizDateOf()).filter(x => x.cnt || x.hours).map(x => { if(full && full[x.cast_id]) x.keep = full[x.cast_id]; return Object.assign(x, { keepRate: x.keep.base ? x.keep.rate : null }); });
   list.sort((a, b) => (b[rankSort] == null ? -1e15 : b[rankSort]) - (a[rankSort] == null ? -1e15 : a[rankSort]));
   const f = (k, v) => v == null ? "−" : ["sales", "reward", "drop", "perHour", "perCnt"].includes(k) ? yen(v) : ["honRate", "keepRate"].includes(k) ? pc(v) : ["hours", "cntPer10h"].includes(k) ? num(v, 10) : num(v);
   const marks = { A: 0, B: 0, C: 0 }; list.forEach(x => { if(marks[x.mark] != null) marks[x.mark]++; });
-  $("v_rank").innerHTML = `<div class="box"><h3>🏆 キャストのランキング<small>見出しを押すと並べかえ。名前を押すとキャスト個別へ</small></h3>
-    <div class="hint" style="margin:0 0 6px">評価：A ${marks.A}人・B ${marks.B}人・C ${marks.C}人（本指名率 A 70%以上・B 50%以上・C 50%未満）${pick ? "　※お店をしぼると、出勤時間は出しません" : ""}</div>
+  $("v_rank").innerHTML = rankWeekHtml(rg) + `<div class="box"><h3>🏆 キャストのランキング<small>見出しを押すと並べかえ。名前を押すとキャスト個別へ</small></h3>
+    ${rankDow.length ? `<div class="hint" style="margin:0 0 6px;color:var(--pink-deep);font-weight:800">📆 上でえらんだ曜日（${rankDow.map(i => "日月火水木金土"[i]).join("・")}）だけの数字です</div>` : ""}<div class="hint" style="margin:0 0 6px">評価：A ${marks.A}人・B ${marks.B}人・C ${marks.C}人（本指名率 A 70%以上・B 50%以上・C 50%未満）${pick ? "　※お店をしぼると、出勤時間は出しません" : ""}</div>
     <div class="tw"><table class="t"><tr><th>#</th><th class="l">キャスト</th><th>評価</th>${RANK_COLS.map(([k, l]) => `<th class="sort ${k === rankSort ? "on" : ""}" onclick="rankSort='${k}';render()">${l}${k === rankSort ? " ▼" : ""}</th>`).join("")}</tr>
     ${list.map((x, i) => `<tr><td>${i + 1}</td><td class="l"><a onclick="castSel='${esc(x.cast_id)}';tab('cast')">${esc(x.cast)}</a></td><td><span class="mk ${x.mark === "−" ? "x" : x.mark}">${x.mark}</span></td>${RANK_COLS.map(([k]) => `<td>${f(k, x[k])}</td>`).join("")}</tr>`).join("")}
     </table></div></div>`;
