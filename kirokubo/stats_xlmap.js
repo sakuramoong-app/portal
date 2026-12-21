@@ -2,21 +2,20 @@
    🗂 集計：キャストの名前をそろえる・数字の出どころ（2026/12/22 店長 OK。プレビューで答え合わせしてから本番に入れた）
    ・切りかえ：2026/10 からアプリの表（10月はExcelから移した分＝Excelの数字）。画面で変えられないようにする
    ・キャストの名前：Excelの名前 → キャスト対応表（kb_cast_map・SQL 1083）。台帳にいない子はキャスト別の表に出さない（お店全体には入れる）
-   ・店落ち：2025/1〜2026/9 は記録簿Excel（全部の行の 暫定的な残額＋雑費、内勤の日払いを引く。売上管理と1円まで同じ・SQL 1085）。2024年までは売上管理.xlsx のまま（店長 12/22）
-   ・🔍 データの出どころ：売上管理と記録簿Excelの店落ちの答え合わせを月ごとに出す（たたんである）
+   ・店落ち：売上管理.xlsx（記録簿Excelの全部の行の 暫定的な残額＋雑費−内勤の日払い と1円まで同じことを SQL 1085 で確認ずみ）。
+     前は 記録簿Excel の予約を2年分読んで入れかえていたが、同じ数字なのに読みこみが長くなるのでやめた（12/22 店長「読み込みが長い」）
+   ・🔍 データの出どころ：どこからの数字か・キャスト対応表・台帳にいない子（たたんである）
    ============================================================ */
-const PV = { from: "2025-01-01", to: "2026-09-30", live: "2026-10", xn: {}, nocast: new Set(), unknown: new Set(), oldMonth: {}, newMonth: {}, noCastYen: {}, ready: false };
+const PV = { live: "2026-10", xn: {}, nocast: new Set(), unknown: new Set(), ready: false };
 
 // Excelの名前 → 表示する名前（stats_daily2.js からも使う）
 function pvName(n){ const m = PV.xn[n]; if(m) return m.name; if(n == null || n === "") return n; PV.unknown.add(n); return n + "（未確認）"; }
 window.kbXName = pvName;
 
 async function pvPrep(){
-  const [map, casts, xr, xs] = await Promise.all([
+  const [map, casts] = await Promise.all([
     fetchAll("kb_cast_map", "xl_name,cast_id,agg_name,state,in_cast", "xl_name").catch(() => []),
     fetchAll("master_casts", "id,official_name,temp_name,shift_name", "id"),
-    fetchAll("kb_hist_res", "d,seq,cast_name,base,total,zantei,zappi,xl_skip", "d", x => x.gte("d", PV.from).lte("d", PV.to).order("seq")),
-    fetchAll("kb_hist_res_staff", "d,seq,zantei", "d", x => x.gte("d", PV.from).lte("d", PV.to).order("seq")).catch(() => []),
   ]);
   const nm = {}; casts.forEach(c => { nm[c.id] = c.official_name || c.temp_name || c.shift_name || c.id; });
   map.forEach(r => {
@@ -41,45 +40,25 @@ async function pvPrep(){
   H.area = merge(H.area, x => ymOf(x.ym) + "|" + x.cast_name + "|" + x.area, ["cnt", "drop_yen"]);
   H.band = merge(H.band, x => ymOf(x.ym) + "|" + x.cast_name + "|" + x.band, ["cnt", "drop_yen"]);
 
-  // 店落ち（2025/1〜2026/9）：記録簿Excel の日の合計に入れかえる。前の数字（売上管理）は答え合わせ用にとっておく
-  H.month.forEach(m => { const ym = ymOf(m.ym); PV.oldMonth[ym] = n0(m.sales); });
-  H.daily.forEach(x => { const ym = ymOf(x.d); if(PV.oldMonth[ym] == null) PV.oldMonth["d" + ym] = n0(PV.oldMonth["d" + ym]) + n0(x.sales); });
-  const day = {};
-  xr.forEach(x => {
-    const d = String(x.d).slice(0, 10);
-    if(day[d] == null) day[d] = 0;
-    day[d] += n0(x.zantei) + n0(x.zappi);   // 基本料金なしの行（キャンセル料・カード清算済・マイナスの直しなど）も入れる。これで売上管理と1円まで同じ（SQL 1085・12/22）
-    if(n0(x.base) > 0){
-      const m = PV.xn[x.cast_name]; if(m && !m.inCast){ const ym = d.slice(0, 7); PV.noCastYen[ym] = n0(PV.noCastYen[ym]) + (/total/.test(String(x.xl_skip || "")) ? 0 : n0(x.total)); }
-    }
-  });
-  xs.forEach(s => { const d = String(s.d).slice(0, 10); day[d] = n0(day[d]) + n0(s.zantei); });   // 内勤の日払い（マイナスで入っている）
-  const dOf = {}; H.daily.forEach(x => { dOf[String(x.d).slice(0, 10)] = x; });
-  Object.entries(day).forEach(([d, v]) => {
-    if(dOf[d]) dOf[d].sales = v; else { const r = { d, sales: v }; H.daily.push(r); dOf[d] = r; }
-    const ym = d.slice(0, 7); PV.newMonth[ym] = n0(PV.newMonth[ym]) + v;
-  });
-  H.daily.sort((a, b) => String(a.d).localeCompare(String(b.d)));
-  Object.entries(PV.newMonth).forEach(([ym, v]) => {
-    const m = H.month.find(x => ymOf(x.ym) === ym);
-    if(m) m.sales = v; else H.month.push({ ym: ym + "-01", sales: v });
-  });
-  H.month.sort((a, b) => String(a.ym).localeCompare(String(b.ym)));
   PV.ready = true;
 }
 
 // 切りかえ月は 2026/10 に固定（画面で変えられない）
+function pvSel(){
+  const sel = $("liveYm"); if(!sel) return;
+  if(![...sel.options].some(o => o.value === PV.live)) sel.insertAdjacentHTML("beforeend", `<option value="${PV.live}">${ymLabel(PV.live)}から使う</option>`);
+  sel.value = PV.live; sel.disabled = true; sel.title = "2026年10月から（10月はExcelから移した分）に決まっています（2026/12/22）";
+}
 const pvLoadLive0 = loadLive;
 let pvPrepped = false;
 loadLive = async function(){
-  if(!pvPrepped){
-    pvPrepped = true;
-    try{ await pvPrep(); }catch(e){ toast("🗂 キャストの名前・過去の数字の準備ができませんでした：" + (e.message || e)); }
-    pvBox();
-  }
   liveYm = PV.live;
-  const sel = $("liveYm"); if(sel){ if(![...sel.options].some(o => o.value === PV.live)) sel.insertAdjacentHTML("beforeend", `<option value="${PV.live}">${ymLabel(PV.live)}から使う</option>`); sel.value = PV.live; sel.disabled = true; sel.title = "2026年10月から（10月はExcelから移した分）に決まっています（2026/12/22）"; }
-  return pvLoadLive0();
+  if(pvPrepped) return pvLoadLive0();
+  pvPrepped = true;
+  // 対応表の読みこみと 新しい記録簿の読みこみを いっしょに（早くするため・12/22）
+  const [p] = await Promise.allSettled([pvPrep(), pvLoadLive0()]);
+  if(p.status === "rejected") toast("🗂 キャストの名前の準備ができませんでした：" + ((p.reason && p.reason.message) || p.reason));
+  pvBox(); pvSel();
 };
 
 // 台帳にいない子は、キャストの表に出さない（お店全体の数字には入っている）
@@ -90,23 +69,16 @@ castTotals = function(months){
   return r;
 };
 
-// 🔍 答え合わせの箱
+// 🔍 データの出どころの箱
 function pvBox(){
   const host = $("main"); if(!host || $("pvBox")) return;
-  const months = ymRange("2025-01", "2026-09");
-  const oldOf = ym => PV.oldMonth[ym] != null ? PV.oldMonth[ym] : PV.oldMonth["d" + ym] != null ? PV.oldMonth["d" + ym] : null;
-  const rows = months.map(ym => {
-    const o = oldOf(ym), n = PV.newMonth[ym] != null ? Math.round(PV.newMonth[ym]) : null, df = o != null && n != null ? n - o : null;
-    return `<tr><td class="l">${ymLabel(ym)}</td><td>${o == null ? "—" : yen0(o)}</td><td>${n == null ? "—" : yen0(n)}</td>
-      <td class="${df ? (df > 0 ? "pvp" : "pvm") : ""}">${df == null ? "—" : (df > 0 ? "+" : "") + yen0(df)}</td><td>${PV.noCastYen[ym] ? yen0(PV.noCastYen[ym]) : ""}</td></tr>`;
-  }).join("");
-  const nDiff = months.filter(ym => oldOf(ym) != null && PV.newMonth[ym] != null && Math.round(PV.newMonth[ym]) !== oldOf(ym)).length;
-  const unk = [...PV.unknown];
-  host.insertAdjacentHTML("afterbegin", `<details class="card pvbox" id="pvBox"><summary>🔍 データの出どころ（売上管理と記録簿Excelの答え合わせ）
-      <span class="pvsub">店落ちがちがう月：${nDiff}か月／キャスト対応表：${PV.mapCount || 0}名前${unk.length ? `／<b class="pvm">未確認の名前 ${unk.length}</b>` : "／未確認の名前 0"}</span></summary>
-    <div class="hint">2025年1月〜2026年9月の店落ちは 記録簿Excel（暫定的な残額＋雑費−内勤の日払い）、
-      2024年までは売上管理.xlsx、2026年10月からはアプリの記録（10月はExcelから移した分）です。キャストの名前は キャスト対応表 でそろえています。</div>
-    <div class="pvscroll"><table class="pvt"><thead><tr><th class="l">月</th><th>売上管理</th><th>記録簿Excel</th><th>差</th><th>台帳にいない子の売上<br><small>（お店全体には入っている）</small></th></tr></thead><tbody>${rows}</tbody></table></div>
+  const unk = [...PV.unknown], noc = [...PV.nocast].sort((a, b) => a.localeCompare(b, "ja"));
+  host.insertAdjacentHTML("afterbegin", `<details class="card pvbox" id="pvBox"><summary>🔍 データの出どころ
+      <span class="pvsub">キャスト対応表：${PV.mapCount || 0}名前${unk.length ? `／<b class="pvm">未確認の名前 ${unk.length}</b>` : "／未確認の名前 0"}</span></summary>
+    <div class="hint">・2026年9月までは Excel（店落ちは売上管理.xlsx。記録簿Excelの「暫定的な残額＋雑費−内勤の日払い」と1円まで同じことを確認ずみ）。<br>
+      ・2026年10月からはアプリの記録（10月はExcelから移した分）。<br>
+      ・キャストの名前は キャスト対応表 でそろえています（例：ムム→近藤ムム、セリナ1・セリナ2→セリナ）。<br>
+      ・台帳にいない子は、キャストの表・ランキングに出しません（お店全体の数字には入っています）：${noc.map(esc).join("、") || "なし"}</div>
     ${unk.length ? `<div class="hint pvm">対応表にない名前（未確認として別に数えています）：${unk.map(esc).join("、")}</div>` : ""}
   </details>`);
 }
