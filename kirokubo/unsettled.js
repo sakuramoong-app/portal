@@ -641,7 +641,7 @@ function settleParts(id){
     const vk = ({ new: "新規", repeat: "店リピ", honshi: "本指名" })[r.visit_kind] || "";
     // 本指名バック：コースのバックのうち本指名の分を別の行に（nomi_back。報酬を手で直した予約は分けない）2026/11/7
     const nomi = !off && r.back_override == null && Number(r.nomi_back) > 0 && Number(r.nomi_back) <= courseBack ? Number(r.nomi_back) : 0;
-    return { no: i + 1, id: r.id, head, off, st: r.status, courseBack, nomi, ops, opSum, total: courseBack + opSum, guest: Number(r.total) || 0, vk, add: off || r.back_override != null ? [] : jobAdds(r) };
+    return { no: i + 1, id: r.id, head, off, st: r.status, courseBack, nomi, ops, opSum, total: courseBack + opSum, guest: Number(r.total) || 0, vk, gbk: off ? "" : guestBreak(r), add: off || r.back_override != null ? [] : jobAdds(r) };
   });
   return { c, d, pay, pm, uns, sum, due, memo, res: p2 ? res.filter(x => p2ids.has(x.id)) : res, rest };
 }
@@ -667,6 +667,7 @@ copyDetail = function(id){
     if(!r.off){ lines.push("", `■ ${r.no}本目`, `　${r.head}`); } else lines.push("", `■ ${r.no}本目　${r.head}`);
     if(r.off){ lines.push(`　${r.st === "cancel" ? "キャンセル" : r.st === "flowed" ? "流れた" : "トビ"}（報酬なし）`); return; }
     lines.push(`　お客さんの総額${r.vk ? "（" + r.vk + "）" : ""}　${yen(r.guest)}`);
+    if(r.gbk) lines.push(`　（内訳：${r.gbk}）`);
     jobLines(r).forEach(x => lines.push(`　${x[0]}　${x[1]}`));
     lines.push(`　▶ この仕事の報酬（OP込み）　${yen(r.total)}`);
   });
@@ -699,7 +700,7 @@ settleCanvas = function(id, opt){
   RES.forEach(r => {
     if(r.off){ ops.push(["job", `${r.no}本目`, r.head, r.st === "cancel" ? "キャンセル" : r.st === "flowed" ? "流れた" : "トビ", true, r.id, r.no]); return; }
     // 12/18 店長：1本目ごとに枠でかこむ（中は「時刻・場所・コース＋お客さんの総額」と「内訳＋この仕事の報酬」の2つの枠）
-    ops.push(["jblk", `${r.no}本目`, r.head, "お客さんの総額" + (r.vk ? "（" + r.vk + "）" : ""), yen(r.guest), jobLines(r), yen(r.total), r.id, r.no]);
+    ops.push(["jblk", `${r.no}本目`, r.head, "お客さんの総額" + (r.vk ? "（" + r.vk + "）" : ""), yen(r.guest), jobLines(r), yen(r.total), r.id, r.no, r.gbk]);
   });
   ops.push(["line"], ["row", "本日の報酬総額（OP込み）", yen(c.reward + c.option)]); if(c.bonus) ops.push(["row", KBM.bonusLabel(c.plusItems), "＋" + yen(c.bonus)]); if(c.tbReward) ops.push(["row", "交通費バック（報酬）", "＋" + yen(c.tbReward)]); ops.push(["row", "雑費", "−" + yen(c.zappi)]);
   P.pm.forEach(([l, v]) => ops.push(["row", l, pmYen(v)]));
@@ -716,7 +717,7 @@ settleCanvas = function(id, opt){
   }
   ops.push(["memo"]);
   if(P.rest.length){ ops.push(["head2", "📒 のこりの未精算（今日は精算しない）"]); P.rest.forEach(x => ops.push(["sub2", x])); }
-  const hOf = o => o[0] === "jblk" ? 168 + o[5].length * 26 : ({ head3: 34, why: 46, job: 40, jrow: 26, jsum: 30, abc: 32, pbox: 92, fx: 58, box: 112, row: 30, sub: 22, sub2: 24, line: 20, head: 40, head2: 40, memo: 46 + (1 + P.memo.length) * 30 + 20 + MEMO_NOTE.length * 20 })[o[0]] || 30;
+  const hOf = o => o[0] === "jblk" ? 168 + o[5].length * 26 + (o[9] ? 20 : 0) : ({ head3: 34, why: 46, job: 40, jrow: 26, jsum: 30, abc: 32, pbox: 92, fx: 58, box: 112, row: 30, sub: 22, sub2: 24, line: 20, head: 40, head2: 40, memo: 46 + (1 + P.memo.length) * 30 + 20 + MEMO_NOTE.length * 20 })[o[0]] || 30;
   const H = 88 + ops.reduce((a, o) => a + hOf(o), 0) + 56;
   const cv = document.createElement("canvas"); cv.width = W * S; cv.height = H * S;
   const g = cv.getContext("2d"); g.scale(S, S);
@@ -749,10 +750,12 @@ settleCanvas = function(id, opt){
       rbox(IX, y0 + 8, 64, 26, 8, "#e5638c", "#e5638c", 1);
       txt(o[1], IX + 32, y0 + 27, "bold 14px", "#fff", "center");
       const y1 = y0 + 40;
-      rbox(IX, y1, IW, 58, 10, "#FFE6EF", "#F5C3D6", 1.5);
+      const gb = o[9] ? 20 : 0;
+      rbox(IX, y1, IW, 58 + gb, 10, "#FFE6EF", "#F5C3D6", 1.5);
       txt(fit(o[2], IW - 24, "bold 15px"), IX + 12, y1 + 23, "bold 15px", "#5C4B4F");
       txt(fit(o[3], IW - 150, "14px"), IX + 12, y1 + 46, "14px", "#5C4B4F"); txt(o[4], RX, y1 + 46, "bold 15px", "#5C4B4F", "right");
-      const y2 = y1 + 66;
+      if(gb) txt(fit("内訳：" + o[9], IW - 24, "12.5px"), IX + 12, y1 + 66, "12.5px", "#8a6d7a");
+      const y2 = y1 + 66 + gb;
       rbox(IX, y2, IW, 48 + n * 26, 10, "#FFFFFF", "#E6CFD8", 1.5);
       o[5].forEach((x, i) => { const yy = y2 + 10 + i * 26, col = x[2] === "op" ? "#8a6d00" : "#5C4B4F";
         txt(fit(x[0], IW - 160, "14px"), IX + 12, yy + 18, "14px", col); txt(x[1], RX, yy + 18, "bold 15px", col, "right"); });
@@ -819,6 +822,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .sv .job .no{background:#e5638c;color:#fff;border-radius:8px;padding:2px 10px;font-size:12.5px}
   .sv .job.off{color:#B9A9AD} .sv .job.off .no{background:#EEE8EA;color:#9C8B8F}
   .sv .jbk{border:2px solid #EFC0D1;background:#FFF7FA;border-radius:12px;padding:6px 8px 8px;margin-top:10px} .sv .jbk > .job{margin-top:0}
+  .sv .gbk{font-size:12px;color:#8a6d7a;margin-top:2px}
   .sv .jb1{background:#FFE6EF;border:1.5px solid #F5C3D6;border-radius:10px;padding:6px 10px;margin-top:6px} .sv .jb1 .jhd{font-weight:800;font-size:14px} .sv .jb1 .r{padding-left:0}
   .sv .jb2{background:#fff;border:1.5px solid #E6CFD8;border-radius:10px;padding:6px 10px;margin-top:6px} .sv .jb2 .r{padding-left:0}
   .sv .r{display:flex;justify-content:space-between;gap:10px;padding:2px 0 2px 18px;font-size:13.5px} .sv .r b{font-variant-numeric:tabular-nums}
@@ -874,7 +878,7 @@ function settleViewHtml(id, c){
     if(r.off){ h += `<div class="job off"><span class="no">${r.no}本目</span><span>${esc(r.head)}</span><span style="margin-left:auto">${r.st === "cancel" ? "キャンセル" : r.st === "flowed" ? "流れた" : "トビ"}</span></div>`; return; }
     // 12/18 店長：1本目ごとに枠。中は「時刻・場所・コース＋総額」と「内訳＋この仕事の報酬」
     h += `<div class="jbk"><div class="job"><span class="no">${r.no}本目</span></div>`
-      + `<div class="jb1"><div class="jhd">${esc(r.head)}</div>${R("お客さんの総額" + (r.vk ? "（" + r.vk + "）" : ""), yen(r.guest), "gst")}</div>`
+      + `<div class="jb1"><div class="jhd">${esc(r.head)}</div>${R("お客さんの総額" + (r.vk ? "（" + r.vk + "）" : ""), yen(r.guest), "gst")}${r.gbk ? `<div class="gbk">内訳：${esc(r.gbk)}</div>` : ""}</div>`
       + `<div class="jb2">${jobLines(r).map(x => R(x[0], x[1], x[2])).join("")}${R("▶ この仕事の報酬（OP込み）", yen(r.total), "ans")}</div></div>`;
   });
   h += `<div class="dl"></div>` + R("本日の報酬総額（OP込み）", yen(c.reward + c.option), "big") + (c.bonus ? R("🏠 " + KBM.bonusLabel(c.plusItems), "＋" + yen(c.bonus), "big") : "") + (c.tbReward ? R("🚃 交通費バック（報酬）", "＋" + yen(c.tbReward), "big") : "") + R("雑費" + (c.cd && c.cd.zappi_override != null ? "（手で直した" + (c.cd.zappi_note ? "：" + esc(c.cd.zappi_note) : "") + "）" : ""), "−" + yen(c.zappi), "big zp")
@@ -1487,6 +1491,13 @@ function jobAdds(r){
   return a;
 }
 // 1つの仕事の行：[名前, 金額の文字, 種類]
+// 💴 お客さんの料金の内訳（2026/12/23 店長：精算明細の総額にも内訳を）基本＋入会金＋指名料＋延長＋交通費＋OP−割引
+function guestBreak(r){
+  const n = v => Number(v) || 0, f = v => n(v).toLocaleString("ja-JP"), p = [];
+  [["基本", r.base_price], ["入会金", r.admission], ["指名料", r.nomination_fee], ["延長", r.extension_fee], ["交通費", r.transport], ["OP", r.option_total]].forEach(([l, v]) => { if(n(v)) p.push(l + " " + f(v)); });
+  let s = p.join("＋"); if(n(r.discount)) s += "−割引 " + f(r.discount);
+  return s;
+}
 function jobLines(r){
   const addSum = (r.add || []).reduce((s, x) => s + x[1], 0);
   return [["コース報酬", yen(r.courseBack - r.nomi - addSum), ""]].concat(r.nomi ? [["本指名バック", "＋" + yen(r.nomi), "op"]] : [])
