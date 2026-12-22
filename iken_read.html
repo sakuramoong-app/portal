@@ -131,22 +131,24 @@ function render(){
   }).join("");
 }
 /* 💬 12/20 店長：アンサー。📣 内勤みんなへ（意見の文もみんなに出る・名前は出ない）／👤 本人だけへ（名前を出して送った意見だけ）SQL 1073 */
+// 12/23：キャストの意見は「キャストみんなへ／本人だけへ」→ キャストのアプリに出る（SQL 1094）
+function allLbl(p){ return p && p.source === "cast" ? "キャストみんな" : "内勤みんな"; }
 function ansHtml(p){
   if(p.answer) return `<div class="ans" style="background:#F4FBF7;border:1.5px solid #CDEBDA;border-radius:12px;padding:8px 12px;margin:6px 0 8px;font-size:13px">
-      <div style="font-size:11.5px;font-weight:800;color:#2c7a55">💬 アンサー済（${p.answerScope === "one" ? "👤 本人だけへ" : "📣 内勤みんなへ"}）</div>
+      <div style="font-size:11.5px;font-weight:800;color:#2c7a55">💬 アンサー済（${p.answerScope === "one" ? "👤 本人だけへ" : "📣 " + allLbl(p) + "へ"}）</div>
       <div style="white-space:pre-wrap;word-break:break-word;margin-top:4px">${esc(p.answer)}</div>
       <div class="acts"><button class="btn sub" onclick="ansEdit(${p.id})">✏️ 直す</button><button class="btn danger" onclick="if(confirm('このアンサーを消しますか？（みんなの画面からも消えます）'))act(${p.id},'answer_clear')">アンサーを消す</button></div></div>`;
   const one = p.canOne;
   return `<details class="ansbox" id="ans_${p.id}" style="margin:6px 0 8px"><summary style="cursor:pointer;font-size:12.5px;font-weight:800;color:var(--pink-deep)">💬 アンサーを書く</summary>
       <textarea class="memo" id="ansT_${p.id}" maxlength="2000" placeholder="対応したこと・返事" style="min-height:70px;margin-top:6px"></textarea>
       <div class="acts">
-        <button class="btn" style="font-size:12.5px;padding:7px 14px" onclick="ansSend(${p.id},'answer_all')">📣 内勤みんなへ</button>
-        <button class="btn" style="font-size:12.5px;padding:7px 14px;${one ? "" : "opacity:.4;cursor:not-allowed"}" ${one ? "" : "disabled"} title="${one ? "送った本人だけに見えます" : "名前なしの意見・キャストの意見は、本人がわからないので返せません"}" onclick="ansSend(${p.id},'answer_one')">👤 ${p.author ? esc(p.author) + "さん" : "本人"}だけへ</button>
-      </div>${one ? "" : `<div style="font-size:11px;color:var(--sub);margin-top:4px">名前なし・キャストの意見なので、本人だけへは返せません</div>`}</details>`;
+        <button class="btn" style="font-size:12.5px;padding:7px 14px" onclick="ansSend(${p.id},'answer_all')">📣 ${allLbl(p)}へ</button>
+        <button class="btn" style="font-size:12.5px;padding:7px 14px;${one ? "" : "opacity:.4;cursor:not-allowed"}" ${one ? "" : "disabled"} title="${one ? "送った本人だけに見えます" : "名前なしの意見は、本人がわからないので返せません"}" onclick="ansSend(${p.id},'answer_one')">👤 ${p.author ? esc(p.author) + "さん" : "本人"}だけへ</button>
+      </div>${one ? "" : `<div style="font-size:11px;color:var(--sub);margin-top:4px">名前なしの意見なので、本人だけへは返せません</div>`}</details>`;
 }
 function ansEdit(id){
   const p = posts.find(x => x.id === id); if(!p) return;
-  const t = prompt("アンサーを直す（送り先はそのまま：" + (p.answerScope === "one" ? "本人だけへ" : "内勤みんなへ") + "）", p.answer);
+  const t = prompt("アンサーを直す（送り先はそのまま：" + (p.answerScope === "one" ? "本人だけへ" : allLbl(p) + "へ") + "）", p.answer);
   if(t == null || !t.trim()) return;
   act(id, p.answerScope === "one" ? "answer_one" : "answer_all", t.trim());
 }
@@ -154,7 +156,7 @@ function ansSend(id, action){
   const t = (document.getElementById("ansT_" + id) || {}).value || "";
   if(!t.trim()) return alert("アンサーを書いてください");
   const p = posts.find(x => x.id === id);
-  if(!confirm(action === "answer_one" ? `${p && p.author ? p.author + "さん" : "本人"}だけに送ります。よろしいですか？` : "内勤みんなに送ります（意見の文もいっしょに出ます。送った人の名前は出ません）。よろしいですか？")) return;
+  if(!confirm(action === "answer_one" ? `${p && p.author ? p.author + "さん" : "本人"}だけに送ります。よろしいですか？` : allLbl(p) + "に送ります（" + (p && p.source === "cast" ? "キャストのアプリに出ます。" : "") + "意見の文もいっしょに出ます。送った人の名前は出ません）。よろしいですか？")) return;
   act(id, action, t.trim());
 }
 async function act(id, action, memo){
