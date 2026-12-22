@@ -929,6 +929,7 @@ function ruleApplies(x){
   if(["foreign", "josou", "female", "couple"].includes(cond)) return guestFlags.has(cond);
   if(cond === "store") return $("f_store").value === v;
   if(cond === "long") return formMinutes() >= Number(v || 0);
+  if(cond === "soon") return soonMinutes() != null && soonMinutes() <= Number(v || 60);   // ⏰ 当日・開始まで○分以内の問合せ（2026/12/22 店長）
   if(cond === "option") return formOptLabels().some(l=>l.includes(v) || (l && v.includes(l)));
   return true;
 }
@@ -1846,3 +1847,16 @@ async function loadLog(id){
 
 // 💗 本指名の加算（コースのバックのうち本指名の分）を、報酬の中に1行で（2026/11/20 店長）
 function nomiBackRow(c){ return c && c.nomiBack ? `<div class="row back" style="font-size:.92em;opacity:.85"><span>　└ うち 💗 本指名の加算</span><b>＋${yen(c.nomiBack)}</b></div>` : ""; }
+
+/* ⏰ 受付ルールの「当日・開始まで○分以内の問合せ」（2026/12/22 店長「当日予約で1時間以内の問合せは本人に受けていいか確認してから受ける」）
+   今日（営業日）の予約で、開始時刻まであと何分か。0〜5時は次の日の深夜。開始時刻が入っていない・今日でないときは null */
+function soonMinutes(){
+  const d = ($("f_day") && $("f_day").value) || "", s = String(($("f_start") && $("f_start").value) || "").trim();
+  const m = /^(\d{1,2}):(\d{2})/.exec(s);
+  if(!m || d !== KB.bizDateOf()) return null;
+  const h = Number(m[1]), t = Date.parse(d + "T" + String(h % 24).padStart(2, "0") + ":" + m[2] + ":00+09:00") + (h < 6 ? 86400000 : 0);
+  return Math.round((t - Date.now()) / 60000);
+}
+// 日付・開始時刻を変えたら、受付ルールを出しなおす
+["change", "input"].forEach(ev => document.addEventListener(ev, e => { const id = e.target && e.target.id; if(!["f_day", "f_start", "f_tStart"].includes(id)) return;
+  clearTimeout(window.__rccSoonT); window.__rccSoonT = setTimeout(() => { try{ const c = M.casts.find(x => x.id === $("f_cast").value); if(c) renderCastChecks(c); }catch(x){} }, 200); }, true));

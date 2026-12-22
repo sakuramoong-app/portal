@@ -602,9 +602,7 @@ function todayDayHtml(d){
     <div class="tdl">${t.staff.length ? t.staff.map(x => `<span class="tdck">${tdChkBox(d, "s", x.staff_id)}${esc(staffNames[x.staff_id] || x.staff_id)} ${num(x.day_paid)}（${src(x)}）</span>`).join("") : `<span class="none">なし</span>`}</div>
     <div class="tdsec">− 回収金から払った日払い <b>${yen(B3.paidCash)}</b></div>
     <div class="tdone">① 当日回収 − 経費 − 回収金から払った日払い ＝ <b>${yen(B3.one)}</b></div>
-    <div class="tdsec">🤝 社長に手渡し（随時の回収合計）<b style="color:#E0001B">${yen(t.hand)}</b></div>
-    <div class="tdsec ${bdf == null ? "" : bdf === 0 ? "ok" : "ng"}">👛 袋の中身（数えた額）<b>${bag == null ? "まだ" : yen(bag)}</b>${bdf == null ? "" : bdf === 0 ? " ✅" : ` ⚠️ ${bdf > 0 ? yen(bdf) + " 多い" : yen(-bdf) + " 足りない"}`}</div>
-    ${t.T.yetN ? `<div class="tdsec ng">■ まだ回収サインがない ${t.T.yetN}人</div>` : ""}</div>`;
+    </div>`;   // 🤝 社長に手渡し・👛 袋の中身・■ まだ回収サインがない の行は消した（2026/12/22 店長：画像で✖）
 }
 function todayHtml(){
   const days = []; for(let i = dayN - 1; i >= 0; i--) days.push(prevDay(D.day, i));
