@@ -75,8 +75,8 @@ function pvBox(){
   const unk = [...PV.unknown], noc = [...PV.nocast].sort((a, b) => a.localeCompare(b, "ja"));
   host.insertAdjacentHTML("afterbegin", `<details class="card pvbox" id="pvBox"><summary>🔍 データの出どころ
       <span class="pvsub">キャスト対応表：${PV.mapCount || 0}名前${unk.length ? `／<b class="pvm">未確認の名前 ${unk.length}</b>` : "／未確認の名前 0"}</span></summary>
-    <div class="hint">・2026年9月までは Excel（店落ちは売上管理.xlsx。記録簿Excelの「暫定的な残額＋雑費−内勤の日払い」と1円まで同じことを確認ずみ）。<br>
-      ・2026年10月からはアプリの記録（10月はExcelから移した分）。<br>
+    <div class="hint">・2026年10月までは Excel（10月はアプリの表に取りこんだもの。店落ちは売上管理.xlsx。記録簿Excelの「暫定的な残額＋雑費−内勤の日払い」と1円まで同じことを確認ずみ）。<br>
+      ・2026年11月からはアプリで入力した記録。<br>
       ・キャストの名前は キャスト対応表 でそろえています（例：ムム→近藤ムム、セリナ1・セリナ2→セリナ）。<br>
       ・台帳にいない子は、キャストの表・ランキングに出しません（お店全体の数字には入っています）：${noc.map(esc).join("、") || "なし"}</div>
     ${unk.length ? `<div class="hint pvm">対応表にない名前（未確認として別に数えています）：${unk.map(esc).join("、")}</div>` : ""}

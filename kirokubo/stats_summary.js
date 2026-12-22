@@ -52,7 +52,7 @@ function renderSummary(){
   let h = `<div class="box smbox"><h3>📊 まとめ：${ymLabel(ym)} と 去年の${ymLabel(ly)}
       <select onchange="smSet(this.value)" style="margin-left:8px">${opts.map(o => `<option value="${o}"${o === ym ? " selected" : ""}>${ymLabel(o)}</option>`).join("")}</select></h3>
     <div class="hint">${cut ? `今月は途中なので、どちらも <b>${cut}日（きのう）まで</b> でくらべています。` : "月のはじめから終わりまでくらべています。"}
-      2026年9月までは記録簿Excel、10月からはアプリの記録です（10月はExcelから移した分）。</div>
+      2026年10月までは記録簿Excel（10月はアプリの表に取りこんだもの）、11月からはアプリで入力した記録です。</div>
     <div class="smgrid">
       ${card("💴", "売上総額", T.total, U.total, Y)}
       ${card("🎯", "本数", T.cnt, U.cnt, N)}
