@@ -1815,9 +1815,10 @@ function paintFin(){
   const hkT = String(((d.hitokoto || {}).text) || "").trim();
   const want = ["self", "mgr"].map(k => { const s = (d.introChange || {})[k] || {};
       if(k === "self" && ((hkT && finSameText(s.text, hkT)) || stores.some(sk => finSameText(s.text, (ed.intro[sk] || {}).comment)))) return "";   // 下の「本人から一言」の欄に、もう入っている
-      return s.want === "change" ? `<div class="ansText"><b>${k === "self" ? "本人から一言" : "店長から一言"}の希望：</b>${esc(s.text || "")}${finFromBadge("introChange." + k)}</div>` : ""; }).join("") + hkAnsHtml(d);
+      return s.want === "change" ? `<div class="ansText"><b>${k === "self" ? "本人から一言" : "店長から一言"}の希望：</b>${s.others && s.first ? "［" + esc(s.first) + "］" : ""}${esc(s.text || "")}${finFromBadge("introChange." + k)}${s.others === "self" ? Object.entries(s.stores || {}).map(([o, t]) => `<br>［${esc(o)}］${esc(t)}`).join("") : s.others === "shop" ? `<br><span class="hint">（ほかのお店はお店におまかせ）</span>` : ""}</div>` : ""; }).join("") + hkAnsHtml(d);
   const tab = stores.includes(fin.tab) ? fin.tab : stores[0], ti = stores.indexOf(tab), it = ed.intro[tab] || {};
-  const sOth = ((d.introChange || {}).self || {}), othNote = sOth.want === "change" && sOth.others ? `<div class="cmpMerged" style="background:#F6F2FF;border-color:#D9CCF3">🏪 ${sOth.others === "self" ? `ほかのお店の自己紹介文も、本人がお店ごとに書いています（${esc(Object.keys(sOth.stores || {}).join("・"))}）。お店のタブで確かめてください` : `本人が変えたのは「${esc(sOth.first || "1つめのお店")}」だけです。ほかのお店の自己紹介文は今のままなので、必要なら手で直してください`}</div>` : "";
+  const othNote = ["self", "mgr"].map(k => { const s = (d.introChange || {})[k] || {}, nm = k === "self" ? "自己紹介文" : "店長から一言"; if(s.want !== "change" || !s.others) return "";
+    return `<div class="cmpMerged" style="background:#F6F2FF;border-color:#D9CCF3">🏪 ${s.others === "self" ? `ほかのお店の${nm}${k === "self" ? "も、本人がお店ごとに書いています" : "にも、本人がお店ごとに希望を書いています"}（${esc(Object.keys(s.stores || {}).join("・"))}）。お店のタブで確かめてください` : `本人が${nm}${k === "self" ? "を変えた" : "に希望を書いた"}のは「${esc(s.first || "1つめのお店")}」だけです。ほかのお店の${nm}は今のままなので、必要なら手で直してください`}</div>`; }).join("");
   const intro = othNote + (want || `<div class="hint">キャストは紹介文を「このままでOK」と答えています。直すところがあれば直してください。</div>`)
     + `<div class="fintabs">${stores.map(sk => `<button type="button" class="fintab ${sk === tab ? "on" : ""}" onclick="finTab('${esc(sk)}')">${esc(finTabName(sk))}</button>`).join("")}</div>`
     + (tab ? `<div class="fintabbody">${hpLinkOf(c, tab)}
