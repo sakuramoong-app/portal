@@ -51,12 +51,37 @@ function finChanges(){
 // ---------- 📸 完成イメージの画像（12/24 店長：全部のせる。今回変わるところだけピンク） ----------
 function finWrap(ctx, s, w){ const L = []; String(s).split("\n").forEach(p => { let line = ""; for(const ch of [...p]){ if(ctx.measureText(line + ch).width > w && line){ L.push(line); line = ch; } else line += ch; } L.push(line); }); return L; }
 // 画像に入れる中身：プロフィール・本人から一言・店長から一言・オプション（そのお店の完成形）。chg＝今回変わる
+// 12/24 店長：新しい自己アピール文（女の子からの一言・本人の「変えたい」文）が、まだ「本人から一言」の欄に入っていないもの
+const finNormTxt = v => finTxt(v).normalize("NFKC").replace(/\s+/g, "");
+function finPendSelf(){
+  if(!fin) return [];
+  const { d, stores, ed } = fin, out = [], s = (d.introChange || {}).self || {};
+  const cand = [String(((d.hitokoto || {}).text) || "").trim(), s.want === "change" ? String(s.text || "").trim() : ""].filter(Boolean);
+  const inside = t => { const n = finNormTxt(t); return !n || stores.some(sk => finNormTxt((ed.intro[sk] || {}).comment).includes(n)); };
+  cand.forEach(t => { if(!inside(t) && !out.some(x => finSameText(x, t))) out.push(t); });
+  return out;
+}
+function finPendHtml(){
+  const p = finPendSelf(); if(!p.length) return "";
+  window.FIN_PEND = p;
+  return p.map((t, i) => `<div class="cmpMerged" style="background:#FFE3EE;border-color:#F29BBB">⚠ 新しい自己アピール文が、まだ下の「本人から一言」に入っていません（このままだと公式HPにも画像にも出ません）
+    <div style="white-space:pre-wrap;margin:4px 0;color:#5C4B4F">${esc(t)}</div>
+    ${CAN_EDIT ? `<button class="btn btn-sm" onclick="finPutSelf(${i})">↓ この文を「本人から一言」に入れる（ダミー店以外ぜんぶ）</button>` : ""}</div>`).join("");
+}
+function finPutSelf(i){
+  const t = (window.FIN_PEND || [])[i]; if(!t || !fin) return;
+  const { stores, ed } = fin; let n = 0;
+  stores.forEach(sk => { if(PROF_DUMMY.includes(sk)) return; ed.intro[sk] = ed.intro[sk] || { comment: "", mgrComment: "" }; ed.intro[sk].comment = t; n++; });
+  paintFin(); toast(`↓ ${n}店の「本人から一言」に入れました（保存を忘れずに）`);
+}
 function finFullItems(sk){
   const { d, prof, main, ed } = fin, data = prof.data || {}, s0 = main[0] || "サクラムーン", out = [];
   Object.keys(ANS_PROFILE_LABELS).forEach(k => { const cur = String(profGet(data, s0, k) || ""), v = String(ed.profile[k] || "").trim();
     if(v || cur) out.push({ sec: "📝 プロフィール", label: ANS_PROFILE_LABELS[k], v: v || "（空欄）", chg: !hpSameVal(cur, v) }); });
   [["comment", "💬 本人から一言"], ["mgrComment", "💬 店長から一言"]].forEach(([f, l]) => { const v = String((ed.intro[sk] || {})[f] || "");
     out.push({ sec: l, label: "", v: finTxt(v) || "（空欄）", chg: !finSameText(profGet(data, sk, f), v), long: true }); });
+  // まだ入れていない新しい自己アピール文も、画像にはのせる（入れわすれでも、キャストに見せる画像から消えないように）
+  finPendSelf().forEach(t => out.push({ sec: "💬 新しい自己アピール（まだ紹介文に入れていない）", label: "", v: t, chg: true, long: true }));
   Object.keys(ed.options).forEach(k => { const o = ed.options[k], hpv = (d.hpOptions || {})[k] || ((k.indexOf("3P／お客様") === 0) ? (d.hpOptions || {})["3P（有料）"] : "") || "";
     if(o.v) out.push({ sec: "✅ オプション", label: k, v: o.v + (o.memo ? "（" + o.memo + "）" : ""), chg: hpv !== o.v }); });
   return out;
