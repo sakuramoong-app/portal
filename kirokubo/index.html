@@ -1834,7 +1834,7 @@ function paintFin(){
   $("e_answer").innerHTML = `<div class="ansWrap">
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
       <b style="font-size:15px">📨 ${esc(nameOf(c))}さんの答え</b><span class="hint">${fmtDT(a.submitted_at)}</span><span style="flex:1"></span>
-      <button type="button" class="btn btn-ghost btn-sm" onclick="finAfterImg()" title="変わったところの、変わった後の内容だけを1枚の画像に（キャストに「これでいい？」と確認する用）">📸 変わった後だけ画像にする</button>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="finAfterImg()" title="完成した形を1枚の画像に。今回変わるところはピンク（キャストに「これでいい？」と確認する用）">📸 完成イメージを画像にする</button>
       <a href="javascript:void(0)" class="hint" onclick="paintAnswer()">📄 答えだけ見る</a></div>
     ${finMergedNote()}
     <div class="hint" style="margin:4px 0 8px">答えが入った状態です。直すところだけ直して、いちばん下の「👀 完成イメージを見る」→「✅ この内容で完成」で、<b>キャストプロフと公式HP</b>に入ります。とちゅうの内容は自動で残ります。<span id="finSaved"></span><br>
@@ -4023,7 +4023,7 @@ function answerToolsHtml(d, aid){
   ansOpen = { d, aid };
   const b = (label, js)=>`<button class="btn btn-ghost btn-sm" style="margin:2px" onclick="${js}">${label}</button>`;
   const items = [];
-  (d.mustAnnounce || []).forEach((s, i)=>{ if(!isNashi(s)) items.push(`<div>・${esc(s)} ${b("＋📣 ルールにする", `ruleFromAnswer(ansOpen.d.mustAnnounce[${i}],'announce','always',ansOpen.aid)`)}${b("＋✅", `ruleFromAnswer(ansOpen.d.mustAnnounce[${i}],'confirm','always',ansOpen.aid)`)}</div>`); });
+  (d.mustAnnounce || []).forEach((s, i)=>{ if(!isNashi(s)) items.push(`<div>・${esc(s)} ${b("＋📣 案内ルールにする", `ruleFromAnswer(ansOpen.d.mustAnnounce[${i}],'announce','always',ansOpen.aid)`)}${b("＋✅ 確認ルールにする", `ruleFromAnswer(ansOpen.d.mustAnnounce[${i}],'confirm','always',ansOpen.aid)`)}</div>`); });
   if(d.notes && !isNashi(d.notes)) items.push(`<div>・${esc(d.notes)} ${b("＋⏳ ルールにする", `ruleFromAnswer(ansOpen.d.notes,'after','always',ansOpen.aid)`)}</div>`);
   const sets = [];
   if(d.interval != null) sets.push(b(`⏱ インターバル ${d.interval}分 を入れる`, `$('e_interval').value=ansOpen.d.interval||0;toast('入れました。下の「保存する」を押してね')`));
@@ -6426,7 +6426,7 @@ async function removeCast(){
 
 load();
 </script>
-<script src="daicho_notify.js?v=2"></script><script src="daicho_room.js?v=4"></script><script src="daicho_terms_inline.js?v=5"></script><script src="daicho_layout.js?v=2"></script><script src="kb_backtable.js?v=3"></script><script src="daicho_dummy.js?v=7"></script><script src="daicho_dummy_week.js?v=2"></script><script src="daicho_menu.js?v=5"></script><script src="daicho_pffmt.js?v=4"></script><script src="daicho_retire.js?v=3"></script><script src="daicho_mediadel.js?v=1"></script><script src="daicho_mediabulk.js?v=1"></script><script src="daicho_agefix.js?v=3"></script><script src="daicho_emojifix.js?v=1"></script><script src="daicho_cfhist.js?v=4"></script><script src="daicho_star.js?v=1"></script><script src="daicho_hitokoto.js?v=8"></script><script src="daicho_resv.js?v=2"></script><script src="daicho_pickup.js?v=2"></script><script src="daicho_widget.js?v=1"></script><script src="daicho_stname.js?v=1"></script><script src="daicho_ansdiff.js?v=1"></script><!-- 🧩 照合：今⇔送られた内容・変わった後の画像・2つ以上の答えをまとめる（12/24） --><!-- 📝 台帳を更新したら内勤に通知（記録簿の 🔔） -->
+<script src="daicho_notify.js?v=2"></script><script src="daicho_room.js?v=4"></script><script src="daicho_terms_inline.js?v=5"></script><script src="daicho_layout.js?v=2"></script><script src="kb_backtable.js?v=3"></script><script src="daicho_dummy.js?v=7"></script><script src="daicho_dummy_week.js?v=2"></script><script src="daicho_menu.js?v=5"></script><script src="daicho_pffmt.js?v=4"></script><script src="daicho_retire.js?v=3"></script><script src="daicho_mediadel.js?v=1"></script><script src="daicho_mediabulk.js?v=1"></script><script src="daicho_agefix.js?v=3"></script><script src="daicho_emojifix.js?v=1"></script><script src="daicho_cfhist.js?v=4"></script><script src="daicho_star.js?v=1"></script><script src="daicho_hitokoto.js?v=8"></script><script src="daicho_resv.js?v=2"></script><script src="daicho_pickup.js?v=2"></script><script src="daicho_widget.js?v=1"></script><script src="daicho_stname.js?v=1"></script><script src="daicho_ansdiff.js?v=2"></script><!-- 🧩 照合：今⇔送られた内容・変わった後の画像・2つ以上の答えをまとめる（12/24） --><!-- 📝 台帳を更新したら内勤に通知（記録簿の 🔔） -->
 <!-- ポータルに戻るボタン（全アプリ共通） --><a href="https://sakuramoong-app.github.io/portal/" title="ポータルに戻る" style="position:fixed;left:12px;bottom:12px;z-index:950;background:#fff;color:#e5638c;border:1.5px solid #ffc2d1;border-radius:99px;padding:8px 14px;font-size:13px;font-weight:800;text-decoration:none;box-shadow:0 4px 14px rgba(229,99,140,.2);font-family:inherit;">🏠 ポータル</a>
 </body>
 </html>
