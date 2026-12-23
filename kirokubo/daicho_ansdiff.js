@@ -8,7 +8,7 @@
 
 // ---------- 小さな道具 ----------
 const finTxt = v => { const s = String(v == null ? "" : v); if(!/<[a-z][^>]*>/i.test(s)) return s;
-  const t = document.createElement("div"); t.innerHTML = s.replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|li|h\d)>/gi, "\n"); return (t.textContent || "").replace(/\n{3,}/g, "\n\n").trim(); };
+  const t = document.createElement("div"); t.innerHTML = s.replace(/<br\s*\/?>[ \t]*\r?\n?/gi, "\n").replace(/<\/(p|div|li|h\d)>/gi, "\n"); return (t.textContent || "").replace(/\n{3,}/g, "\n\n").trim(); };
 function finSameText(a, b){ const n = v => finTxt(v).normalize("NFKC").replace(/\s+/g, ""); return n(a) === n(b); }
 function finCmpHead(){ return `<div class="cmpHead"><span></span><span>今（提出前）</span><span>送られた内容（直せる）</span></div>`; }
 function finCurBox(v){
