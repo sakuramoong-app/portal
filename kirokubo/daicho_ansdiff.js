@@ -61,12 +61,13 @@ function finPendSelf(){
   cand.forEach(t => { if(!inside(t) && !out.some(x => finSameText(x, t))) out.push(t); });
   return out;
 }
+const FIN_SELF_NOTE = "※新しい自己アピールが入力されている場合は本人から一言が新しい自己アピールのマイプロフィールに入るか、不要であれば新しい自己アピールがそのまま優先されます";
 function finPendHtml(){
   const p = finPendSelf(); if(!p.length) return "";
   window.FIN_PEND = p;
-  return p.map((t, i) => `<div class="cmpMerged" style="background:#FFE3EE;border-color:#F29BBB">⚠ 新しい自己アピール文が、まだ下の「本人から一言」に入っていません（このままだと公式HPにも画像にも出ません）
+  return `<div class="hint" style="margin:4px 0 6px;color:#C2185B">${esc(FIN_SELF_NOTE)}</div>` + p.map((t, i) => `<div class="cmpMerged" style="background:#FFE3EE;border-color:#F29BBB">💬 新しい自己アピール（本人から一言の欄には、まだ入っていません）
     <div style="white-space:pre-wrap;margin:4px 0;color:#5C4B4F">${esc(t)}</div>
-    ${CAN_EDIT ? `<button class="btn btn-sm" onclick="finPutSelf(${i})">↓ この文を「本人から一言」に入れる（ダミー店以外ぜんぶ）</button>` : ""}</div>`).join("");
+    ${CAN_EDIT ? `<button class="btn btn-sm" onclick="finPutSelf(${i})">↑ この文を「本人から一言」にも入れる（ダミー店以外ぜんぶ）</button>` : ""}</div>`).join("");
 }
 function finPutSelf(i){
   const t = (window.FIN_PEND || [])[i]; if(!t || !fin) return;
@@ -79,9 +80,10 @@ function finFullItems(sk){
   Object.keys(ANS_PROFILE_LABELS).forEach(k => { const cur = String(profGet(data, s0, k) || ""), v = String(ed.profile[k] || "").trim();
     if(v || cur) out.push({ sec: "📝 プロフィール", label: ANS_PROFILE_LABELS[k], v: v || "（空欄）", chg: !hpSameVal(cur, v) }); });
   [["comment", "💬 本人から一言"], ["mgrComment", "💬 店長から一言"]].forEach(([f, l]) => { const v = String((ed.intro[sk] || {})[f] || "");
-    out.push({ sec: l, label: "", v: finTxt(v) || "（空欄）", chg: !finSameText(profGet(data, sk, f), v), long: true }); });
-  // まだ入れていない新しい自己アピール文も、画像にはのせる（入れわすれでも、キャストに見せる画像から消えないように）
-  finPendSelf().forEach(t => out.push({ sec: "💬 新しい自己アピール（まだ紹介文に入れていない）", label: "", v: t, chg: true, long: true }));
+    out.push({ sec: l, label: "", v: finTxt(v) || "（空欄）", chg: !finSameText(profGet(data, sk, f), v), long: true });
+    // 12/24 店長：新しい自己アピールは「本人から一言」の真下。本人から一言には注釈
+    if(f === "comment"){ const pend = finPendSelf(); if(pend.length){ out[out.length - 1].note = FIN_SELF_NOTE;
+      pend.forEach(t => out.push({ sec: "💬 新しい自己アピール", label: "", v: t, chg: true, long: true })); } } });
   Object.keys(ed.options).forEach(k => { const o = ed.options[k], hpv = (d.hpOptions || {})[k] || ((k.indexOf("3P／お客様") === 0) ? (d.hpOptions || {})["3P（有料）"] : "") || "";
     if(o.v) out.push({ sec: "✅ オプション", label: k, v: o.v + (o.memo ? "（" + o.memo + "）" : ""), chg: hpv !== o.v }); });
   return out;
@@ -96,8 +98,9 @@ function finAfterCanvas(){
   font(14, true); const LW = Math.min(260, Math.max(110, ...all.filter(x => !x.long).map(x => ctx.measureText(x.label).width + 22)));
   const items = []; let lastSec = "";
   all.forEach(x => { if(x.sec !== lastSec){ items.push({ t: "sec", s: x.sec }); lastSec = x.sec; }
-    font(16, !x.long); items.push({ t: "row", x, lines: finWrap(ctx, x.v, IW - 28 - (x.long ? 0 : LW) - (x.chg ? 44 : 0)) }); });
-  const rowH = it => it.x.long ? 4 + it.lines.length * 25 + 20 : Math.max(1, it.lines.length) * 25 + 16;
+    font(16, !x.long); const lines = finWrap(ctx, x.v, IW - 28 - (x.long ? 0 : LW) - (x.chg ? 44 : 0));
+    font(13, false); items.push({ t: "row", x, lines, notes: x.note ? finWrap(ctx, x.note, IW - 32) : [] }); });
+  const rowH = it => (it.x.long ? 4 + it.lines.length * 25 + 20 : Math.max(1, it.lines.length) * 25 + 16) + (it.notes.length ? it.notes.length * 19 + 6 : 0);
   let H = P + 74; items.forEach(it => { H += it.t === "sec" ? 40 : rowH(it); }); H += 70;
   cv.width = W * 2; cv.height = H * 2; ctx.scale(2, 2);
   ctx.fillStyle = "#FFF7FA"; ctx.fillRect(0, 0, W, H);
@@ -117,7 +120,8 @@ function finAfterCanvas(){
     if(x.chg){ ctx.fillStyle = "#E5638C"; ctx.fillRect(P, y, 6, h - 6);
       font(11.5, true); const tw = 38; ctx.fillStyle = "#E5638C"; if(ctx.roundRect){ ctx.beginPath(); ctx.roundRect(P + IW - tw - 8, y + 8, tw, 18, 9); ctx.fill(); } else ctx.fillRect(P + IW - tw - 8, y + 8, tw, 18);
       ctx.fillStyle = "#fff"; ctx.fillText("変更", P + IW - tw + 1, y + 21); }
-    if(x.long){ font(16, false); ctx.fillStyle = "#5C4B4F"; it.lines.forEach((l, i) => ctx.fillText(l, P + 16, y + 4 + 20 + i * 25)); }
+    if(x.long){ font(16, false); ctx.fillStyle = "#5C4B4F"; it.lines.forEach((l, i) => ctx.fillText(l, P + 16, y + 4 + 20 + i * 25));
+      if(it.notes.length){ font(13, false); ctx.fillStyle = "#C2185B"; const y0 = y + 4 + it.lines.length * 25 + 14; it.notes.forEach((l, i) => ctx.fillText(l, P + 16, y0 + i * 19)); } }
     else {
       font(14, true); ctx.fillStyle = "#9C8B8F"; ctx.fillText(x.label, P + 16, y + 23);
       font(16, true); ctx.fillStyle = x.chg ? "#B0104F" : "#5C4B4F"; it.lines.forEach((l, i) => ctx.fillText(l, P + 16 + LW, y + 23 + i * 25));
