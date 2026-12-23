@@ -3,7 +3,8 @@
    ② 「📸 完成イメージを画像にする」：完成した形を1枚の画像に（今回変わるところだけピンク）（キャストに「これでいい？」と確認する用）
    ③ 同じキャストから未照合の答えが2つ以上：開いたときに、いちばん新しい答えに1つにまとめる（SQL 1095）
        ・項目ごとに「いちばん新しく変えた答え」を使う（新しい答えで変えていない項目は、古い答えで変えた内容をのこす）
-       ・古い答えはゴミ箱へ（30日で消える）。「📨 届いた答え」の「🗑 ゴミ箱」から戻せる */
+       ・古い答えはゴミ箱へ（30日で消える）。「📨 届いた答え」の「🗑 ゴミ箱」から戻せる
+   ④ 新しいキャストの入力フォーム（📥 新しく届いたプロフ）も、照合の答えに合体できる（名前が似ているものを候補に出すだけ・合体は内勤が押す）*/
 
 // ---------- 小さな道具 ----------
 const finTxt = v => { const s = String(v == null ? "" : v); if(!/<[a-z][^>]*>/i.test(s)) return s;
@@ -16,12 +17,18 @@ function finCurBox(v){
   return `<div class="cmpLbl">今（提出前）</div><div class="cmpCur">${esc(finTxt(s))}</div>`;
 }
 function finMergedFrom(){ return (((fin && fin.a && fin.a.review_state) || {}).merged || {}).from || {}; }
-function finFromBadge(path){ const t = finMergedFrom()[path]; if(!t) return ""; const d = new Date(t);
-  return `<span class="cmpFrom" title="この項目は、前に送られた答えで変えた内容です">前の答え ${isNaN(d) ? "" : (d.getMonth() + 1) + "/" + d.getDate()}</span>`; }
+function finFromBadge(path){ const mg = (((fin && fin.a && fin.a.review_state) || {}).merged || {}), t = (mg.from || {})[path]; if(!t) return ""; const d = new Date(t), ds = isNaN(d) ? "" : (d.getMonth() + 1) + "/" + d.getDate();
+  return (mg.src || {})[path] === "form" ? `<span class="cmpFrom" style="background:#D08A2E" title="この項目は、新しいキャストの入力フォームで出した内容です">入力フォーム ${ds}</span>`
+    : `<span class="cmpFrom" title="この項目は、前に送られた答えで変えた内容です">前の答え ${ds}</span>`; }
 function finMergedNote(){
-  const m = ((fin && fin.a && fin.a.review_state) || {}).merged; if(!m) return "";
-  return `<div class="cmpMerged">🧩 この人の答えが ${(m.trashed || []).length + 1}つ届いていたので、1つにまとめました（項目ごとに、いちばん新しく変えた内容）。
-    「前の答え」の印は、古い方の答えで変えたところです。古い答えはゴミ箱にあります（📨 届いた答え →「🗑 ゴミ箱」から戻せます）</div>`;
+  const m = ((fin && fin.a && fin.a.review_state) || {}).merged; if(!m) return finFormNote();
+  const n = (m.trashed || []).length, f = m.form;
+  return (n ? `<div class="cmpMerged">🧩 この人の答えが ${n + 1}つ届いていたので、1つにまとめました（項目ごとに、いちばん新しく変えた内容）。
+    「前の答え」の印は、古い方の答えで変えたところです。古い答えはゴミ箱にあります（📨 届いた答え →「🗑 ゴミ箱」から戻せます）</div>` : "")
+    + (f ? `<div class="cmpMerged" style="background:#FFF6E5;border-color:#F3D19C">📥 新しいキャストの入力フォーム「${esc(f.name)}」（${esc(String(f.at).slice(0, 10))}）を合体しました。「入力フォーム」の印は、そちらで出した内容です。
+      ${(f.extra || []).length ? `<div style="margin-top:4px">入力フォームだけにあった項目（公式HPには入りません・必要なら台帳に）：${f.extra.map(x => `<br>・<b>${esc(x.label)}</b>：${esc(x.v)}`).join("")}</div>` : ""}
+      ${CAN_EDIT ? `<div style="margin-top:4px"><button class="btn btn-ghost btn-sm" onclick="amUndoForm()">↩ 入力フォームの合体を取り消す</button></div>` : ""}</div>` : "")
+    + finFormNote();
 }
 
 // ---------- 変わったところ（変わった後の内容） ----------
@@ -124,53 +131,145 @@ async function finImgCopy(){
   return r;
 }; }
 
-// ---------- 🧩 2つ以上の答えを1つにまとめる ----------
+// ---------- 🧩 2つ以上の答えを1つにまとめる（＋ 12/24：新しいキャストの入力フォームの答えも合体） ----------
 const AM_SIMPLE = ["mustAnnounce", "interval", "longMax", "longOver", "hotel", "notes", "area", "ng", "personalOptions"];
 const amFilled = v => v != null && !(typeof v === "string" && !v.trim()) && !(Array.isArray(v) && !v.length);
-function amMerge(list, pdata, s0){   // list：新しい順。項目ごとに「いちばん新しく変えた答え」
-  const ds = list.map(x => x.data || {}), out = JSON.parse(JSON.stringify(ds[0])), from = {};
-  const take = (path, test, put) => { for(let i = 0; i < ds.length; i++) if(test(ds[i])){ if(i > 0){ put(ds[i]); from[path] = list[i].submitted_at; } return; } };
+// list：新しい順。もとにするのは、いちばん新しい「確認フォームの答え」（入力フォームは virtual）。項目ごとに「いちばん新しく変えた答え」
+function amMerge(list, pdata, s0){
+  const ds = list.map(x => x.data || {}), B = Math.max(0, list.findIndex(x => !x.virtual)), out = JSON.parse(JSON.stringify(ds[B])), from = {}, src = {};
+  const take = (path, test, put) => { for(let i = 0; i < ds.length; i++) if(test(ds[i])){ if(i !== B){ put(ds[i]); from[path] = list[i].submitted_at; if(list[i].virtual) src[path] = "form"; } return; } };
   Object.keys(ANS_PROFILE_LABELS).forEach(k => {
     const base = String(profGet(pdata, s0, k) || "");
     take("profile." + k, d => { const p = (typeof pfAnsPs === "function" ? pfAnsPs(d) : d).profile || {}, v = String(p[k] ?? "").trim(); return !!v && !hpSameVal(v, base); },
-      d => { out.profile = out.profile || {}; out.profile[k] = d.profile[k]; if(k === "psize" && "psizeNote" in (d.profile || {})) out.profile.psizeNote = d.profile.psizeNote; });
+      d => { out.profile = out.profile || {}; out.profile[k] = d.profile[k]; if(k === "psize"){ if("psizeNote" in (d.profile || {})) out.profile.psizeNote = d.profile.psizeNote; else delete out.profile.psizeNote; } });
   });
+  const hpOf = (d, k) => (d.hpOptions || {})[k] || ((k.indexOf("3P／お客様") === 0) ? (d.hpOptions || {})["3P（有料）"] : "") || "";
   const optKeys = [...new Set(ds.flatMap(d => Object.keys(d.options || {})))];
-  optKeys.forEach(k => take("options." + k, d => { const v = (d.options || {})[k], hp = (d.hpOptions || {})[k] || ((k.indexOf("3P／お客様") === 0) ? (d.hpOptions || {})["3P（有料）"] : "") || ""; return !!v && v !== hp; },
+  optKeys.forEach(k => take("options." + k, d => { const v = (d.options || {})[k]; return !!v && v !== hpOf(ds[B], k); },
     d => { (out.options = out.options || {})[k] = d.options[k]; if(d.optMemo && d.optMemo[k] != null) (out.optMemo = out.optMemo || {})[k] = d.optMemo[k]; }));
   ["self", "mgr"].forEach(k => take("introChange." + k, d => ((d.introChange || {})[k] || {}).want === "change",
     d => { out.introChange = out.introChange || {}; out.introChange[k] = JSON.parse(JSON.stringify(d.introChange[k])); }));
   take("hitokoto", d => amFilled(((d.hitokoto || {}).text)), d => { out.hitokoto = JSON.parse(JSON.stringify(d.hitokoto)); });
   AM_SIMPLE.forEach(k => take(k, d => amFilled(d[k]), d => { out[k] = JSON.parse(JSON.stringify(d[k])); }));
   take("personality", d => amFilled(d.personalityType), d => { out.personalityType = d.personalityType; out.personalityAnswers = JSON.parse(JSON.stringify(d.personalityAnswers || null)); });
-  return { data: out, from };
+  return { data: out, from, src };
 }
-async function amMaybeMerge(){
-  const { a, c } = ansCur || {};
-  if(!a || a.reviewed_at || !c || !c.prof_id) return;
+function amStores(c){ const stores = Object.keys(c.stores || {}).map(k => PROF_STORE_OF[k]).filter(Boolean).sort((x, y) => FIN_STORE_ORDER.indexOf(x) - FIN_STORE_ORDER.indexOf(y));
+  return stores.filter(s => !PROF_DUMMY.includes(s))[0] || "サクラムーン"; }
+// 同じキャストの未照合の答えを1つにまとめる（SQL 1095）。のこした答えをかえす
+async function amMergeAnswers(c, ask){
   let list;
-  try{ list = q(await sb.from("prof_confirm_answers").select("*").eq("cast_id", a.cast_id).is("reviewed_at", null).order("submitted_at", { ascending: false })) || []; }
-  catch(e){ return; }
-  if(list.length < 2) return;
+  try{ list = q(await sb.from("prof_confirm_answers").select("*").eq("cast_id", c.id).is("reviewed_at", null).order("submitted_at", { ascending: false })) || []; }
+  catch(e){ return null; }
+  if(list.length < 2) return list[0] || null;
   const keep = list[0], old = list.slice(1);
-  if(old.some(x => ((x.review_state || {}).edits)) && !confirm(`${nameOf(c)}さんの答えが ${list.length}つ届いています。いちばん新しい答えに1つにまとめます。\n\n古い方の答えに、とちゅうまで直した内容があります。まとめると、その直しは使いません（古い答えはゴミ箱にのこります）。\nまとめてよろしいですか？`)) return;
+  if(ask && old.some(x => ((x.review_state || {}).edits)) && !confirm(`${nameOf(c)}さんの答えが ${list.length}つ届いています。いちばん新しい答えに1つにまとめます。\n\n古い方の答えに、とちゅうまで直した内容があります。まとめると、その直しは使いません（古い答えはゴミ箱にのこります）。\nまとめてよろしいですか？`)) return null;
   let prof;
-  try{ prof = q(await sb.from("prof_casts").select("id,data").eq("id", c.prof_id).single()); }catch(e){ return; }
-  const stores = Object.keys(c.stores || {}).map(k => PROF_STORE_OF[k]).filter(Boolean).sort((x, y) => FIN_STORE_ORDER.indexOf(x) - FIN_STORE_ORDER.indexOf(y));
-  const s0 = stores.filter(s => !PROF_DUMMY.includes(s))[0] || "サクラムーン";
-  const m = amMerge(list, prof.data || {}, s0);
-  const st = Object.assign({}, keep.review_state || {}, { merged: { from: m.from, trashed: old.map(x => x.id), at: new Date().toISOString(), by: operatorName() } });
+  try{ prof = q(await sb.from("prof_casts").select("id,data").eq("id", c.prof_id).single()); }catch(e){ return null; }
+  const m = amMerge(list, prof.data || {}, amStores(c));
+  const st = Object.assign({}, keep.review_state || {}, { merged: Object.assign({}, (keep.review_state || {}).merged || {}, { from: m.from, src: m.src, trashed: old.map(x => x.id), at: new Date().toISOString(), by: operatorName() }) });
   if(Object.keys(m.from).length) delete st.edits;   // 古い答えの内容が入ったので、はじめから作りなおす（新しい答え＋古い答えで変えたところ）
   try{
     const r = q(await sb.rpc("prof_ans_merge", { p_keep: keep.id, p_old: old.map(x => x.id), p_data: m.data, p_state: st, p_by: operatorName() }));
     if(!r || r.error) throw new Error((r && r.error) || "まとめられませんでした");
-  }catch(e){ toast("答えを1つにまとめられませんでした（SQL 1095 は実行ずみ？）：" + (e.message || e)); return; }
+  }catch(e){ toast("答えを1つにまとめられませんでした（SQL 1095 は実行ずみ？）：" + (e.message || e)); return null; }
   keep.data = m.data; keep.review_state = st;
-  ansCur.a = keep; ansCur.d = (typeof pfAnsPs === "function" ? pfAnsPs(keep.data) : keep.data) || {};
   toast(`🧩 ${list.length}つの答えを1つにまとめました（古い答えはゴミ箱へ）`);
   try{ refreshAnsCount(); }catch(e){}
+  return keep;
 }
-{ const __fo = finOpen; finOpen = async function(){ await amMaybeMerge(); return __fo.apply(this, arguments); }; }
+async function amMaybeMerge(){
+  const { a, c } = ansCur || {};
+  if(!a || a.reviewed_at || !c || !c.prof_id) return;
+  const keep = await amMergeAnswers(c, true);
+  if(keep){   // いちばん新しい未照合の答え（まとめたあとの中身）
+    ansCur.a = keep; ansCur.d = (typeof pfAnsPs === "function" ? pfAnsPs(keep.data) : keep.data) || {};
+  }
+}
+{ const __fo = finOpen; finOpen = async function(){ await amMaybeMerge(); await amFindForms(); return __fo.apply(this, arguments); }; }
+
+// ---------- 📥 新しいキャストの入力フォーム（キャストプロフに別にできたもの）を、照合の答えに合体 ----------
+//   名前が似ているものを「候補」として出すだけ（同じ人かは内勤が決める）。合体すると、入力フォームのプロフは「消した」にする（あとで戻せる）
+const AM_FORM_PROFILE = ["age", "size", "psize", "state", "hair", "personality", "hobby", "erogenous", "charm"];
+const amKey = s => String(s || "").normalize("NFKC").replace(/\s/g, "");
+function amFormToAnswer(pd){
+  const d = { profile: {} };
+  AM_FORM_PROFILE.forEach(k => { if(amFilled(pd[k])) d.profile[k] = String(pd[k]); });
+  if(pd.options) d.options = JSON.parse(JSON.stringify(pd.options));
+  if(pd.optMemo) d.optMemo = JSON.parse(JSON.stringify(pd.optMemo));
+  if(amFilled(pd.comment)) d.introChange = { self: { want: "change", text: String(pd.comment) } };
+  if(amFilled(pd.personalityType)){ d.personalityType = pd.personalityType; d.personalityAnswers = pd.personalityAnswers || null; }
+  return d;
+}
+async function amFindForms(){
+  const { c } = ansCur || {}; if(!c) return;
+  ansCur.forms = [];
+  try{
+    const ps = await newProfs(), names = [c.official_name, c.temp_name, c.shift_name].filter(Boolean).map(amKey);
+    ansCur.forms = ps.filter(p => { const k = amKey(p.name); return k && names.some(n => n && (k === n || k.endsWith(n) || n.endsWith(k))); });
+  }catch(e){}
+}
+function finFormNote(){
+  const l = (ansCur && ansCur.forms) || []; if(!l.length || !CAN_EDIT) return "";
+  return `<div class="cmpMerged" style="background:#FFF6E5;border-color:#F3D19C">📥 <b>新しいキャストの入力フォーム</b>も届いています（名前が似ているもの）：
+    ${l.map(p => `<span style="white-space:nowrap"><b>${esc(p.name)}</b> <small>${esc(String(p.at).slice(0, 10))}</small>
+      <a class="btn btn-ghost btn-sm" href="${PROF_STAFF_URL}${encodeURIComponent(p.id)}" target="_blank" rel="noopener">📂 中を見る</a>
+      <button class="btn btn-primary btn-sm" onclick="amMergeForm('${esc(p.id)}')">🧩 この答えに合体する</button></span>`).join("　")}
+    <div class="hint">同じ人のときだけ合体してください。項目ごとに、新しく出した方の内容を使います（入力フォームの「本人から一言」は紹介文に入ります）。</div></div>`;
+}
+async function amMergeForm(pid, castId){
+  const c = castId ? casts.find(x => x.id === castId) : (ansCur && ansCur.c); if(!c || !c.prof_id) return;
+  let dup, prof;
+  try{ [dup, prof] = await Promise.all([sb.from("prof_casts").select("id,name,data").eq("id", pid).single(), sb.from("prof_casts").select("id,data").eq("id", c.prof_id).single()]); dup = q(dup); prof = q(prof); }
+  catch(e){ toast("読めませんでした：" + (e.message || e)); return; }
+  if(!confirm(`入力フォーム「${dup.name}」を、${nameOf(c)}さんの届いた答え（照合）に合体しますか？\n\n・項目ごとに、新しく出した方の内容を使います\n・入力フォームのプロフは「消した」にします（合体を取り消すと戻ります）`)) return;
+  const keep = await amMergeAnswers(c, false);
+  if(!keep){ toast("この子の未照合の答えがありません"); return; }
+  const pd = dup.data || {};
+  const virt = { id: "form:" + pid, virtual: true, submitted_at: pd.submittedAt || pd.updatedAt || new Date(0).toISOString(), data: amFormToAnswer(pd) };
+  const list = [keep, virt].sort((x, y) => String(y.submitted_at).localeCompare(String(x.submitted_at)));
+  const m = amMerge(list, prof.data || {}, amStores(c));
+  const prev = (keep.review_state || {}).merged || {};
+  const extra = [["tabako", "たばこ"], ["skill", "得意なこと"], ["vibes", "雰囲気"], ["internal", "内勤連絡"]].filter(([k]) => amFilled(pd[k])).map(([k, l]) => ({ label: l, v: String(pd[k]) }));
+  const st = Object.assign({}, keep.review_state || {}, { merged: Object.assign({}, prev, { from: Object.assign({}, prev.from || {}, m.from), src: Object.assign({}, prev.src || {}, m.src),
+    form: { id: dup.id, name: dup.name, at: virt.submitted_at, extra, orig: keep.data, by: operatorName(), on: new Date().toISOString() } }) });
+  if(Object.keys(m.from).length) delete st.edits;
+  try{
+    q(await sb.from("prof_confirm_answers").update({ data: m.data, review_state: st }).eq("id", keep.id));
+    q(await sb.from("prof_casts").update({ deleted: true }).eq("id", dup.id));
+  }catch(e){ toast("合体できませんでした：" + (e.message || e)); return; }
+  toast(`🧩 入力フォーム「${dup.name}」を合体しました`);
+  try{ refreshNewProfCount(); }catch(e){}
+  if(editingId !== c.id) openEdit(c.id);
+  await showAnswer(keep.id);
+}
+async function amUndoForm(){
+  const a = fin && fin.a, f = a && ((a.review_state || {}).merged || {}).form; if(!f) return;
+  if(!confirm(`入力フォーム「${f.name}」の合体を取り消しますか？\n（答えは合体する前に戻り、入力フォームは「📥 新しく届いたプロフ」に戻ります）`)) return;
+  const st = JSON.parse(JSON.stringify(a.review_state || {})); const mg = st.merged || {};
+  Object.keys(mg.src || {}).forEach(p => { if(mg.src[p] === "form"){ delete mg.src[p]; delete (mg.from || {})[p]; } });
+  delete mg.form; delete st.edits;
+  if(!(mg.trashed || []).length && !Object.keys(mg.from || {}).length) delete st.merged;
+  try{
+    q(await sb.from("prof_confirm_answers").update({ data: f.orig, review_state: st }).eq("id", a.id));
+    q(await sb.from("prof_casts").update({ deleted: false }).eq("id", f.id));
+  }catch(e){ toast("取り消せませんでした：" + (e.message || e)); return; }
+  toast("合体を取り消しました"); try{ refreshNewProfCount(); }catch(e){}
+  await showAnswer(a.id);
+}
+// 🔗 台帳にいる子と同じ人（📥 新しく届いたプロフ）：その子に未照合の答えがあれば、答えに合体するか聞く
+{ const __mp = mergeProf; mergeProf = async function(pid, castId, over){
+  const c = casts.find(x => x.id === castId);
+  if(c && c.prof_id){
+    let has = [];
+    try{ has = q(await sb.from("prof_confirm_answers").select("id").eq("cast_id", c.id).is("reviewed_at", null).limit(1)) || []; }catch(e){}
+    if(has.length && confirm(`${nameOf(c)}さんには、まだ照合していない「確認フォームの答え」があります。\n\nOK ＝ 届いた答え（照合）に合体する（おすすめ・完成イメージにも入ります）\nキャンセル ＝ 今までどおり、プロフに直接入れる`)){
+      const bg = document.getElementById("sameBg"); if(bg) bg.remove();
+      return amMergeForm(pid, castId);
+    }
+  }
+  return __mp.apply(this, arguments);
+}; }
 
 // ---------- 🗑 ゴミ箱（📨 届いた答え の下） ----------
 { const __tl = toggleAnsList; toggleAnsList = async function(){
