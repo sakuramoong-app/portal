@@ -1,6 +1,7 @@
 /* 🧩 12/24 店長：確認フォームの答え（照合の画面）
    ① 左＝今（提出前）／右＝送られた内容。変わったところだけピンクの線（index.html の paintFin）
    ② 「📸 完成イメージを画像にする」：完成した形を1枚の画像に（今回変わるところだけピンク）（キャストに「これでいい？」と確認する用）
+   ⑤ 今の公式HPと比べる・画像はお店ごと・答えなしでも「✏️ 台帳から直す」（12/24）
    ③ 同じキャストから未照合の答えが2つ以上：開いたときに、いちばん新しい答えに1つにまとめる（SQL 1095）
        ・項目ごとに「いちばん新しく変えた答え」を使う（新しい答えで変えていない項目は、古い答えで変えた内容をのこす）
        ・古い答えはゴミ箱へ（30日で消える）。「📨 届いた答え」の「🗑 ゴミ箱」から戻せる
@@ -10,11 +11,11 @@
 const finTxt = v => { const s = String(v == null ? "" : v); if(!/<[a-z][^>]*>/i.test(s)) return s;
   const t = document.createElement("div"); t.innerHTML = s.replace(/<br\s*\/?>[ \t]*\r?\n?/gi, "\n").replace(/<\/(p|div|li|h\d)>/gi, "\n"); return (t.textContent || "").replace(/\n{3,}/g, "\n\n").trim(); };
 function finSameText(a, b){ const n = v => finTxt(v).normalize("NFKC").replace(/\s+/g, ""); return n(a) === n(b); }
-function finCmpHead(){ return `<div class="cmpHead"><span></span><span>今（提出前）</span><span>送られた内容（直せる）</span></div>`; }
+function finCmpHead(){ return `<div class="cmpHead"><span></span><span>${finCurLbl()}</span><span>${fin && fin.a && fin.a.manual ? "直したあと（ここで直す）" : "送られた内容（直せる）"}</span></div>`; }
 function finCurBox(v){
   const s = String(v || "").trim();
-  if(!s) return `<div class="cmpLbl">今（提出前）</div><div class="hint">（空欄）</div>`;
-  return `<div class="cmpLbl">今（提出前）</div><div class="cmpCur">${esc(finTxt(s))}</div>`;
+  if(!s) return `<div class="cmpLbl">${finCurLbl()}</div><div class="hint">（空欄）</div>`;
+  return `<div class="cmpLbl">${finCurLbl()}</div><div class="cmpCur">${esc(finTxt(s))}</div>`;
 }
 function finMergedFrom(){ return (((fin && fin.a && fin.a.review_state) || {}).merged || {}).from || {}; }
 function finFromBadge(path){ const mg = (((fin && fin.a && fin.a.review_state) || {}).merged || {}), t = (mg.from || {})[path]; if(!t) return ""; const d = new Date(t), ds = isNaN(d) ? "" : (d.getMonth() + 1) + "/" + d.getDate();
@@ -35,15 +36,15 @@ function finMergedNote(){
 function finChanges(){
   if(!fin) return [];
   const { d, prof, stores, main, ed } = fin, data = prof.data || {}, s0 = main[0] || "サクラムーン", out = [];
-  Object.keys(ANS_PROFILE_LABELS).forEach(k => { const cur = String(profGet(data, s0, k) || ""), v = String(ed.profile[k] || "");
+  Object.keys(ANS_PROFILE_LABELS).forEach(k => { const cur = finHpCur(s0, k), v = String(ed.profile[k] || "");
     if(!hpSameVal(cur, v)) out.push({ sec: "📝 プロフィール", label: ANS_PROFILE_LABELS[k], after: v || "（空欄）" }); });
   [["comment", "💬 本人から一言"], ["mgrComment", "💬 店長から一言"]].forEach(([f, l]) => {
     const seen = [];
-    stores.forEach(sk => { const v = String((ed.intro[sk] || {})[f] || ""); if(finSameText(profGet(data, sk, f), v)) return;
+    stores.forEach(sk => { const v = String((ed.intro[sk] || {})[f] || ""); if(finSameText(finHpCur(sk, f), v)) return;
       const hit = seen.find(x => finSameText(x.v, v)); if(hit){ hit.sks.push(sk); return; } seen.push({ v, sks: [sk] }); });
     seen.forEach(x => out.push({ sec: l, label: x.sks.length === stores.length ? "" : x.sks.map(finTabName).join("・"), after: finTxt(x.v) || "（空欄）", long: true }));
   });
-  Object.keys(ed.options).forEach(k => { const o = ed.options[k], hpv = (d.hpOptions || {})[k] || ((k.indexOf("3P／お客様") === 0) ? (d.hpOptions || {})["3P（有料）"] : "") || "";
+  Object.keys(ed.options).forEach(k => { const o = ed.options[k], hpv = finHpOptCur(k);
     if(o.v && hpv !== o.v) out.push({ sec: "✅ オプション", label: k, after: o.v + (o.memo ? "（" + o.memo + "）" : "") }); });
   return out;
 }
@@ -77,14 +78,14 @@ function finPutSelf(i){
 }
 function finFullItems(sk){
   const { d, prof, main, ed } = fin, data = prof.data || {}, s0 = main[0] || "サクラムーン", out = [];
-  Object.keys(ANS_PROFILE_LABELS).forEach(k => { const cur = String(profGet(data, s0, k) || ""), v = String(ed.profile[k] || "").trim();
+  Object.keys(ANS_PROFILE_LABELS).forEach(k => { const cur = finHpCur(s0, k), v = String(ed.profile[k] || "").trim();
     if(v || cur) out.push({ sec: "📝 プロフィール", label: ANS_PROFILE_LABELS[k], v: v || "（空欄）", chg: !hpSameVal(cur, v) }); });
   [["comment", "💬 本人から一言"], ["mgrComment", "💬 店長から一言"]].forEach(([f, l]) => { const v = String((ed.intro[sk] || {})[f] || "");
-    out.push({ sec: l, label: "", v: finTxt(v) || "（空欄）", chg: !finSameText(profGet(data, sk, f), v), long: true });
+    out.push({ sec: l, label: "", v: finTxt(v) || "（空欄）", chg: !finSameText(finHpCur(sk, f), v), long: true });
     // 12/24 店長：新しい自己アピールは「本人から一言」の真下。本人から一言には注釈
     if(f === "comment"){ const pend = finPendSelf(); if(pend.length){ out[out.length - 1].note = FIN_SELF_NOTE;
       pend.forEach(t => out.push({ sec: "💬 新しい自己アピール", label: "", v: t, chg: true, long: true })); } } });
-  Object.keys(ed.options).forEach(k => { const o = ed.options[k], hpv = (d.hpOptions || {})[k] || ((k.indexOf("3P／お客様") === 0) ? (d.hpOptions || {})["3P（有料）"] : "") || "";
+  Object.keys(ed.options).forEach(k => { const o = ed.options[k], hpv = finHpOptCur(k);
     if(o.v) out.push({ sec: "✅ オプション", label: k, v: o.v + (o.memo ? "（" + o.memo + "）" : ""), chg: hpv !== o.v }); });
   return out;
 }
@@ -355,3 +356,93 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .ansTbl tr.chg td:first-child{box-shadow:inset 4px 0 0 #E5638C}
   @media (max-width:700px){ .cmpHead{display:none} .cmpRow{grid-template-columns:1fr} .cmpIntro{grid-template-columns:1fr} .cmpL::before{content:"今：";font-weight:800;color:#9C8B8F} .cmpIntro .cmpL::before{content:""} }
 </style>`);
+
+// ---------- 🌐 今の公式HPと比べる（12/24 店長：ピンク＝今の公式HPから変わるところ） ----------
+//   開いたら、在籍のお店ごとに公式HPの管理画面を読む（読むだけ）。読めなかったお店は台帳（キャストプロフ）と比べる
+const FIN_LIVE = {};   // キャストID → { at, st: { お店: {...} } }（10分はおぼえておく）
+function finLive(sk){ const L = fin && fin.live; return L && L.st && L.st[sk] && L.st[sk].ok ? L.st[sk] : null; }
+function finHpCur(sk, k){ const L = finLive(sk); if(L) return String(L[k] == null ? "" : L[k]); return String(profGet((fin && fin.prof && fin.prof.data) || {}, sk, k) || ""); }
+function finHpOptCur(k){
+  const { main, stores, d } = fin, s = main.concat(stores).find(x => finLive(x));
+  if(s) return finLive(s).opts[k] || "";
+  return (d.hpOptions || {})[k] || ((k.indexOf("3P／お客様") === 0) ? (d.hpOptions || {})["3P（有料）"] : "") || "";
+}
+function finCurLbl(){ if(!fin) return "今（提出前）"; const sk = fin.tab && !PROF_DUMMY.includes(fin.tab) ? fin.tab : (fin.main[0] || fin.stores[0]); return finLive(sk) ? "今の公式HP" : "今（台帳）"; }
+function finLiveNote(){
+  const L = fin && fin.live;
+  if(!L || L.loading) return `<div class="cmpMerged" style="background:#EEF6FF;border-color:#B9D6F5">🌐 今の公式HPを読んでいます…（読めたら、今の公式HPと比べてピンクにします。それまでは台帳と比べています）</div>`;
+  const ok = fin.stores.filter(sk => finLive(sk)), ng = fin.stores.filter(sk => !finLive(sk));
+  const t = new Date(L.at), hm = `${t.getHours()}:${String(t.getMinutes()).padStart(2, "0")}`;
+  return `<div class="cmpMerged" style="background:#EEF6FF;border-color:#B9D6F5">🌐 ピンク＝<b>今の公式HP</b>（${hm} に読んだ）から変わるところ　${ok.length ? "読めたお店：" + ok.map(finTabName).join("・") : ""}
+    ${ng.length ? `<br><span style="color:#C2185B">⚠ 読めなかったお店（台帳と比べています）：${ng.map(sk => esc(finTabName(sk)) + "（" + esc((L.st[sk] || {}).err || "") + "）").join("・")}</span>` : ""}
+    <a href="javascript:void(0)" class="hint" style="margin-left:6px" onclick="finLiveLoad(true)">🔄 読みなおす</a></div>`;
+}
+async function finLiveLoad(force){
+  if(!fin || typeof hpFn !== "function") return;
+  const f0 = fin, c = fin.c, cache = FIN_LIVE[c.id];
+  if(!force && cache && Date.now() - cache.at < 6e5){ fin.live = cache; return; }
+  fin.live = { loading: true, st: {} }; if(force) paintFin();
+  const st = {};
+  for(const sk of f0.stores){
+    const { mk, no } = hpNoOf(c, sk);
+    if(!mk || !no){ st[sk] = { ok: false, err: "在籍番号なし" }; continue; }
+    try{
+      const r = await hpFn({ action: "cast_profiles", store: mk, nos: [no] }), p = r && r.ok && r.profiles && r.profiles[0];
+      if(!p || p.error){ st[sk] = { ok: false, err: (p && p.error) || (r && (r.error || r.message)) || "読めませんでした" }; continue; }
+      const opts = {}; Object.entries(p.options || {}).forEach(([t, v]) => { const k = hpOptKeyOf(t); if(k) opts[k] = v; });
+      st[sk] = Object.assign({}, p, { ok: true, opts });
+    }catch(e){ st[sk] = { ok: false, err: String((e && e.message) || e) }; }
+    if(fin !== f0) return;
+  }
+  const L = { at: Date.now(), st }; FIN_LIVE[c.id] = L;
+  if(fin === f0){ fin.live = L; paintFin(); }
+}
+{ const __fo2 = finOpen; finOpen = async function(){ const r = await __fo2.apply(this, arguments); if(fin){ const had = FIN_LIVE[fin.c.id]; finLiveLoad(false).then(() => { if(had && fin) paintFin(); }); } return r; }; }
+{ const __fc = finComplete; finComplete = async function(){ const id = fin && fin.c && fin.c.id; const r = await __fc.apply(this, arguments); if(id) delete FIN_LIVE[id]; return r; }; }
+
+// ---------- 📸 画像：お店ごとに作れる（12/24 店長：らぱんくんはサクラムーンとラナで別の文） ----------
+let finImgSk = "";
+{ const __is = finImgStore; finImgStore = function(){ return fin && finImgSk && fin.stores.includes(finImgSk) ? finImgSk : __is(); }; }
+{ const __ai = finAfterImg; finAfterImg = function(sk){
+  finImgSk = typeof sk === "string" ? sk : "";
+  __ai.apply(this, arguments);
+  const cur = finImgStore(), head = document.querySelector("#finImgBg .hint");
+  if(head && fin) head.insertAdjacentHTML("afterend", `<div class="fintabs">${fin.stores.map(s => `<button type="button" class="fintab ${s === cur ? "on" : ""}" onclick="finAfterImg('${esc(s)}')">${esc(finTabName(s))}</button>`).join("")}</div>`);
+}; }
+
+// ---------- ✏️ 確認フォームの答えがなくても、台帳から直す（同じ見比べ画面・完成イメージ・画像） ----------
+const FIN_MANUAL_KEY = id => "kbFinManual:" + id;
+async function finManual(){
+  const c = casts.find(x => x.id === editingId);
+  if(!c){ toast("キャストを選んでください"); return; }
+  if(!c.prof_id){ toast("このキャストはキャストプロフとつながっていません"); return; }
+  let saved = null; try{ saved = JSON.parse(localStorage.getItem(FIN_MANUAL_KEY(c.id)) || "null"); }catch(e){}
+  if(saved && !confirm("前に、とちゅうまで直した内容があります。続きから直しますか？\n\nOK ＝ 続きから\nキャンセル ＝ 今の台帳の内容から始める")){ saved = null; localStorage.removeItem(FIN_MANUAL_KEY(c.id)); }
+  let prof; try{ prof = q(await sb.from("prof_casts").select("id,data").eq("id", c.prof_id).single()); }catch(e){ toast("キャストプロフが読めませんでした"); return; }
+  const data = (prof && prof.data) || {}, s0 = Object.keys(c.stores || {}).map(k => PROF_STORE_OF[k]).filter(s => s && !PROF_DUMMY.includes(s)).sort((x, y) => FIN_STORE_ORDER.indexOf(x) - FIN_STORE_ORDER.indexOf(y))[0] || "サクラムーン";
+  const o = profOpts(data, s0), options = {}, optMemo = {};
+  Object.keys(PF_OPT_LABEL).forEach(k => { options[k] = (o.options || {})[k] || ""; if((o.optMemo || {})[k]) optMemo[k] = o.optMemo[k]; });
+  ansCur = { a: { id: null, manual: true, cast_id: c.id, submitted_at: new Date().toISOString(), reviewed_at: null, review_state: saved ? { edits: saved } : {} }, d: { profile: {}, options, optMemo }, c };
+  if(!$("e_answer")) return;
+  await finOpen();
+  const el = $("e_answer"); if(el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function finManualDone(rs){ try{ localStorage.removeItem(FIN_MANUAL_KEY(fin.c.id)); }catch(e){} }
+{ const __as = finAutoSave; finAutoSave = function(){
+  if(!(fin && fin.a && fin.a.manual)) return __as.apply(this, arguments);
+  clearTimeout(finTimer);
+  finTimer = setTimeout(() => { if(!fin || !fin.a.manual) return; try{ localStorage.setItem(FIN_MANUAL_KEY(fin.c.id), JSON.stringify(fin.ed)); const el = $("finSaved"); if(el) el.textContent = "　💾 とちゅうの内容を残しました（このPC）"; }catch(e){} }, 1000);
+}; }
+// 台帳から直すときは、ほかの答えをまとめたり、入力フォームをさがしたりしない
+{ const __mm = amMaybeMerge; amMaybeMerge = async function(){ if(ansCur && ansCur.a && ansCur.a.manual) return; return __mm.apply(this, arguments); }; }
+{ const __ff = amFindForms; amFindForms = async function(){ if(ansCur && ansCur.a && ansCur.a.manual){ ansCur.forms = []; return; } return __ff.apply(this, arguments); }; }
+// 📨 確認フォームの欄に「✏️ 台帳から直す」ボタン
+{ const __rc = renderConfirm; renderConfirm = async function(id){
+  const r = await __rc.apply(this, arguments);
+  try{
+    const ans = $("e_answer"), c = casts.find(x => x.id === id);
+    if(id && ans && c && c.prof_id && typeof CAN_EDIT !== "undefined" && CAN_EDIT && !document.getElementById("finManualBtn"))
+      ans.insertAdjacentHTML("beforebegin", `<div id="finManualBtn" style="margin-top:8px"><button class="btn btn-ghost btn-sm" onclick="finManual()" title="確認フォームの答えがなくても、今の台帳の内容から直して、今の公式HPと見比べ・完成イメージの画像・公式HPに入れる">✏️ 答えなしで台帳から直す（公式HPと見比べ・画像）</button></div>`);
+  }catch(e){}
+  return r;
+}; }
