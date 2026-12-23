@@ -124,6 +124,7 @@
           <button class="chip" data-f="cng" onclick="setFilter('cng')">🙅 キャストNGあり</button>
           <button class="chip" onclick="openCastNgReview()" title="台帳エクセルと見比べて、本当にNGか1件ずつ決める（店NGは終わったので、キャストNGから開く 2026/11/26。店NGは中の「⚠️ 店NGへ」）">🔎 NGの見比べ</button>
           <select id="tagSel" onchange="searchByTag(this.value)" onfocus="fillTagSel()" style="border-radius:99px;padding:4px 10px;font-weight:800"><option value="">🏷 タグで探す</option></select>
+          <select id="castFlt" onfocus="cfFill()" onchange="cfApply()" title="🏷 タグ・🙅 キャストNGあり と組み合わせて、キャストで絞る（例：みさ × トビ）" style="border-radius:99px;padding:4px 10px;font-weight:800;border:1.5px solid #F2D9E2;background:linear-gradient(180deg,#fff,#FFF5F8);font-family:inherit;color:#5C4B4F"><option value="">👩 キャストで絞る</option></select>
           <button class="btn btn-ghost btn-sm edit-only" onclick="newCustomer()">＋ お客さんを足す</button>
         </div>
         <div class="list" id="list"><div class="empty">読み込み中…</div></div>
@@ -273,7 +274,9 @@ async function loadNgAll(f){
     if(f === "ng"){
       l = q(await sb.from("kb_customers").select("id,name,phone,ng,ng_ask,ng_reason").eq("ng", true).order("updated_at", { ascending: false }).limit(2000)) || [];
     } else {
-      const ns = q(await sb.from("kb_cust_cast_ng").select("customer_id").limit(10000)) || [];
+      // 12/23：👩 キャストで絞る（そのキャストのNGだけ）。1000行より多くても全部読む
+      const cid = cfCast();
+      const ns = await lvReadAll(() => { const x = sb.from("kb_cust_cast_ng").select("customer_id").order("id"); return cid ? x.eq("cast_id", cid) : x; });
       const cnt = {}; ns.forEach(x => { if(x.customer_id) cnt[x.customer_id] = (cnt[x.customer_id] || 0) + 1; });
       const ids = Object.keys(cnt).map(Number);
       for(let i = 0; i < ids.length; i += 200){
@@ -284,7 +287,7 @@ async function loadNgAll(f){
     }
     if(filter !== f) return;
     results = l.map(x => Object.assign({ ngAll: true }, x));
-    $("listHint").textContent = f === "ng" ? `⚠️ 店NGのお客さん ${l.length}人（台帳の全員から）${l.some(x => x.ng_ask) ? `・🤔 決めてほしい人 ${l.filter(x => x.ng_ask).length}人` : ""}` : `🙅 キャストNGがあるお客さん ${l.length}人（台帳の全員から）`;
+    $("listHint").textContent = f === "ng" ? `⚠️ 店NGのお客さん ${l.length}人（台帳の全員から）${l.some(x => x.ng_ask) ? `・🤔 決めてほしい人 ${l.filter(x => x.ng_ask).length}人` : ""}` : cfCast() ? `🙅 ${castLabel(cfCast())}さんがNGのお客さん ${l.length}人（台帳の全員から）` : `🙅 キャストNGがあるお客さん ${l.length}人（台帳の全員から）`;
   }catch(e){ results = []; $("listHint").textContent = "読めませんでした：" + (e.message || e); }
   paintList();
 }
@@ -574,13 +577,44 @@ async function fillTagSel(){
   const s = $("tagSel"), v = s.value;
   s.innerHTML = `<option value="">🏷 タグで探す</option>` + tagSort(custTagList || []).map(t => `<option value="${esc(t)}" ${t === v ? "selected" : ""}>${TAG_LV_MARK[tagLvOf(t)] || "🏷"} ${esc(t)}</option>`).join("");
 }
+/* 👩 12/23 店長：キャストで絞る（例：みさ × 🏷トビ、みさ × 🙅キャストNG）
+   ・🏷 タグ をえらんでいるとき … そのキャストを使ったことがあるお客さんだけ
+   ・🙅 キャストNGあり のとき … そのキャストがNGのお客さんだけ */
+const cfCast = () => ($("castFlt") || {}).value || "";
+function cfFill(){
+  const s = $("castFlt"); if(!s || s.options.length > 1) return;
+  const nm = c => c.official_name || c.temp_name || "";
+  const l = M.casts.filter(c => nm(c)).sort((a, b) => (a.status === "left") - (b.status === "left") || String(a.kana || nm(a)).localeCompare(String(b.kana || nm(b)), "ja"));
+  s.insertAdjacentHTML("beforeend", l.map(c => `<option value="${esc(c.id)}">${esc(nm(c))}${c.status === "left" ? "（退店）" : ""}</option>`).join(""));
+}
+const CF_IDS = {};
+async function cfCustIds(cid){
+  if(CF_IDS[cid]) return CF_IDS[cid];
+  const [rs, hs] = await Promise.all([
+    lvReadAll(() => sb.from("kb_reservations").select("customer_id").eq("cast_id", cid).eq("deleted", false).not("customer_id", "is", null).order("id")),
+    lvReadAll(() => sb.from("kb_cust_history").select("customer_id").eq("cast_id", cid).not("customer_id", "is", null).order("id"))
+  ]);
+  return CF_IDS[cid] = new Set(rs.concat(hs).map(x => x.customer_id));
+}
+function cfApply(){
+  const t = ($("tagSel") || {}).value || "";
+  if(t) return searchByTag(t);
+  if(filter === "cng" && !$("q").value.trim()) return loadNgAll("cng");
+  if(cfCast()) $("listHint").textContent = `👩 ${castLabel(cfCast())}さんで絞ります。「🏷 タグで探す」か「🙅 キャストNGあり」をえらんでください`;
+  else if(filter === "cng") loadNgAll("cng");
+}
 async function searchByTag(t){
   if(!t){ search(); return; }
   $("q").value = "";
   try{
-    const l = q(await sb.from("kb_customers").select("id,name,phone,ng,ng_reason,tags").contains("tags", [t]).order("updated_at", { ascending: false }).limit(300)) || [];
+    const cid = cfCast();
+    let l = cid ? await lvReadAll(() => sb.from("kb_customers").select("id,name,phone,ng,ng_reason,tags").contains("tags", [t]).order("updated_at", { ascending: false }))
+                : q(await sb.from("kb_customers").select("id,name,phone,ng,ng_reason,tags").contains("tags", [t]).order("updated_at", { ascending: false }).limit(300)) || [];
+    // 12/23：👩 キャストで絞る（そのキャストを使ったことがあるお客さんだけ：予約＋前の台帳の履歴）
+    if(cid){ const ids = await cfCustIds(cid); l = l.filter(x => ids.has(x.id)); }
+    if(t !== $("tagSel").value || cid !== cfCast()) return;   // 探している間に条件が変わった
     results = l.map(x => Object.assign({ tagOnly: true }, x));
-    $("listHint").textContent = `🏷 「${t}」のお客さん ${l.length}人${l.length >= 300 ? "（300人まで）" : ""}`;
+    $("listHint").textContent = `🏷 ${cid ? castLabel(cid) + "さん × " : ""}「${t}」のお客さん ${l.length}人${!cid && l.length >= 300 ? "（300人まで）" : ""}`;
   }catch(e){ results = []; $("listHint").textContent = "探せませんでした：" + (e.message || e); }
   paintList();
 }
