@@ -1776,7 +1776,20 @@ async function finOpen(){
     Object.keys(d.options || {}).forEach(k => { ed.options[k] = { v: d.options[k] || "", memo: (d.optMemo || {})[k] || "" }; });
   }
   // 紹介文：在籍のお店ぜんぶ（18・極門も）。本人の「変えたい」文は、ダミーではないお店に入れておく
-  stores.forEach(sk => { if(!ed.intro[sk]) ed.intro[sk] = { comment: !PROF_DUMMY.includes(sk) && self.want === "change" && self.text ? self.text : String(profGet(data, sk, "comment") || ""), mgrComment: String(profGet(data, sk, "mgrComment") || "") }; });
+  //   12/24 店長：お店が2つ以上の子は、確認フォームで「ほかのお店も自分で書く／1つめのお店だけ」を選ぶ（others）
+  //     self＝お店ごとの文（stores）を、そのお店に／shop＝1つめのお店だけ変えて、ほかは今のまま（あとで台帳から手で直す）／なし（前の答え）＝今までどおり全部のお店
+  const stNk = s => String(s || "").normalize("NFKC").replace(/[\s()（）・]/g, "");
+  const stSame = (lab, sk) => { const a = stNk(lab), b = stNk(sk), b2 = stNk(finTabName(sk)); return !!a && (a === b || a === b2); };
+  const stLike = (lab, sk) => { const a = stNk(lab), b = stNk(sk); return !!a && (b.includes(a) || a.includes(b)); };
+  const selfFor = sk => {
+    if(PROF_DUMMY.includes(sk) || self.want !== "change" || !self.text) return null;
+    if(self.others !== "self" && self.others !== "shop") return self.text;
+    const isFirst = self.first ? (stSame(self.first, sk) || (!main.some(x => stSame(self.first, x)) && stLike(self.first, sk))) : sk === main[0];
+    if(isFirst) return self.text;
+    if(self.others === "self"){ const e = Object.entries(self.stores || {}); const hit = e.find(([l]) => stSame(l, sk)) || e.find(([l]) => stLike(l, sk)); return hit ? hit[1] : null; }
+    return null;
+  };
+  stores.forEach(sk => { if(!ed.intro[sk]){ const t = selfFor(sk); ed.intro[sk] = { comment: t != null ? t : String(profGet(data, sk, "comment") || ""), mgrComment: String(profGet(data, sk, "mgrComment") || "") }; } });
   fin = { a, d, c, prof, stores, main, ed, tab: stores[0] || "" };
   paintFin();
 }
@@ -1804,7 +1817,8 @@ function paintFin(){
       if(k === "self" && ((hkT && finSameText(s.text, hkT)) || stores.some(sk => finSameText(s.text, (ed.intro[sk] || {}).comment)))) return "";   // 下の「本人から一言」の欄に、もう入っている
       return s.want === "change" ? `<div class="ansText"><b>${k === "self" ? "本人から一言" : "店長から一言"}の希望：</b>${esc(s.text || "")}${finFromBadge("introChange." + k)}</div>` : ""; }).join("") + hkAnsHtml(d);
   const tab = stores.includes(fin.tab) ? fin.tab : stores[0], ti = stores.indexOf(tab), it = ed.intro[tab] || {};
-  const intro = (want || `<div class="hint">キャストは紹介文を「このままでOK」と答えています。直すところがあれば直してください。</div>`)
+  const sOth = ((d.introChange || {}).self || {}), othNote = sOth.want === "change" && sOth.others ? `<div class="cmpMerged" style="background:#F6F2FF;border-color:#D9CCF3">🏪 ${sOth.others === "self" ? `ほかのお店の自己紹介文も、本人がお店ごとに書いています（${esc(Object.keys(sOth.stores || {}).join("・"))}）。お店のタブで確かめてください` : `本人が変えたのは「${esc(sOth.first || "1つめのお店")}」だけです。ほかのお店の自己紹介文は今のままなので、必要なら手で直してください`}</div>` : "";
+  const intro = othNote + (want || `<div class="hint">キャストは紹介文を「このままでOK」と答えています。直すところがあれば直してください。</div>`)
     + `<div class="fintabs">${stores.map(sk => `<button type="button" class="fintab ${sk === tab ? "on" : ""}" onclick="finTab('${esc(sk)}')">${esc(finTabName(sk))}</button>`).join("")}</div>`
     + (tab ? `<div class="fintabbody">${hpLinkOf(c, tab)}
       <div class="cmpIntro${!finSameText(finHpCur(tab, "comment"), it.comment) ? " chg" : ""}"><div class="cmpL">${finCurBox(finHpCur(tab, "comment"))}</div><div class="cmpR">
@@ -6431,7 +6445,7 @@ async function removeCast(){
 
 load();
 </script>
-<script src="daicho_notify.js?v=2"></script><script src="daicho_room.js?v=4"></script><script src="daicho_terms_inline.js?v=5"></script><script src="daicho_layout.js?v=2"></script><script src="kb_backtable.js?v=3"></script><script src="daicho_dummy.js?v=7"></script><script src="daicho_dummy_week.js?v=2"></script><script src="daicho_menu.js?v=5"></script><script src="daicho_pffmt.js?v=4"></script><script src="daicho_retire.js?v=3"></script><script src="daicho_mediadel.js?v=1"></script><script src="daicho_mediabulk.js?v=1"></script><script src="daicho_agefix.js?v=3"></script><script src="daicho_emojifix.js?v=1"></script><script src="daicho_cfhist.js?v=4"></script><script src="daicho_star.js?v=1"></script><script src="daicho_hitokoto.js?v=8"></script><script src="daicho_resv.js?v=2"></script><script src="daicho_pickup.js?v=2"></script><script src="daicho_widget.js?v=1"></script><script src="daicho_stname.js?v=1"></script><script src="daicho_ansdiff.js?v=7"></script><!-- 🧩 照合：今⇔送られた内容・変わった後の画像・2つ以上の答えをまとめる（12/24） --><!-- 📝 台帳を更新したら内勤に通知（記録簿の 🔔） -->
+<script src="daicho_notify.js?v=2"></script><script src="daicho_room.js?v=4"></script><script src="daicho_terms_inline.js?v=5"></script><script src="daicho_layout.js?v=2"></script><script src="kb_backtable.js?v=3"></script><script src="daicho_dummy.js?v=7"></script><script src="daicho_dummy_week.js?v=2"></script><script src="daicho_menu.js?v=5"></script><script src="daicho_pffmt.js?v=4"></script><script src="daicho_retire.js?v=3"></script><script src="daicho_mediadel.js?v=1"></script><script src="daicho_mediabulk.js?v=1"></script><script src="daicho_agefix.js?v=3"></script><script src="daicho_emojifix.js?v=1"></script><script src="daicho_cfhist.js?v=4"></script><script src="daicho_star.js?v=1"></script><script src="daicho_hitokoto.js?v=8"></script><script src="daicho_resv.js?v=2"></script><script src="daicho_pickup.js?v=2"></script><script src="daicho_widget.js?v=1"></script><script src="daicho_stname.js?v=1"></script><script src="daicho_ansdiff.js?v=8"></script><!-- 🧩 照合：今⇔送られた内容・変わった後の画像・2つ以上の答えをまとめる（12/24） --><!-- 📝 台帳を更新したら内勤に通知（記録簿の 🔔） -->
 <!-- ポータルに戻るボタン（全アプリ共通） --><a href="https://sakuramoong-app.github.io/portal/" title="ポータルに戻る" style="position:fixed;left:12px;bottom:12px;z-index:950;background:#fff;color:#e5638c;border:1.5px solid #ffc2d1;border-radius:99px;padding:8px 14px;font-size:13px;font-weight:800;text-decoration:none;box-shadow:0 4px 14px rgba(229,99,140,.2);font-family:inherit;">🏠 ポータル</a>
 </body>
 </html>
