@@ -90,6 +90,11 @@ const autoLeft = new Set();
 //   → 外したときは「だれが・いつ」お茶にしたかを席の記録に残す
 async function autoLeaveSeat(s, cid, why){
   if(why === "接客中"){ leaveSeat(s.id, true, "自動：接客中"); return; }
+  if(why === "精算済"){   // 12/25：データベースでも精算済（直帰）なら外す
+    let r = null; try{ r = q(await sb.from("kb_cast_days").select("*").eq("biz_date", day).eq("cast_id", cid).maybeSingle()); }catch(e){ autoLeft.delete(s.id); return; }
+    if(!r || !(r.settled || r.direct_home)){ if(r) castDays[cid] = r; autoLeft.delete(s.id); renderList(); return; }
+    leaveSeat(s.id, true, "自動：" + (r.direct_home && !r.settled ? "直帰" : "精算済") + "（今いない）"); return;
+  }
   let r = null;
   try{ r = q(await sb.from("kb_cast_days").select("*").eq("biz_date", day).eq("cast_id", cid).maybeSingle()); }
   catch(e){ autoLeft.delete(s.id); return; }   // 読めなかったら外さない（次の描きなおしでもう一度）
@@ -115,7 +120,8 @@ renderBoard = function(){
     //   ・接客中は「いま、その予約の時間の中」のときだけ（席に座ったあとに始まった予約）　・精算済だけでは外さない（先に精算して待機をつづける子がいる）
     const nh = nowHour(), seatT = s ? new Date(s.start_at).getTime() : 0;
     const workingNow = x.bks.find(b => b.r.status === "working" && b.s <= nh && nh <= b.e && (!seatT || new Date(b.r.status_at || b.r.start_at || 0).getTime() >= seatT - 60000));
-    const why = workingNow ? "接客中" : ["お茶", "欠勤", "不在"].find(v => cd0.status === v) || "";
+    //   12/25 店長：精算済で「今いない」に移ったのに、席が退席にならなかった（鶯谷）→ 精算済（直帰）＋今いない のときは外す
+    const why = workingNow ? "接客中" : ["お茶", "欠勤", "不在"].find(v => cd0.status === v) || (st === "gone" && (cd0.settled || cd0.direct_home) ? "精算済" : "");
     if(s && KB.CAN_EDIT && why && !autoLeft.has(s.id)){ autoLeft.add(s.id); autoLeaveSeat(s, x.c.id, why); }
   });
   // 🙈 今いない の段も「並び・絞り（キャスト枠）」の順に（2026/11/27 店長 修正3）
