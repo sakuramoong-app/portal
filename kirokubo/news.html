@@ -1029,23 +1029,39 @@ async function mgLib(kind){
 //   管理画面のきまり：GAL は -W なし／写真NGの設定に関係なく出る → 入れる前に注意を出す
 let MG_GAL = null;
 function galName(n){ const c = (MG_GAL || []).find(x => String(x.hp_no) === String(n)); return c ? c.name : n + "番"; }
+const mgHira = s => String(s || "").replace(/[ァ-ヶ]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0x60)).trim();
+const MG_GYOU = [["あ","あいうえおぁぃぅぇぉゔ"],["か","かきくけこがぎぐげご"],["さ","さしすせそざじずぜぞ"],["た","たちつてとだぢづでどっ"],["な","なにぬねの"],
+  ["は","はひふへほばびぶべぼぱぴぷぺぽ"],["ま","まみむめも"],["や","やゆよゃゅょ"],["ら","らりるれろ"],["わ","わをんゎ"]];
+const mgGyou = s => { const ch = mgHira(s).charAt(0), g = MG_GYOU.find(([, x]) => x.includes(ch)); return g ? g[0] : "他"; };
+// 12/25 店長「ここあが一覧に出ない」：公式HPの控え（hp_casts）は前に取りこんだ子だけ → キャスト台帳（サクラムーンの番号が入っている在籍の子）から読む。控えにしかいない子も足す
+async function mgGalLoad(){
+  const out = [], seen = new Set();
+  try{
+    const cs = q(await sb.from("master_casts").select("id,official_name,temp_name,kana,status,stores").range(0, 1999)) || [];
+    cs.filter(c => c.status === "active" || c.status === "new").forEach(c => {
+      const no = String(((c.stores || {})[MG_ST] || {}).siteNo || "").trim();
+      if(!/^\d+$/.test(no) || seen.has(no)) return;
+      seen.add(no); out.push({ hp_no: no, name: c.official_name || c.temp_name || no + "番", kana: c.kana || "" });
+    });
+  }catch(e){}
+  try{
+    (q(await sb.from("hp_casts").select("hp_no,name").eq("store_key", MG_ST).eq("gone", false).range(0, 999)) || [])
+      .forEach(h => { if(!seen.has(String(h.hp_no))){ seen.add(String(h.hp_no)); out.push({ hp_no: String(h.hp_no), name: h.name || h.hp_no + "番", kana: "" }); } });
+  }catch(e){}
+  out.forEach(c => { c.key = mgHira(c.kana || c.name); c.g = mgGyou(c.kana || c.name); });
+  return out.sort((a, b) => a.key.localeCompare(b.key, "ja"));
+}
 async function mgGal(){
   const el = $("mgGalArea"); if(!el) return;
-  if(!MG_GAL){ el.innerHTML = `<div class="leg">⏳ サクラムーンの在籍を読んでいます…</div>`;
-    MG_GAL = (q(await sb.from("hp_casts").select("hp_no,name").eq("store_key", MG_ST).eq("gone", false).range(0, 999)) || []).sort((a, b) => Number(a.hp_no) - Number(b.hp_no)); }
+  if(!MG_GAL){ el.innerHTML = `<div class="leg">⏳ サクラムーンの在籍を読んでいます…</div>`; MG_GAL = await mgGalLoad(); }
+  const gs = MG_GYOU.map(([g]) => g).concat(["他"]).filter(g => MG_GAL.some(c => c.g === g));
   el.innerHTML = `<div class="res" style="margin-top:6px"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><b>👩 キャストの写真</b>
-      <input type="text" id="mgGalQ" placeholder="名前でさがす" style="max-width:160px" oninput="mgGalList()">
+      <select id="mgGalC"><option value="">（キャストをえらぶ・あいうえお順）</option>${gs.map(g => `<optgroup label="${g}行">${MG_GAL.filter(c => c.g === g).map(c => `<option value="${esc(c.hp_no)}">${esc(c.name)}（${esc(c.hp_no)}番）</option>`).join("")}</optgroup>`).join("")}</select>
       <select id="mgGalP"><option value="">一覧の写真</option>${"ABCDEFGH".split("").map((p, i) => `<option value="${p}">プロフ${"①②③④⑤⑥⑦⑧"[i]}</option>`).join("")}</select>
+      <button type="button" class="btn btn-sm btn-primary" onclick="if($('mgGalC').value)mgGalIns($('mgGalC').value);else toast('キャストをえらんでください')">本文に入れる</button>
       <button class="btn btn-sm btn-ghost" onclick="$('mgGalArea').innerHTML=''">閉じる</button></div>
     <div class="leg" style="color:#c06">⚠️ 写真NGの設定に関係なく出ます。顔出しNG・写真NGの子に気をつけてください。（キャストの写真は -W がつけられません）</div>
-    <div id="mgGalList" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px"></div></div>`;
-  mgGalList();
-}
-function mgGalList(){
-  const box = $("mgGalList"); if(!box) return;
-  const s = (($("mgGalQ") || {}).value || "").trim();
-  const rows = (MG_GAL || []).filter(c => !s || String(c.name || "").includes(s));
-  box.innerHTML = rows.length ? rows.map(c => `<button type="button" class="btn btn-sm" onclick="mgGalIns('${esc(c.hp_no)}')">${esc(c.name)}<span class="leg" style="margin:0 0 0 4px">${esc(c.hp_no)}</span></button>`).join("") : `<span class="leg">見つかりません</span>`;
+    <div class="leg">出てくるのは、キャスト台帳で「サクラムーン」の番号が入っている在籍の子です。いない子は、台帳の在籍店舗で番号を入れてください</div></div>`;
 }
 function mgGalIns(no){
   const html = !$("tpMType") || $("tpMType").value !== "text", p = ($("mgGalP") || {}).value || "";
