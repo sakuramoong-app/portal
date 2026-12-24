@@ -333,6 +333,7 @@ function openPost(id){ if(BUSY) return; CUR = POSTS.find(p => p.id === id) || nu
 function previewHtml(title, body, store){
   const imgUrl = id => { const im = IMGS.find(x => String(x.id) === String(id)); const n = im && (im.nos || {})[store]; return n && n.url ? n.url : ""; };
   const b = String(body || "").replace(/\[\[画像:(\d+)\]\]/g, (m, id) => { const u = imgUrl(id); return u ? `<img src="${esc(u)}" style="max-width:100%">` : `<div style="background:#f3eef0;padding:16px;text-align:center;color:#999">［画像 ${id}］</div>`; })
+    .replace(/%GAL([A-H]?)(\d+)%/g, (m, p, n) => `<div style="background:#fdeef3;padding:16px;text-align:center;color:#c06">［キャストの写真 ${esc(galName(n))} ${p ? "プロフ" + "①②③④⑤⑥⑦⑧"["ABCDEFGH".indexOf(p)] : "一覧"}］</div>`)
     .replace(/%[MN]?(JPG|GIF|DISP)FREE(\d+)(-W)?%/g, (m, t, n) => {
       const ext = t === "JPG" ? ".jpg" : t === "GIF" ? ".gif" : "", base = baseOf(store), name = t === "JPG" ? "JPG画像" : t === "GIF" ? "GIF画像" : "Free画像";
       return base ? `<img src="${esc(base)}/FreePIC/Free${n}${ext}" alt="公式の${name} ${n}番" style="max-width:100%">` : `<div style="background:#f3eef0;padding:16px;text-align:center;color:#999">［公式の${name} ${n}番］</div>`; })
@@ -962,7 +963,8 @@ function mgToolsHtml(){
   return `<div class="acts" style="margin-top:6px">
       <button type="button" class="btn btn-sm" onclick="mgImgAdd('jpg')">🖼 JPG画像を入れる（新しく）</button><button type="button" class="btn btn-sm" onclick="mgImgAdd('gif')">🎞 GIF画像を入れる（新しく）</button>
       <button type="button" class="btn btn-sm btn-ghost" onclick="mgLib('jpg')">📚 入っているJPGから</button><button type="button" class="btn btn-sm btn-ghost" onclick="mgLib('gif')">📚 入っているGIFから</button></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px"><label class="leg" style="margin:0">画像の入れ方（HTMLメール）：<select id="mgCodeMode"><option value="w">%MJPGFREE番号-W%（スマホの幅に合わせる）</option><option value="plain">%JPGFREE番号%（そのままの大きさ）</option><option value="tag">&lt;img src="URL"&gt;（HTMLのタグ）</option></select></label></div>
+    <div class="acts" style="margin-top:4px"><button type="button" class="btn btn-sm" onclick="mgGal()">👩 キャストの写真を入れる（%GAL番号%）</button></div><div id="mgGalArea"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px"><label class="leg" style="margin:0">画像の入れ方（HTMLメール）：<select id="mgCodeMode"><option value="w">%JPGFREE番号-W%（横幅100%・スマホの幅に合わせる）</option><option value="plain">%JPGFREE番号%（そのままの大きさ）</option><option value="tag">&lt;img src="URL"&gt;（HTMLのタグ）</option></select></label></div>
     <div tabindex="0" onpaste="mgPaste(event)" style="margin-top:6px;border:2px dashed #F2B8CB;border-radius:12px;padding:10px;text-align:center;color:#9C8B8F;font-size:13px;cursor:text">📋 ここをクリックしてから Ctrl＋V で、コピーした画像を貼れます（GIF は FreeGIF・ほかは FreeJPG に入れて、本文に入れます）。本文の中で Ctrl＋V しても入ります</div>
     <div id="mgImgMsg" class="leg"></div><div id="mgLibArea"></div>
     <label class="k">👀 見え方（メールの見本・スマホの幅）</label>
@@ -983,7 +985,7 @@ function tpIns(t){
 // 画像の入れ方（12/25 店長：-W つきも）：w＝%MJPGFREE番号-W%（スマホの幅に合わせる）／tag＝<img src="URL">／plain＝%JPGFREE番号%（テキストメールはいつもこれ）
 function mgImgCode(kind, n, url){
   const html = !$("tpMType") || $("tpMType").value !== "text", mode = html ? (($("mgCodeMode") || {}).value || "w") : "plain", T = kind === "gif" ? "GIF" : "JPG";
-  if(mode === "w") return `%M${T}FREE${n}-W%<br>\n`;
+  if(mode === "w") return `%${T}FREE${n}-W%<br>\n`;   // メルマガの -W は M なし（管理画面のきまり 12/25）。M つきは公式HPの紹介文
   if(mode === "tag"){ const u = url || (baseOf(MG_ST) ? `${baseOf(MG_ST)}/FreePIC/Free${n}${kind === "gif" ? ".gif" : ".jpg"}` : ""); if(u) return `<img src="${u}" style="max-width:100%"><br>\n`; }
   return `%${T}FREE${n}%${html ? "<br>" : ""}\n`;
 }
@@ -1022,6 +1024,32 @@ async function mgLib(kind){
     <div class="lib">${r.used.map(n => `<div class="c"><img loading="lazy" src="${esc(r.base || "")}/FreePIC/Free${n}${ext}" alt=""><b>${n}番</b>
       <button class="btn btn-sm" onclick="tpIns(mgImgCode('${kind}',${n},''))">本文に入れる</button></div>`).join("")}</div>`;
   tpPvPaint();
+}
+// 👩 12/25 店長：キャストの写真（%GAL番号%）を入れる。番号＝サクラムーンの公式HPの在籍番号（hp_casts.hp_no）
+//   管理画面のきまり：GAL は -W なし／写真NGの設定に関係なく出る → 入れる前に注意を出す
+let MG_GAL = null;
+function galName(n){ const c = (MG_GAL || []).find(x => String(x.hp_no) === String(n)); return c ? c.name : n + "番"; }
+async function mgGal(){
+  const el = $("mgGalArea"); if(!el) return;
+  if(!MG_GAL){ el.innerHTML = `<div class="leg">⏳ サクラムーンの在籍を読んでいます…</div>`;
+    MG_GAL = (q(await sb.from("hp_casts").select("hp_no,name").eq("store_key", MG_ST).eq("gone", false).range(0, 999)) || []).sort((a, b) => Number(a.hp_no) - Number(b.hp_no)); }
+  el.innerHTML = `<div class="res" style="margin-top:6px"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><b>👩 キャストの写真</b>
+      <input type="text" id="mgGalQ" placeholder="名前でさがす" style="max-width:160px" oninput="mgGalList()">
+      <select id="mgGalP"><option value="">一覧の写真</option>${"ABCDEFGH".split("").map((p, i) => `<option value="${p}">プロフ${"①②③④⑤⑥⑦⑧"[i]}</option>`).join("")}</select>
+      <button class="btn btn-sm btn-ghost" onclick="$('mgGalArea').innerHTML=''">閉じる</button></div>
+    <div class="leg" style="color:#c06">⚠️ 写真NGの設定に関係なく出ます。顔出しNG・写真NGの子に気をつけてください。（キャストの写真は -W がつけられません）</div>
+    <div id="mgGalList" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px"></div></div>`;
+  mgGalList();
+}
+function mgGalList(){
+  const box = $("mgGalList"); if(!box) return;
+  const s = (($("mgGalQ") || {}).value || "").trim();
+  const rows = (MG_GAL || []).filter(c => !s || String(c.name || "").includes(s));
+  box.innerHTML = rows.length ? rows.map(c => `<button type="button" class="btn btn-sm" onclick="mgGalIns('${esc(c.hp_no)}')">${esc(c.name)}<span class="leg" style="margin:0 0 0 4px">${esc(c.hp_no)}</span></button>`).join("") : `<span class="leg">見つかりません</span>`;
+}
+function mgGalIns(no){
+  const html = !$("tpMType") || $("tpMType").value !== "text", p = ($("mgGalP") || {}).value || "";
+  tpIns(`%GAL${p}${no}%${html ? "<br>" : ""}\n`);
 }
 async function mgTest(id){
   const r = TP_ROWS.find(x => x.id === id); if(!r) return;
