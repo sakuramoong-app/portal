@@ -42,10 +42,10 @@ const CFE = (() => {
   function lineHtml(p, i, L){
     const d = L.d ? md(L.d) : (L.t || "");
     return `<div class="cfeL" data-i="${i}" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:3px 0">
-      <input class="cfeD" value="${e(d)}" placeholder="12/25" inputmode="numeric" style="width:84px" oninput="CFE.hint(this)">
+      <input class="cfeD" value="${e(d)}" placeholder="例：12/25" inputmode="numeric" style="width:100px" oninput="CFE.hint(this)">
       <span class="cfeY" style="font-size:12px;color:#2e8b57;min-width:92px">${L.d ? "→ " + slash(L.d) : ""}</span>
       <input class="cfeN" type="number" min="1" value="${e(L.n || 1)}" style="width:64px" oninput="CFE.sum('${p}')"><span>枚 ×</span>
-      <input class="cfeA" type="number" min="0" value="${e(L.a == null ? "" : L.a)}" placeholder="1枚の金額" inputmode="numeric" style="width:110px" oninput="CFE.sum('${p}')"><span>円</span>
+      <input class="cfeA" type="number" min="0" value="${e(L.a == null ? "" : L.a)}" placeholder="例：210" inputmode="numeric" style="width:110px" oninput="CFE.sum('${p}')"><span>円</span>
       <button type="button" class="btn btn-ghost btn-sm" title="この行を消す" onclick="this.closest('.cfeL').remove();CFE.sum('${p}')">✕</button></div>`;
   }
   function hint(inp){
@@ -77,9 +77,9 @@ const CFE = (() => {
     const ls = (o.lines && o.lines.length ? o.lines : [{}]);
     return `<div class="frm cfeF" id="${p}F">
       <label class="k">キャスト</label><div>${castBox}</div>
-      <label class="k">収支内容</label><div><input id="${p}M" value="${e(o.memo || "")}" maxlength="60" placeholder="収支内容（例：交通費・タクシー）">
+      <label class="k">収支内容</label><div><input id="${p}M" value="${e(o.memo || "")}" maxlength="60" placeholder="例：交通費">
         <div class="qk">${(o.quick || []).map(w => `<button type="button" onclick="document.getElementById('${p}M').value='${w}'">${w}</button>`).join("")}</div></div>
-      <label class="k">購入先</label><div><input id="${p}S" value="${e(o.shop || "")}" maxlength="60" list="${p}SL" placeholder="購入先（例：JR）"><datalist id="${p}SL">${(o.shops || []).map(s => `<option value="${e(s)}">`).join("")}</datalist></div>
+      <label class="k">購入先</label><div><input id="${p}S" value="${e(o.shop || "")}" maxlength="60" list="${p}SL" placeholder="例：JR"><datalist id="${p}SL">${(o.shops || []).map(s => `<option value="${e(s)}">`).join("")}</datalist></div>
       <label class="k">領収書</label><div><div id="${p}Lines">${ls.map((L, i) => lineHtml(p, i, L)).join("")}</div>
         <button type="button" class="btn btn-ghost btn-sm" onclick="CFE.addLine('${p}')">＋ 日付・金額のちがう領収書を足す</button>
         <div id="${p}Sum" data-want="${e(o.want || 0)}" style="margin-top:4px;font-size:13px"></div>

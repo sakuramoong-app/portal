@@ -19,7 +19,7 @@ async function tbDelAll(ref){
 cfTbSync = async function(cid, day, on, r){
   const ref = tbRef(cid, day);
   try{
-    if(!on){ await tbDelAll(ref); toast("💰 キャッシュフローの交通費も消しました"); return; }
+    if(!on){ await tbUncheck(ref); return; }
     const amt = r ? Number(tbOf(r).v) || 0 : 0;
     if(!(amt > 0)) return;
     if(r) TBE.R[day + "|" + cid] = r;
@@ -42,7 +42,7 @@ function envTrX(cid, day, r, key){
 cfEnvTrSync = async function(cid, day, on, r, key){
   const X = envTrX(cid, day, r, key); if(!X) return;
   try{
-    if(!on){ await tbDelAll(X.ref); toast("💰 キャッシュフローの交通費も消しました"); return; }
+    if(!on){ await tbUncheck(X.ref); return; }
     if(!(X.amt > 0)) return;
     TBE.R[day + "|" + cid + "|" + key] = r;
     await tbEditOpen(cid, day, r, true, X);
@@ -112,3 +112,11 @@ async function tbEditSave(){
   return E;
 }; }
 document.head.insertAdjacentHTML("beforeend", `<style>.tbeEd::after{content:"✏️ キャッシュフローの中身"}</style>`);
+// 12/25 店長：保存しないで閉じた → ✅ をはずすと「消しました」と出て、二重？と不安になる → 入っていた行があるときだけ「消しました」
+async function tbUncheck(ref){
+  let have = [];
+  try{ have = await tbRows(ref); }catch(e){}
+  if(!have.length){ toast("✅ をはずしました（キャッシュフローにはまだ入っていなかったので、そのままです）"); return; }
+  await tbDelAll(ref);
+  toast(`💰 キャッシュフローに入っていた ${have.length}行（${num(have.reduce((s, x) => s + (Number(x.amount) || 0), 0))}円）も消しました`);
+}
