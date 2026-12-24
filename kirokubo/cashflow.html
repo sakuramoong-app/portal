@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="kb.css?v=2"><link rel="stylesheet" href="kb_theme.css?v=1">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/portal/session_guard.js"></script><!-- 退勤時刻で自動ログアウト -->
-<script src="kb_common.js?v=37"></script>
+<script src="kb_common.js?v=37"></script><script src="cf_entry.js?v=1"></script><!-- 💰 出たの入れ方（日付は数字・キャストはえらぶ・枚数）12/25 -->
 <style>
   body{font-size:14.5px;}
   .wrap{max-width:1100px;}
@@ -124,7 +124,7 @@ async function init(){
   $("navArea").innerHTML = KB.nav(TAB === "kiki" ? "cashflow.html?kiki" : "cashflow.html");
   if(!(await KB.staffSession())){ $("gate").innerHTML = `ログインしてください。<br><a class="btn btn-primary" style="display:inline-block;margin-top:12px" href="../index.html">🔑 ポータルへ</a>`; return; }
   $("gate").style.display = "none"; $("main").style.display = "";
-  try{ (q(await sb.from("master_casts").select("id,official_name,temp_name")) || []).forEach(c => { names[c.id] = c.official_name || c.temp_name || c.id; }); }catch(e){}
+  try{ const mc = q(await sb.from("master_casts").select("id,official_name,temp_name,kana,status")) || []; CF_CASTS = CFE.castList(mc); mc.forEach(c => { names[c.id] = c.official_name || c.temp_name || c.id; }); }catch(e){}
   try{ (q(await sb.from("kb_staff_rates").select("staff_id,record_name")) || []).forEach(r => { if(r.record_name) staffNames[r.staff_id] = r.record_name; }); }catch(e){}
   paintPMode(); setTab(TAB);
 }
@@ -166,6 +166,7 @@ function paint(){
   $("perLabel").textContent = perText();
   if(ERR){ $("area").innerHTML = `<div class="warn">読めませんでした：${esc(ERR)}${/kb_cash_ledger/.test(ERR) ? "（SQL 1025 は実行ずみ？）" : ""}</div>`; return; }
   $("area").innerHTML = TAB === "cf" ? cfHtml() : kikiHtml();
+  if(TAB === "cf" && $("cfoF")) CFE.mount(CF_OPT());
 }
 
 /* ---------- 💰 キャッシュフロー ---------- */
@@ -246,20 +247,20 @@ function cfFormHtml(){
   const out = FK !== "in";
   return `<div class="card" id="cfForm"><h2>＋ 入れる</h2><div class="frm">
     <label class="k">出た／補充</label><div class="rad"><label><input type="radio" name="fK" value="out" ${out ? "checked" : ""} onchange="FK='out';paint()"> 🔻 出た（経費・交通費など）</label><label><input type="radio" name="fK" value="in" ${!out ? "checked" : ""} onchange="FK='in';paint()"> 🔺 補充（売上から）</label></div>
-    ${out ? `<label class="k">領収書の日付</label><div><input type="date" id="fR" value="" style="max-width:220px"><div class="leg" style="margin:3px 0 0">領収書の日付です。<b>空欄 ＝ 今日（${md(KB.bizDateOf())}）の領収書</b></div></div>
-    <label class="k">キャスト名・収支内容</label><div><div style="display:flex;gap:6px"><input id="fC" value="" maxlength="20" placeholder="キャスト名" style="max-width:150px"><input id="fM" value="" maxlength="60" placeholder="収支内容"></div>
-      <div class="qk">${QUICK.map(w => `<button type="button" onclick="qk('${w}')">${w}</button>`).join("")}</div>
-      <div class="leg" style="margin:3px 0 0">例：12/5 ＋ レナ ＋ タクシー → 「12/5レナタクシー」（キャストでないときはキャスト名は空欄）</div></div>
-    <label class="k">購入先</label><div>${shopIn("")}</div>`
-    : `<label class="k">売上の日付</label><div><input type="date" id="fR" value="" style="max-width:220px"> <b>売上から補充</b><div class="leg" style="margin:3px 0 0">→ 「12/10売上から補充」と入ります。<b>空欄 ＝ 今日（${md(KB.bizDateOf())}）の売上</b><br>🔗 その日の<b>回収明細の経費</b>にも自動で入ります（回収明細で入れた経費も、ここに自動で入ります）</div></div>`}
+    ${out ? `</div>${CFE.formHtml(CF_OPT())}<div class="frm" style="margin-top:8px"><span></span><div><button class="btn btn-primary" onclick="cfSave()">＋ 入れる</button></div></div></div>`
+    : `<label class="k">売上の日付</label><div><input type="date" id="fR" value="" style="max-width:220px"> <b>売上から補充</b><div class="leg" style="margin:3px 0 0">→ 「12/10売上から補充」と入ります。<b>空欄 ＝ 今日（${md(KB.bizDateOf())}）の売上</b><br>🔗 その日の<b>回収明細の経費</b>にも自動で入ります（回収明細で入れた経費も、ここに自動で入ります）</div></div>
     <label class="k">金額</label>${amtIn("")}
     <span></span><div><button class="btn btn-primary" onclick="cfSave()">＋ 入れる</button></div>
-  </div></div>`;
+  </div></div>`}`;
 }
+// 💰 12/25 店長：出たは CFE（cf_entry.js）で。日付は数字・キャストは行→名前・同じ日同じ額は枚数
+let CF_CASTS = [];
+const CF_OPT = () => ({ p: "cfo", casts: CF_CASTS, quick: QUICK, shops: [...new Set(CF.map(x => x.shop).filter(Boolean))].slice(-60) });
 function qk(w){ const el = $("fM"); if(!el) return; el.value = w; el.focus(); }
 function cfEdit(id){ EDIT = id; paint(); const f = $("cfForm"); if(f) f.scrollIntoView({ block: "center", behavior: "smooth" }); }
 async function cfSave(){
   if(!KB.CAN_EDIT) return;
+  if(!EDIT && FK !== "in") return cfSaveOut();
   const by = KB.operatorName(), amount = Math.round(Number($("fA").value) || 0);
   let row;
   if(EDIT){
@@ -282,6 +283,16 @@ async function cfSave(){
     else{ const ins = p => sb.from("kb_cash_ledger").insert(Object.assign({ book: "cf", created_by: by }, p)); let res = await ins(row); if(res.error && /ho_biz/.test(res.error.message || "")){ delete row.ho_biz; res = await ins(row); } q(res); }   // SQL 1042 がまだなら、つながずに入れる
     toast(EDIT ? "直しました" : `入れました：${row.memo} ${num(amount)}円`); EDIT = null;
   }catch(e){ toast("保存できませんでした：" + (e.message || e)); return; }
+  load();
+}
+// 🔻 出た（12/25）：枚数ぶんの行を入れる。表の日付は今日の営業日（お金が出た日）、内容は「領収書の日付＋キャスト名＋収支内容」
+async function cfSaveOut(){
+  const x = CFE.read(CF_OPT()); if(!x.ok){ toast(x.why); return; }
+  const by = KB.operatorName(), d = KB.bizDateOf();
+  if(x.rows.length > 1 && !confirm(`${x.rows.length}行を入れます（合計 ${num(x.total)}円）\n\n${x.rows.map(r => r.memo + " " + num(r.amount) + "円").join("\n")}`)) return;
+  try{ q(await sb.from("kb_cash_ledger").insert(x.rows.map(r => ({ book: "cf", created_by: by, d, kind: "out", memo: r.memo, shop: r.shop, amount: r.amount })))); }
+  catch(e){ toast("保存できませんでした：" + (e.message || e)); return; }
+  toast(`入れました：${x.rows.length}行・${num(x.total)}円`);
   load();
 }
 async function cfDel(id){

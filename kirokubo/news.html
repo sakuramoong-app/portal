@@ -391,6 +391,8 @@ function blEditorFix(){
   el.querySelectorAll(".tools,.tagbox,.imgs,.kinds,#pasteBox,#imgMsg,#libArea").forEach(x => x.remove());
   el.querySelectorAll("label.k").forEach(l => { if(/🖼 画像/.test(l.textContent)) l.remove(); if(/^本文/.test(l.textContent)) l.textContent = "本文（書いたとおりに改行されます。HTMLはいりません）"; });
   const h2 = el.querySelector("h2"); if(h2) h2.firstChild.nodeValue = `✏️ ${grpOf(GRP)[1]}の${GRP === "kyujin" ? "店長BLOG" : "写メ日記(BLOG)"} `;
+  // 12/25 店長：キューティーの写メ日記は、名前＝キューティーキューティーSTAFF（ロボットが自動で入れる）・本文は自由欄へ
+  if(GRP === "cutieblog"){ const t = $("fTitle"); if(t && !$("blWriter")) t.insertAdjacentHTML("beforebegin", `<div id="blWriter" class="leg" style="margin:0 0 6px">👤 名前：<b>キューティーキューティーSTAFF</b>（自動で入ります）／本文は管理画面の<b>自由欄</b>に入ります</div>`); }
   if(!BL_PHOTO || BL_PHOTO.id !== CUR.id) BL_PHOTO = CUR.photo_b64 ? { id: CUR.id, b64: CUR.photo_b64, type: CUR.photo_type || "image/jpeg" } : { id: CUR.id };
   const box = document.createElement("div"); box.id = "blPhotoBox";
   const pv = el.querySelector("#pvFrame"), pvl = pv && pv.previousElementSibling;
