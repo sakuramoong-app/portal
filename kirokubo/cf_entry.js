@@ -70,8 +70,10 @@ const CFE = (() => {
     const p = o.p, cs = o.casts || [], gs = GY.map(([g]) => g).concat(["他"]).filter(g => cs.some(c => c.g === g));
     const cur = o.cid ? cs.find(c => c.id === o.cid) : null, g0 = cur ? cur.g : "";
     const castBox = o.fixed ? `<b>${e(o.castName || (cur && cur.name) || "")}</b><span class="leg" style="margin:0 0 0 6px">（✅ した子）</span>`
-      : `<div style="display:flex;gap:6px;flex-wrap:wrap"><select id="${p}G" onchange="CFE.castOpts('${p}')" style="max-width:110px"><option value="">（行）</option>${gs.map(g => `<option value="${g}"${g === g0 ? " selected" : ""}>${g}行</option>`).join("")}<option value="-"${o.noCast ? " selected" : ""}>キャストではない</option></select>
-        <select id="${p}C" style="max-width:200px"></select></div>`;
+      : `<input type="hidden" id="${p}G" value="${o.noCast ? "-" : g0}"><input type="hidden" id="${p}C" value="${e(o.cid || "")}">
+        <div id="${p}GB" class="cfeGB" style="display:flex;gap:4px;flex-wrap:wrap">${gs.map(g => `<button type="button" data-g="${g}" onclick="CFE.pickG('${p}','${g}')">${g}</button>`).join("")}<button type="button" data-g="-" onclick="CFE.pickG('${p}','-')">キャストではない</button></div>
+        <div id="${p}CB" class="cfeCB" style="display:flex;gap:4px;flex-wrap:wrap;margin-top:5px"></div>
+        <style>.cfeGB button,.cfeCB button{font-family:inherit;font-size:14px;font-weight:800;border:1.5px solid #FFC2D1;background:#fff;color:#B0124F;border-radius:10px;padding:4px 11px;cursor:pointer;min-width:38px}.cfeGB button.on,.cfeCB button.on{background:#e5638c;border-color:#e5638c;color:#fff}</style>`;
     const ls = (o.lines && o.lines.length ? o.lines : [{}]);
     return `<div class="frm cfeF" id="${p}F">
       <label class="k">キャスト</label><div>${castBox}</div>
@@ -86,13 +88,17 @@ const CFE = (() => {
     </div>`;
   }
   function castOpts(p, keep){
-    const g = (document.getElementById(p + "G") || {}).value || "", sel = document.getElementById(p + "C"); if(!sel) return;
-    const cs = (CFE._casts[p] || []).filter(c => c.g === g);
-    sel.style.display = g === "-" ? "none" : "";
-    sel.innerHTML = g && g !== "-" ? `<option value="">（えらぶ）</option>` + cs.map(c => `<option value="${e(c.id)}">${e(c.name)}</option>`).join("") : `<option value="">（先に行をえらぶ）</option>`;
-    if(keep) sel.value = keep;
+    const G = document.getElementById(p + "G"), C = document.getElementById(p + "C"), box = document.getElementById(p + "CB"); if(!G || !C || !box) return;
+    const g = G.value || "", cs = (CFE._casts[p] || []).filter(c => c.g === g);
+    if(keep != null) C.value = keep;
+    if(!cs.some(c => c.id === C.value)) C.value = "";
+    document.querySelectorAll(`#${p}GB button`).forEach(b => b.classList.toggle("on", b.dataset.g === g));
+    box.innerHTML = g === "-" ? `<span class="leg" style="margin:0">（キャスト名なしで入ります）</span>` : !g ? `<span class="leg" style="margin:0">↑ 行をえらぶと、その行の子が出ます</span>`
+      : cs.map(c => `<button type="button" data-id="${e(c.id)}" class="${c.id === C.value ? "on" : ""}" onclick="CFE.pickC('${p}',this.dataset.id)">${e(c.name)}</button>`).join("") || `<span class="leg" style="margin:0">この行の子はいません</span>`;
   }
-  function mount(o){ CFE._casts[o.p] = o.casts || []; if(!o.fixed) castOpts(o.p, o.cid || ""); sum(o.p); document.querySelectorAll(`#${o.p}Lines .cfeD`).forEach(hint); }
+  function pickG(p, g){ document.getElementById(p + "G").value = g; castOpts(p); }
+  function pickC(p, id){ document.getElementById(p + "C").value = id; castOpts(p); }
+  function mount(o){ CFE._casts[o.p] = o.casts || []; if(!o.fixed) castOpts(o.p); sum(o.p); document.querySelectorAll(`#${o.p}Lines .cfeD`).forEach(hint); }
   // 入れる行を作る。ok=false のときは why
   function read(o){
     const p = o.p, memo = (document.getElementById(p + "M").value || "").trim(), shop = (document.getElementById(p + "S").value || "").trim();
@@ -127,5 +133,5 @@ const CFE = (() => {
     });
     return Object.assign(info, { lines: out });
   }
-  return { ymd, md, slash, castList, formHtml, mount, read, group, hint, sum, addLine, castOpts, lines, gyouOf, _casts: {} };
+  return { ymd, md, slash, castList, formHtml, mount, read, group, hint, sum, addLine, castOpts, pickG, pickC, lines, gyouOf, _casts: {} };
 })();
