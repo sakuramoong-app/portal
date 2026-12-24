@@ -510,7 +510,7 @@ function addBr(){
 // ---------- 画像（お店ごとに FreeJPG の空いている番号へ・差し替えは同じ番号に上書き） ----------
 async function prepImg(f){
   if(!f || !/^image\//.test(f.type)) throw new Error("画像のファイルを選んでください");
-  if(f.type === "image/gif"){ if(f.size > 3e6) throw new Error("GIF は3MBまでです"); return f; }   // GIF は動きが消えないようそのまま
+  if(f.type === "image/gif"){ if(f.size > 8e6) throw new Error("GIF は8MBまでです"); return f; }   // 12/25 店長：管理画面では3MBより大きくても入る → 8MBまで   // GIF は動きが消えないようそのまま
   if(/^image\/(jpeg|png)$/.test(f.type) && f.size <= 2.5e6) return f;
   const url = URL.createObjectURL(f);
   try{
@@ -696,13 +696,29 @@ function hdResText(res){
   parts.push(res.published ? "✅ 更新（HPの生成）" : "❌ 更新できていません");
   return `<div class="res">${parts.join("<br>")}<br><span class="leg">${esc(jstText(res.at))}・${esc(res.by || "")}・${Number(res.tries) || 1}回目</span></div>`;
 }
+// 👀 12/25 店長：予約した画像が何なのか見えるように（押したときだけ読む・画像は大きいので）
+async function hdShow(id){
+  const el = $("hdImg" + id); if(!el) return; if(el.innerHTML){ el.innerHTML = ""; return; }
+  el.innerHTML = `<div class="leg">読んでいます…</div>`;
+  try{ const r = q(await sb.from("hp_header_jobs").select("pc_type,pc_b64,sp_type,sp_b64").eq("id", id).single());
+    const im = (t, b, l) => b ? `<div><div class="leg" style="margin:4px 0 2px">${l}</div><img src="data:${esc(t || "image/jpeg")};base64,${b}" style="max-width:100%;border:1px solid #eee;border-radius:8px"></div>` : "";
+    el.innerHTML = `<div style="display:grid;grid-template-columns:2fr 1fr;gap:8px;margin-top:6px">${im(r.pc_type, r.pc_b64, "💻 PC")}${im(r.sp_type, r.sp_b64, "📱 スマホ")}</div>`;
+  }catch(e){ el.innerHTML = `<span class="ng">読めませんでした：${esc(e.message || e)}</span>`; }
+}
+async function slJobShow(id){
+  const el = $("slImg" + id); if(!el) return; if(el.innerHTML){ el.innerHTML = ""; return; }
+  el.innerHTML = `<div class="leg">読んでいます…</div>`;
+  try{ const r = q(await sb.from("hp_slider_jobs").select("file_type,file_b64").eq("id", id).single());
+    el.innerHTML = r.file_b64 ? `<img src="data:${esc(r.file_type || "image/jpeg")};base64,${r.file_b64}" style="max-width:100%;max-height:260px;border:1px solid #eee;border-radius:8px;margin-top:6px">` : `<span class="leg">画像がありません</span>`;
+  }catch(e){ el.innerHTML = `<span class="ng">読めませんでした：${esc(e.message || e)}</span>`; }
+}
 function hdPaint(){
   if(!HD_ROWS.length){ $("hdList").innerHTML = "まだありません。"; return; }
   $("hdList").innerHTML = HD_ROWS.map(x => `<div class="hdrow">
     <div><span class="st ${x.status}">${x.status === "error" ? "⚠️ 入れられなかった" : (STLABEL[x.status] || x.status)}</span> <b>${esc(x.label || "ヘッダー")}</b>
       <span class="leg">${x.run_at ? "予約 " + esc(jstText(x.run_at)) : ""}・${esc(x.created_by || "")}</span></div>
-    ${hdResText(x.result)}
-    <div class="acts" style="margin-top:6px">${x.status !== "done" ? `<button class="btn" onclick="hdRunNow(${x.id})">⚡ 今すぐ入れる</button>` : ""}
+    ${hdResText(x.result)}<div id="hdImg${x.id}"></div>
+    <div class="acts" style="margin-top:6px"><button class="btn" onclick="hdShow(${x.id})">👀 画像を見る</button>${x.status !== "done" ? `<button class="btn" onclick="hdRunNow(${x.id})">⚡ 今すぐ入れる</button>` : ""}
       ${x.status === "scheduled" ? `<button class="btn" onclick="hdCancel(${x.id})">⏹ 予約をやめる</button>` : ""}
       ${x.status !== "scheduled" ? `<button class="btn" onclick="hdDel(${x.id})">🗑 消す</button>` : ""}</div></div>`).join("");
 }
@@ -787,12 +803,13 @@ function tpEditPaint(){
   const r = TP_CUR || { id: null, title: "", body: "", store: "" };
   $("tpEdit").innerHTML = `<h2>${r.id ? "✏️ 直す" : "➕ 新しく足す"}（${TP_KINDS.find(x => x[0] === TP_KIND)[1]}）</h2>
     <label class="k">題（自分たちが見分ける名前）</label><input type="text" id="tpTitle" value="${esc(r.title)}" maxlength="60">
-    ${TP_KIND === "mag" ? `<label class="k">メールの件名（絵文字なし）</label><input type="text" id="tpSubj" value="${esc(r.subject || "")}" maxlength="100"><label class="k">メールの形</label><select id="tpMType"><option value="html"${r.mag_type !== "text" ? " selected" : ""}>HTML</option><option value="text"${r.mag_type === "text" ? " selected" : ""}>テキスト</option></select>` : ""}
+    ${TP_KIND === "mag" ? `<label class="k">メールの件名（絵文字なし）</label><input type="text" id="tpSubj" value="${esc(r.subject || "")}" maxlength="100" oninput="tpPvPaint()"><label class="k">メールの形</label><select id="tpMType" onchange="tpPvPaint()"><option value="html"${r.mag_type !== "text" ? " selected" : ""}>HTML</option><option value="text"${r.mag_type === "text" ? " selected" : ""}>テキスト</option></select>` : ""}
     ${TP_KIND === "chat" ? `<label class="k">お店</label><select id="tpStore"><option value="">どちらでも</option>${Object.keys(TP_SHOP).map(s => `<option value="${s}"${r.store === s ? " selected" : ""}>${TP_SHOP[s]}</option>`).join("")}</select>` : ""}
     <label class="k">本文 <span class="leg" id="tpCnt"></span> <button type="button" class="btn btn-sm btn-ghost" onclick="decoToggle(true)">😀 装飾を出す</button></label>
-    <textarea id="tpBody" rows="8" oninput="tpCount()" onfocus="DECO_FOCUS=this">${esc(r.body)}</textarea>
+    <textarea id="tpBody" rows="8" oninput="tpCount();tpPvPaint()" onfocus="DECO_FOCUS=this">${esc(r.body)}</textarea>
+    ${TP_KIND === "mag" ? mgToolsHtml() : ""}
     <div class="acts"><button class="btn btn-primary" onclick="tpSave()">💾 保存</button>${r.id ? `<button class="btn" onclick="TP_CUR=null;tpEditPaint()">やめる（新しく足すにもどる）</button>` : ""}</div>`;
-  tpCount();
+  tpCount(); tpPvPaint();
 }
 function tpCount(){ const el = $("tpBody"); if(!el) return; const n = tpLen(el.value), over = TP_KIND === "nhf" && n > 100; $("tpCnt").innerHTML = `<span class="${over ? "ng" : ""}">${n}文字${TP_KIND === "nhf" ? " / 100" : ""}</span>`; }
 function tpCopyRow(id){ const r = TP_ROWS.find(x => x.id === id); if(r) tpCopy(r.body); }
@@ -812,7 +829,7 @@ async function tpSave(){
   }catch(e){ toast("保存できませんでした：" + (e.message || e)); }
   TP_BUSY = false; await tpLoad();
 }
-async function tpDel(id){ const r = TP_ROWS.find(x => x.id === id); if(!r || !confirm(`「${r.title || r.body.slice(0, 20)}」を消しますか？`)) return; q(await sb.from("hp_msg_tpl").delete().eq("id", id)); await tpLoad(); }
+async function tpDel(id){ const r = TP_ROWS.find(x => x.id === id), rv = r && r.kind === "mag" && ((r.mag_log || {}).reserve || {}).ok ? `\n\n⚠️ この文は ${(r.mag_log.reserve.when || "")} にメルマガの予約をしています。ここで消しても、管理画面の予約は消えません（送られます）。やめるときは、管理画面のカレンダーで消してください。` : ""; if(!r || !confirm(`「${r.title || r.body.slice(0, 20)}」を消しますか？${rv}`)) return; q(await sb.from("hp_msg_tpl").delete().eq("id", id)); await tpLoad(); }
 // 📮 NHF速報文を、社長の意見箱（社長宛）に送る。送れたら ✓（2026/12/21 店長）
 async function tpSendOwner(id){
   const r = TP_ROWS.find(x => x.id === id); if(!r) return;
@@ -930,10 +947,67 @@ function mgRowHtml(r){
   const hrs = Array.from({ length: 16 }, (_, i) => i + 8);
   return `<div class="leg" style="margin-top:4px">件名：<b>${esc(r.subject || "（件名なし）")}</b>　形：${r.mag_type === "text" ? "テキスト" : "HTML"}</div>
     <div class="res">${t.at ? `${t.ok ? "✅" : "❌"} テスト送信（GP8） ${esc(jstText(t.at))} ${esc(t.by || "")}${t.error ? "：" + esc(t.error) : ""}${t.ok && !tested ? `<span class="ng">（そのあと直したので、もう一度テストしてください）</span>` : ""}<br>` : ""}
-      ${v.at ? `${v.ok ? "✅" : "❌"} 本予約（GP1） ${esc(v.when || "")}（${esc(jstText(v.at))} ${esc(v.by || "")}）${v.error ? "：" + esc(v.error) : ""}` : ""}</div>
+      ${v.at ? `${v.ok ? "✅" : "❌"} 本予約（GP1） ${esc(v.when || "")}（${esc(jstText(v.at))} ${esc(v.by || "")}）${v.error ? "：" + esc(v.error) : ""}` : ""}
+      ${v.ok && Date.parse(r.updated_at || 0) > Date.parse(v.at || 0) + 2000 ? `<br><span class="ng">⚠️ 予約したあとに直しています。管理画面に予約されているのは<b>直す前の中身</b>です（もう一度「📅 本予約」で同じ日時をえらぶと、上書きできます）</span>` : ""}</div>
+    <details style="margin-top:4px"><summary class="leg" style="cursor:pointer">👀 見え方を見る（${v.ok ? "予約した中身" : "この中身"}）</summary>
+      <iframe sandbox style="width:100%;max-width:390px;height:460px;border:1.5px solid #eee;border-radius:12px;background:#fff;display:block" srcdoc="${esc(previewHtml(esc(r.subject || ""), r.mag_type === "text" ? esc(r.body || "").replace(/\n/g, "<br>") : (r.body || ""), MG_ST))}"></iframe></details>
     <div class="acts" style="margin-top:4px"><button class="btn btn-sm" onclick="mgTest(${r.id})">🧪 テスト送信（会員GP8）</button>
       <input type="date" id="mgD${r.id}" style="max-width:150px"><select id="mgH${r.id}">${hrs.map(h => `<option value="${h}"${h === 12 ? " selected" : ""}>${h}時</option>`).join("")}</select>
       <button class="btn btn-sm btn-primary" ${tested ? "" : `disabled title="先にテスト送信してください"`} onclick="mgReserve(${r.id})">📅 本予約（会員GP1）</button></div>`;
+}
+// 🖼 12/25 店長：メルマガにも、画像（FreeJPG・FreeGIF）を入れる → そのまま本文に。👀 見え方（見本）も出す
+//   HTMLメール：<img src="公式の画像のURL">／テキストメール：%JPGFREE番号%・%GIFFREE番号%（管理画面のきまり：テキストにはHTMLのタグを使わない）
+const MG_ST = "sakuramoon";
+function mgToolsHtml(){
+  return `<div class="acts" style="margin-top:6px">
+      <button type="button" class="btn btn-sm" onclick="mgImgAdd('jpg')">🖼 JPG画像を入れる（新しく）</button><button type="button" class="btn btn-sm" onclick="mgImgAdd('gif')">🎞 GIF画像を入れる（新しく）</button>
+      <button type="button" class="btn btn-sm btn-ghost" onclick="mgLib('jpg')">📚 入っているJPGから</button><button type="button" class="btn btn-sm btn-ghost" onclick="mgLib('gif')">📚 入っているGIFから</button></div>
+    <div id="mgImgMsg" class="leg"></div><div id="mgLibArea"></div>
+    <label class="k">👀 見え方（メールの見本・スマホの幅）</label>
+    <iframe id="tpPv" sandbox style="width:100%;max-width:390px;height:520px;border:1.5px solid #eee;border-radius:12px;background:#fff;display:block"></iframe>
+    <div class="leg">※ 見本です。本当の見え方は「🧪 テスト送信」で届いたメールで確かめてください。</div>`;
+}
+function tpPvPaint(){
+  const f = $("tpPv"); if(!f) return;
+  const body = ($("tpBody") || {}).value || "", subj = esc(($("tpSubj") || {}).value || ""), html = !$("tpMType") || $("tpMType").value !== "text";
+  f.srcdoc = previewHtml(subj, html ? body : esc(body).replace(/\n/g, "<br>"), MG_ST);
+}
+function tpIns(t){
+  const ta = $("tpBody"); if(!ta) return;
+  const s = ta.selectionStart != null ? ta.selectionStart : ta.value.length, e = ta.selectionEnd != null ? ta.selectionEnd : s;
+  ta.value = ta.value.slice(0, s) + t + ta.value.slice(e);
+  ta.focus(); ta.selectionStart = ta.selectionEnd = s + t.length; tpCount(); tpPvPaint();
+}
+function mgImgCode(kind, n, url){
+  const html = !$("tpMType") || $("tpMType").value !== "text";
+  if(html){ const u = url || (baseOf(MG_ST) ? `${baseOf(MG_ST)}/FreePIC/Free${n}${kind === "gif" ? ".gif" : ".jpg"}` : ""); if(u) return `<img src="${u}" style="max-width:100%"><br>\n`; }
+  return `%${kind === "gif" ? "GIF" : "JPG"}FREE${n}%\n`;
+}
+async function mgImgAdd(kind){
+  pickImg(async file => {
+    if(kind === "gif" && file.type !== "image/gif"){ toast("GIFの画像を選んでください（ほかの画像は「JPG画像」で）"); return; }
+    let f; try{ f = await prepImg(file); }catch(e){ toast(e.message); return; }
+    const msg = $("mgImgMsg"); msg.innerHTML = `⏳ サクラムーンの${kind === "gif" ? "FreeGIF" : "FreeJPG"}画像に入れています…（30秒くらい。閉じないでね）`;
+    try{
+      const r = await hpFn({ action: "free_jpg_upload", kind, store: MG_ST, file: { b64: await b64Of(f), type: f.type, name: f.name || "mag.jpg" } });
+      if(!(r && r.no && (r.ok || /確かめられません/.test(r.error || "")))){ msg.innerHTML = `<span class="ng">⚠️ ${esc((r && r.error) || "入れられませんでした")}</span>`; return; }
+      const url = (r.tags || {}).url || ""; { const m = url.match(/^(.+?)\/FreePIC\//); if(m) BASE[MG_ST] = m[1]; }
+      tpIns(mgImgCode(kind, r.no, url));
+      msg.innerHTML = `<span class="ok">✅ ${kind === "gif" ? "FreeGIF" : "FreeJPG"} ${r.no}番に入れて、本文に入れました（まだ保存していません）</span>`;
+    }catch(e){ msg.innerHTML = `<span class="ng">⚠️ ${esc(e.message || e)}</span>`; }
+  });
+}
+async function mgLib(kind){
+  const el = $("mgLibArea"); if(!el) return;
+  el.innerHTML = `<div class="leg">⏳ サクラムーンの${kind === "gif" ? "FreeGIF" : "FreeJPG"}画像を読んでいます…</div>`;
+  const r = await hpFn({ action: "free_jpg_upload", kind, store: MG_ST, dry: true });
+  if(!r || !r.ok || !Array.isArray(r.used)){ el.innerHTML = `<div class="res"><span class="ng">⚠️ ${esc((r && r.error) || "読めませんでした")}</span></div>`; return; }
+  if(r.base) BASE[MG_ST] = r.base;
+  const ext = kind === "gif" ? ".gif" : ".jpg";
+  el.innerHTML = `<div style="margin-top:8px;display:flex;gap:8px;align-items:center"><b>📚 サクラムーンの${kind === "gif" ? "FreeGIF" : "FreeJPG"}画像（${r.used.length}枚）</b><button class="btn btn-sm btn-ghost" onclick="$('mgLibArea').innerHTML=''">閉じる</button></div>
+    <div class="lib">${r.used.map(n => `<div class="c"><img loading="lazy" src="${esc(r.base || "")}/FreePIC/Free${n}${ext}" alt=""><b>${n}番</b>
+      <button class="btn btn-sm" onclick="tpIns(mgImgCode('${kind}',${n},''))">本文に入れる</button></div>`).join("")}</div>`;
+  tpPvPaint();
 }
 async function mgTest(id){
   const r = TP_ROWS.find(x => x.id === id); if(!r) return;
@@ -951,8 +1025,13 @@ async function mgReserve(id){
   if(!d){ toast("送る日をえらんでください"); return; }
   if(!confirm(`⚠️ 本番です\n会員GP1（お客さん）に ${d.slice(5).replace("-", "/")} ${h}:00 に送る予約を入れます。\n件名：${r.subject}\nいいですか？`)) return;
   toast("予約しています…（30秒くらい）");
-  const x = await hpFn({ action: "mg_reserve", id, at: `${d}T${String(h).padStart(2, "0")}`, by: KB.operatorName() });
-  toast(x.ok ? `✅ ${x.at} に予約しました` : "❌ " + (x.error || "予約できませんでした"));
+  let x = await hpFn({ action: "mg_reserve", id, at: `${d}T${String(h).padStart(2, "0")}`, by: KB.operatorName() });
+  // 12/25 店長：同じ時刻にもう予約がある（アプリの文を消しても、管理画面の予約は残る）→ 今の中身で上書きできる
+  if(!x.ok && /もう予約が入っています/.test(x.error || "") && confirm(`${x.error}\n\n管理画面のカレンダーに、前の予約が残っています。\nこの予約を、今の中身（件名：${r.subject}）で上書きしますか？\n\nOK ＝ 上書きする\nキャンセル ＝ やめる`)){
+    toast("上書きしています…（30秒くらい）");
+    x = await hpFn({ action: "mg_reserve", id, at: `${d}T${String(h).padStart(2, "0")}`, by: KB.operatorName(), replace: true });
+  }
+  toast(x.ok ? `✅ ${x.at} に${x.replaced ? "上書きして" : ""}予約しました` : "❌ " + (x.error || "予約できませんでした"));
   await tpLoad();
 }
 // ===== 📅 ヘブンチャット予約の列（12/18・SQL 1062 hp_chat_queue）：何件でも入れておく → ロボットが1時間ごとにヘブンの空いた枠（3件・30日先まで）へ =====
@@ -1085,7 +1164,7 @@ function slJobPaint(){
     const each = (x.stores || []).flatMap(s => (x.devs || []).map(d => { const p = ps[s + ":" + d]; return `${esc(SLABEL[s] || s)} ${slDevL(d)}：${!p ? "まだ" : p.ok ? "✅" : "❌ " + esc(p.error || "") + (p.tries ? `（${p.tries}回目）` : "")}`; })).join("<br>");
     return `<div class="hdrow"><div><span class="st ${x.status}">${SLJ_ST[x.status] || x.status}</span> <b>${esc(x.label || "スライダー")}</b> <span class="leg">${esc(jstText(x.run_at))}・${esc(x.created_by || "")}${x.op && x.op.link ? "・リンク " + esc(x.op.link) : ""}</span></div>
       <div class="res">${each}</div>
-      <div class="acts" style="margin-top:6px">${x.status === "scheduled" ? `<button class="btn" onclick="slJobNow(${x.id})">⚡ 今すぐ始める</button><button class="btn" onclick="slJobSet(${x.id},'cancel')">⏹ 予約をやめる</button>` : ""}
+      <div id="slImg${x.id}"></div><div class="acts" style="margin-top:6px"><button class="btn" onclick="slJobShow(${x.id})">👀 画像を見る</button>${x.status === "scheduled" ? `<button class="btn" onclick="slJobNow(${x.id})">⚡ 今すぐ始める</button><button class="btn" onclick="slJobSet(${x.id},'cancel')">⏹ 予約をやめる</button>` : ""}
         ${x.status === "error" ? `<button class="btn" onclick="slJobRetry(${x.id})">🔁 入らなかった所だけもう一度</button>` : ""}
         ${x.status !== "scheduled" ? `<button class="btn" onclick="slJobDel(${x.id})">🗑 消す</button>` : ""}</div></div>`; }).join("");
 }
