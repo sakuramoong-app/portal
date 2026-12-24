@@ -427,19 +427,21 @@ function uoMark(cid, k, ok, on){
   if(ok){ if(on){ s.add(k); b.delete(k); } else s.delete(k); } else { if(on){ b.add(k); s.delete(k); } else b.delete(k); }
   uoPhRepaint(cid);
 }
+// 写真を入れる日：えらんだ未精算のうち、いちばん新しい「日の精算」の日（その日の封筒にまとめる）。ないときは今日
+function uoPhId(cid){ const h = uoPicked(cid).p.filter(x => x.kind === "day").sort((a, b) => String(b.date).localeCompare(String(a.date)))[0]; return h && h.date && h.date !== day ? cid + "@" + h.date : cid; }
 function uoPhHtml(cid){
-  const { sum } = uoPicked(cid), k = phKey(cid), ed = KB.CAN_EDIT;
-  if(sum >= 0 && !(k in phCache)){ phCache[k] = null; setTimeout(() => phLoad(cid), 0); }
+  const { sum } = uoPicked(cid), pid = uoPhId(cid), k = phKey(pid), ed = KB.CAN_EDIT;
+  if(sum >= 0 && !(k in phCache)){ phCache[k] = null; setTimeout(() => phLoad(pid), 0); }
   const list = phCache[k] || [], s = uoChk[cid] || new Set(), b = uoBad[cid] || new Set(), noPh = sum >= 0 && !!noPhoto[cid];
   const chk = noPh ? "" : `<div class="phchk ${uoChkOk(cid) ? "ok" : ""}"><div class="phchkh">📋 ${sum < 0 ? "返金の確認（全部 ✓ しないと精算済にできません）" : "写真の指さし確認（1つずつ ✓ か ✖ を選ばないと精算済にできません）"}</div>
     ${uoChkItems(cid).map(([kk, lb]) => `<div class="phrow ${b.has(kk) ? "bad" : ""}"><label><input type="checkbox" ${s.has(kk) ? "checked" : ""} ${ed ? "" : "disabled"} onchange="uoMark('${cid}','${kk}',true,this.checked)"> ${lb}</label>${sum < 0 ? "" : `<button type="button" class="phbad ${b.has(kk) ? "on" : ""}" ${ed ? "" : "disabled"} onclick="uoMark('${cid}','${kk}',false,${!b.has(kk)})">✖ まちがっている</button>`}</div>`).join("")}</div>`;
   if(sum < 0) return `<div id="uoph-${cid}">${chk}</div>`;
-  return `<div id="uoph-${cid}"><div class="phbox" ${ed ? `tabindex="0" onpaste="phPaste(event,'${cid}')"` : ""}>
+  return `<div id="uoph-${cid}"><div class="phbox" ${ed ? `tabindex="0" onpaste="phPaste(event,'${pid}')"` : ""}>
     <div class="phh">📷 お金・領収書の写真 <b style="color:#c0392b;font-size:12px">（必須）</b> <small>${phCache[k] === null ? "読みこみ中…" : list.length ? list.length + "枚" : "まだありません"}</small></div>
     ${!list.length && ed ? `<label class="nophoto"><input type="checkbox" ${noPhoto[cid] ? "checked" : ""} onchange="noPhoto['${cid}'] = this.checked; uoPhRepaint('${cid}')"> 📷 写真なし（キャストがくれなかった）</label>` : ""}
-    ${list.length ? `<div class="phthumbs">${list.map(p => `<span class="pht"><a href="${p.url}" target="_blank" rel="noopener"><img src="${p.url}" alt="写真" loading="lazy"></a>${ed ? `<button type="button" class="phdel" title="この写真を消す" onclick="phDel('${cid}','${p.name}')">×</button>` : ""}</span>`).join("")}</div>` : ""}
-    ${ed ? `<div class="phbtns"><label class="btn btn-ghost btn-sm">📷 写真をとる<input type="file" accept="image/*" capture="environment" hidden onchange="phFiles(this,'${cid}')"></label>
-      <label class="btn btn-ghost btn-sm">🖼 写真を選ぶ<input type="file" accept="image/*" multiple hidden onchange="phFiles(this,'${cid}')"></label>
+    ${list.length ? `<div class="phthumbs">${list.map(p => `<span class="pht"><a href="${p.url}" target="_blank" rel="noopener"><img src="${p.url}" alt="写真" loading="lazy"></a>${ed ? `<button type="button" class="phdel" title="この写真を消す" onclick="phDel('${pid}','${p.name}')">×</button>` : ""}</span>`).join("")}</div>` : ""}
+    ${ed ? `<div class="phbtns"><label class="btn btn-ghost btn-sm">📷 写真をとる<input type="file" accept="image/*" capture="environment" hidden onchange="phFiles(this,'${pid}')"></label>
+      <label class="btn btn-ghost btn-sm">🖼 写真を選ぶ<input type="file" accept="image/*" multiple hidden onchange="phFiles(this,'${pid}')"></label>
       <small class="phhint">PCは、この枠をクリックしてから Ctrl＋V で貼り付けられます</small></div>` : ""}</div>${chk}</div>`;
 }
 function uoPhRepaint(cid){ const el = document.getElementById("uoph-" + cid); if(el){ try{ el.outerHTML = uoPhHtml(cid); }catch(e){} } }
@@ -448,7 +450,7 @@ function uoNeed(cid, place, cam){
   const { sum } = uoPicked(cid);
   if(!place) return "🏪 精算場所（池袋・鶯谷・五反田・回収）をえらんでから精算済にしてください";
   if(sum >= 0){
-    const ph = phCache[phKey(cid)];
+    const ph = phCache[phKey(uoPhId(cid))];
     if(!noPhoto[cid] && !(ph && ph.length)) return ph === null ? "📷 写真を読みこみ中です。少し待ってから、もう一度押してください" : "📷 お金・領収書の写真を入れるか、「写真なし（キャストがくれなかった）」にチェックしてから精算済にしてください";
     if(place !== "回収" && !["ok", "ng"].includes(cam || "")) return "📹 ポスティングは、監視カメラを見て「◎ 確認した」か「× 写っていない」をえらんでから精算済にしてください";
     if(!noPhoto[cid] && !uoChkOk(cid)) return "📋 写真を見て、精算メモの枚数・お金・領収書を1つずつ「✓」か「✖ まちがっている」を選んでから精算済にしてください";
@@ -456,7 +458,7 @@ function uoNeed(cid, place, cam){
   return "";
 }
 // 写真を入れた・消したら、未精算だけの精算の枠も描きなおす
-{ const __phR = phRepaint; phRepaint = function(id){ __phR.apply(this, arguments); try{ uoPhRepaint(id); }catch(e){} }; }
+{ const __phR = phRepaint; phRepaint = function(id){ __phR.apply(this, arguments); try{ uoPhRepaint(phCid(id)); }catch(e){} }; }
 async function unsOnlySettle(cid){
   const l = unsListItems(cid), s = unsOnly[cid] || new Set(), picked = l.filter(x => s.has(x.key)); if(!picked.length) return;
   const sum = picked.reduce((a, x) => a + x.amount, 0), place = $("uo_pl_" + cid).value, dv = $("uo_dep_" + cid).value;
@@ -482,7 +484,7 @@ async function unsOnlySettle(cid){
         if(x === host){   // この日の封筒に、ほかの日・未精算・お釣りをいっしょに（ふつうの合算の精算と同じ形）
           const others = picked.filter(y => y !== host);
           Object.assign(s2all, { uns: others.map(y => ({ kind: y.kind, date: y.date, amount: y.amount, id: (y.raw && y.raw.id) || null, label: labels[picked.indexOf(y)] })),
-            due: sum, deposited: dep != null ? dep : sum, diff: diff || 0, receivedOn: day });
+            due: sum, deposited: dep != null ? dep : sum, diff: diff || 0, receivedOn: day, photos: (phCache[phKey(uoPhId(cid))] || []).map(p => p.name) });
           delete s2all.paidOn; delete s2all.only;
         }
         await unsLogOther(x.date, cid, txt, { settled: true, settled_at: at, settled_by: by, settle_place: place, settle_snapshot: s2all }, { at, kind: "late", place, amount: x.amount, cam });
@@ -1137,7 +1139,9 @@ document.addEventListener("focusout", e => { const t = e.target; if(t && t.datas
    ・入れる前に小さくする（長い辺 1600px・JPEG）。2か月より前は、毎朝のロボット（kb-backup）が消す ---------- */
 const PH_BUCKET = "settle-photos";
 const phCache = {};   // "営業日|キャスト" → [{ name, url }] ／ null＝読みこみ中
-const phKey = id => day + "|" + id;
+// 📷 12/25 店長：未精算だけの精算の写真は、まとめた封筒の日（いちばん新しい日）の精算に入れる。写真のID＝「キャストID@日付」
+const phCid = id => String(id).split("@")[0], phDay = id => String(id).includes("@") ? String(id).split("@")[1] : day;
+const phKey = id => phDay(id) + "|" + phCid(id);
 const phAll = {};   // その日の写真ぜんぶ（phCache は、いまの精算の分だけ）
 const plSel = {};   // 精算場所のプルダウンで選んだもの（精算済にするまで覚えておく）
 const noPhoto = {};   // 📷 写真なし（キャストがくれなかった）にチェックした子（精算済にすると、精算の履歴に残る）
@@ -1199,7 +1203,7 @@ function photoBox(id){
 }
 function phRepaint(id){ const el = document.getElementById("ph-" + id); if(el) el.outerHTML = photoBox(id); sgRepaint(id); }   // 写真を入れたら、すごろくも
 async function phLoad(id){
-  const k = phKey(id), dir = day + "/" + id;
+  const k = phKey(id), dir = phDay(id) + "/" + phCid(id);
   try{
     const r = await sb.storage.from(PH_BUCKET).list(dir, { limit: 100, sortBy: { column: "name", order: "asc" } });
     if(r.error) throw r.error;
@@ -1210,7 +1214,7 @@ async function phLoad(id){
       if(s.error) throw s.error;
       list = files.map((f, i) => ({ name: f.name, url: (s.data[i] || {}).signedUrl })).filter(p => p.url);
     }
-    phAll[k] = list; phCache[k] = typeof ptPhotoFilter === "function" ? ptPhotoFilter(id, list) : list;   // 🗂 12/17：①②に分けたときは、いまの精算の写真だけ（settle_parttabs.js）
+    phAll[k] = list; phCache[k] = typeof ptPhotoFilter === "function" && phCid(id) === id ? ptPhotoFilter(id, list) : list;   // 🗂 12/17：①②に分けたときは、いまの精算の写真だけ（settle_parttabs.js）
   }catch(e){ phCache[k] = []; }
   phRepaint(id);
 }
@@ -1230,7 +1234,7 @@ async function phUpload(id, files){
     if(!/^image\//.test(f.type || "")) continue;
     try{
       const blob = await phShrink(f), rnd = Math.random().toString(36).slice(2, 8);
-      const r = await sb.storage.from(PH_BUCKET).upload(`${day}/${id}/${Date.now()}_${rnd}.jpg`, blob, { contentType: "image/jpeg", upsert: false });
+      const r = await sb.storage.from(PH_BUCKET).upload(`${phDay(id)}/${phCid(id)}/${Date.now()}_${rnd}.jpg`, blob, { contentType: "image/jpeg", upsert: false });
       if(r.error) throw r.error;
       n++;
     }catch(e){ toast("写真を入れられませんでした：" + (e.message || e) + "（SQL 196 は実行ずみ？）"); }
@@ -1246,7 +1250,7 @@ function phPaste(e, id){
 }
 async function phDel(id, name){
   if(!confirm("この写真を消しますか？")) return;
-  const r = await sb.storage.from(PH_BUCKET).remove([`${day}/${id}/${name}`]);
+  const r = await sb.storage.from(PH_BUCKET).remove([`${phDay(id)}/${phCid(id)}/${name}`]);
   if(r.error){ toast("消せませんでした：" + r.error.message); return; }
   delete phCache[phKey(id)]; phRepaint(id);
 }
