@@ -333,6 +333,11 @@ function rcCopyTel(id){
   const r = rows.find(x => x.id === id), t = ((r && r.kb_customers) || {}).phone; if(!t) return;
   navigator.clipboard.writeText(String(t)).then(() => toast("📋 電話番号「" + t + "」をコピーしました"));
 }
+// ✉ 12/25 店長：カードを開かなくてもメールアドレスをコピーできる
+function rcCopyMail(id){
+  const r = rows.find(x => x.id === id), t = ((r && r.kb_customers) || {}).email; if(!t) return;
+  navigator.clipboard.writeText(String(t)).then(() => toast("📋 メールアドレス「" + t + "」をコピーしました"));
+}
 document.head.insertAdjacentHTML("beforeend", `<style>
   .rescard .rc-ngrow,.rescard .rc-feerow{display:flex;gap:6px;flex-wrap:wrap;margin-top:3px}
   .rescard .rc-tt{display:inline-flex;align-items:center;gap:2px;font-weight:900;white-space:nowrap} .rescard .rc-tt .rc-time{font-size:15px;font-weight:900;font-family:inherit} .rescard .rc-tt .rc-end{font-size:15px}
