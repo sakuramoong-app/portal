@@ -806,7 +806,7 @@ function tpEditPaint(){
     ${TP_KIND === "mag" ? `<label class="k">メールの件名（絵文字なし）</label><input type="text" id="tpSubj" value="${esc(r.subject || "")}" maxlength="100" oninput="tpPvPaint()"><label class="k">メールの形</label><select id="tpMType" onchange="tpPvPaint()"><option value="html"${r.mag_type !== "text" ? " selected" : ""}>HTML</option><option value="text"${r.mag_type === "text" ? " selected" : ""}>テキスト</option></select>` : ""}
     ${TP_KIND === "chat" ? `<label class="k">お店</label><select id="tpStore"><option value="">どちらでも</option>${Object.keys(TP_SHOP).map(s => `<option value="${s}"${r.store === s ? " selected" : ""}>${TP_SHOP[s]}</option>`).join("")}</select>` : ""}
     <label class="k">本文 <span class="leg" id="tpCnt"></span> <button type="button" class="btn btn-sm btn-ghost" onclick="decoToggle(true)">😀 装飾を出す</button></label>
-    <textarea id="tpBody" rows="8" oninput="tpCount();tpPvPaint()" onfocus="DECO_FOCUS=this">${esc(r.body)}</textarea>
+    <textarea id="tpBody" rows="8" oninput="tpCount();tpPvPaint()" onfocus="DECO_FOCUS=this" onpaste="if(TP_KIND==='mag')mgPaste(event)">${esc(r.body)}</textarea>
     ${TP_KIND === "mag" ? mgToolsHtml() : ""}
     <div class="acts"><button class="btn btn-primary" onclick="tpSave()">💾 保存</button>${r.id ? `<button class="btn" onclick="TP_CUR=null;tpEditPaint()">やめる（新しく足すにもどる）</button>` : ""}</div>`;
   tpCount(); tpPvPaint();
@@ -962,6 +962,8 @@ function mgToolsHtml(){
   return `<div class="acts" style="margin-top:6px">
       <button type="button" class="btn btn-sm" onclick="mgImgAdd('jpg')">🖼 JPG画像を入れる（新しく）</button><button type="button" class="btn btn-sm" onclick="mgImgAdd('gif')">🎞 GIF画像を入れる（新しく）</button>
       <button type="button" class="btn btn-sm btn-ghost" onclick="mgLib('jpg')">📚 入っているJPGから</button><button type="button" class="btn btn-sm btn-ghost" onclick="mgLib('gif')">📚 入っているGIFから</button></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px"><label class="leg" style="margin:0">画像の入れ方（HTMLメール）：<select id="mgCodeMode"><option value="w">%MJPGFREE番号-W%（スマホの幅に合わせる）</option><option value="plain">%JPGFREE番号%（そのままの大きさ）</option><option value="tag">&lt;img src="URL"&gt;（HTMLのタグ）</option></select></label></div>
+    <div tabindex="0" onpaste="mgPaste(event)" style="margin-top:6px;border:2px dashed #F2B8CB;border-radius:12px;padding:10px;text-align:center;color:#9C8B8F;font-size:13px;cursor:text">📋 ここをクリックしてから Ctrl＋V で、コピーした画像を貼れます（GIF は FreeGIF・ほかは FreeJPG に入れて、本文に入れます）。本文の中で Ctrl＋V しても入ります</div>
     <div id="mgImgMsg" class="leg"></div><div id="mgLibArea"></div>
     <label class="k">👀 見え方（メールの見本・スマホの幅）</label>
     <iframe id="tpPv" sandbox style="width:100%;max-width:390px;height:520px;border:1.5px solid #eee;border-radius:12px;background:#fff;display:block"></iframe>
@@ -978,13 +980,24 @@ function tpIns(t){
   ta.value = ta.value.slice(0, s) + t + ta.value.slice(e);
   ta.focus(); ta.selectionStart = ta.selectionEnd = s + t.length; tpCount(); tpPvPaint();
 }
+// 画像の入れ方（12/25 店長：-W つきも）：w＝%MJPGFREE番号-W%（スマホの幅に合わせる）／tag＝<img src="URL">／plain＝%JPGFREE番号%（テキストメールはいつもこれ）
 function mgImgCode(kind, n, url){
-  const html = !$("tpMType") || $("tpMType").value !== "text";
-  if(html){ const u = url || (baseOf(MG_ST) ? `${baseOf(MG_ST)}/FreePIC/Free${n}${kind === "gif" ? ".gif" : ".jpg"}` : ""); if(u) return `<img src="${u}" style="max-width:100%"><br>\n`; }
-  return `%${kind === "gif" ? "GIF" : "JPG"}FREE${n}%\n`;
+  const html = !$("tpMType") || $("tpMType").value !== "text", mode = html ? (($("mgCodeMode") || {}).value || "w") : "plain", T = kind === "gif" ? "GIF" : "JPG";
+  if(mode === "w") return `%M${T}FREE${n}-W%<br>\n`;
+  if(mode === "tag"){ const u = url || (baseOf(MG_ST) ? `${baseOf(MG_ST)}/FreePIC/Free${n}${kind === "gif" ? ".gif" : ".jpg"}` : ""); if(u) return `<img src="${u}" style="max-width:100%"><br>\n`; }
+  return `%${T}FREE${n}%${html ? "<br>" : ""}\n`;
 }
-async function mgImgAdd(kind){
-  pickImg(async file => {
+async function mgImgAdd(kind){ pickImg(file => mgImgUp(kind, file)); }
+// 📋 12/25 店長：コピーした画像を Ctrl＋V で貼っても入る（GIF は FreeGIF、ほかは FreeJPG）
+function mgPaste(e){
+  const fs = [...((e.clipboardData && e.clipboardData.items) || [])].filter(it => it.kind === "file" && /^image\//.test(it.type)).map(it => it.getAsFile()).filter(Boolean);
+  if(!fs.length) return;
+  e.preventDefault(); const ta = $("tpBody"); if(ta && e.target === ta) MG_CARET = [ta.selectionStart, ta.selectionEnd];
+  fs.forEach(f => mgImgUp(f.type === "image/gif" ? "gif" : "jpg", f));
+}
+let MG_CARET = null;
+async function mgImgUp(kind, file){
+  {
     if(kind === "gif" && file.type !== "image/gif"){ toast("GIFの画像を選んでください（ほかの画像は「JPG画像」で）"); return; }
     let f; try{ f = await prepImg(file); }catch(e){ toast(e.message); return; }
     const msg = $("mgImgMsg"); msg.innerHTML = `⏳ サクラムーンの${kind === "gif" ? "FreeGIF" : "FreeJPG"}画像に入れています…（30秒くらい。閉じないでね）`;
@@ -992,10 +1005,11 @@ async function mgImgAdd(kind){
       const r = await hpFn({ action: "free_jpg_upload", kind, store: MG_ST, file: { b64: await b64Of(f), type: f.type, name: f.name || "mag.jpg" } });
       if(!(r && r.no && (r.ok || /確かめられません/.test(r.error || "")))){ msg.innerHTML = `<span class="ng">⚠️ ${esc((r && r.error) || "入れられませんでした")}</span>`; return; }
       const url = (r.tags || {}).url || ""; { const m = url.match(/^(.+?)\/FreePIC\//); if(m) BASE[MG_ST] = m[1]; }
+      if(MG_CARET){ const ta = $("tpBody"); if(ta){ ta.selectionStart = MG_CARET[0]; ta.selectionEnd = MG_CARET[1]; } MG_CARET = null; }
       tpIns(mgImgCode(kind, r.no, url));
       msg.innerHTML = `<span class="ok">✅ ${kind === "gif" ? "FreeGIF" : "FreeJPG"} ${r.no}番に入れて、本文に入れました（まだ保存していません）</span>`;
     }catch(e){ msg.innerHTML = `<span class="ng">⚠️ ${esc(e.message || e)}</span>`; }
-  });
+  }
 }
 async function mgLib(kind){
   const el = $("mgLibArea"); if(!el) return;
