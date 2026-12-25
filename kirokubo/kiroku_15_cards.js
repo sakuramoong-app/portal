@@ -543,11 +543,16 @@ function rcFoldDone(){
   document.querySelectorAll(".rescard").forEach(card => {
     const top = card.querySelector(".rc-top"); if(!top) return;
     let b = top.querySelector(".rc-fold");
-    if(!card.classList.contains("rcdone")){ if(b) b.remove(); card.classList.remove("rcx-open"); return; }
+    if(!card.classList.contains("rcdone")){ if(b) b.remove(); top.querySelectorAll(".rc-foldcust").forEach(x => x.remove()); card.classList.remove("rcx-open"); return; }
     card.classList.toggle("rcx-open", rcDoneOpen.has(card.id));
     if(!b){ b = document.createElement("button"); b.type = "button"; b.className = "rc-fold"; top.appendChild(b); }
     // たたんでも「📞番号まだ」は上の行に出す（11/30 番号まだの子が見えなくなっていた）
     if(card.querySelector(".rc-call .rc-nophone") && !top.querySelector(".rc-nophone")) b.insertAdjacentHTML("beforebegin", `<span class="rc-nophone">📞番号まだ</span>`);
+    // 💡 12/25 意見箱（内勤）：たたんでも、お客さんの名前と電話番号は出す（あとで口コミ・トラブルのときに探しやすく）
+    if(!top.querySelector(".rc-foldcust")){
+      const rr = (typeof rows !== "undefined" ? rows : []).find(x => "rc-" + x.id === card.id), c = (rr && rr.kb_customers) || {};
+      if(c.name || c.phone) b.insertAdjacentHTML("beforebegin", `<span class="rc-foldcust">👤 ${esc(c.name || "名前なし")}${c.phone ? `<span class="rc-foldtel">📞${esc(c.phone)}</span>` : ""}</span>`);
+    }
     b.textContent = card.classList.contains("rcx-open") ? "▲ たたむ" : "▼ くわしく";
     b.onclick = e => { e.stopPropagation(); if(rcDoneOpen.has(card.id)) rcDoneOpen.delete(card.id); else rcDoneOpen.add(card.id); rcFoldDone(); };
   });
@@ -556,5 +561,8 @@ function rcFoldDone(){
 document.head.insertAdjacentHTML("beforeend", `<style>
   .rescard.rcdone:not(.rcx-open) > :not(.rc-top){display:none !important}
   .rescard.rcdone:not(.rcx-open) .rc-top{padding-top:4px;padding-bottom:4px}
+  .rescard .rc-foldcust{font-size:13px;font-weight:800;color:#555;user-select:text;display:inline-flex;gap:8px;align-items:center}
+  .rescard .rc-foldtel{font-weight:700;color:#1f5d99;letter-spacing:.3px}
+  .rescard.rcx-open .rc-foldcust{display:none}
   .rescard.rcdone:not(#rcx) .rc-top .rc-fold{margin-left:auto;background:#fff !important;border:1.5px solid #C9C5C7;border-radius:10px;padding:2px 10px;font-family:inherit;font-weight:800;font-size:12px;color:#555;cursor:pointer}
 </style>`);
