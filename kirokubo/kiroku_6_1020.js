@@ -29,7 +29,7 @@ function rcAllOpen(){ try{ return localStorage.getItem("kbRcAllOpen") === "1"; }
 // 「全部開く／全部閉じる」ボタン（その日の予約ぜんぶ。ひとつずつ開け閉めもそのまま）2026/11/5
 function rcAllOpenToggle(on){ try{ localStorage.removeItem("kbRcAllOpen"); }catch(e){} if(on) rows.forEach(r => rcOpen.add(r.id)); else rcOpen.clear(); renderList(); }
 // 📞 フィルターの電話番号：この日の予約のお客さんの番号に、入れた数字が入っていれば出す（一部でもOK）。押すとその予約へ
-// 2026/11/7 店長：今日（営業日）から1週間（7日後まで）の予約も探す。見ている日の予約もいっしょに
+// 2026/11/7 店長：今日（営業日）から1週間の予約も探す → 12/25 店長：前後1か月（31日前〜31日後）。見ている日の予約もいっしょに
 let telSeq = 0, telTimer = null;
 function telFind(){
   const el = $("telResult"); if(!el) return;
@@ -40,9 +40,9 @@ function telFind(){
   clearTimeout(telTimer);
   const seq = ++telSeq;
   telTimer = setTimeout(async () => {
-    const from = KB.realBizDateOf(), to = addDays(from, 7);
+    const from = addDays(KB.realBizDateOf(), -31), to = addDays(KB.realBizDateOf(), 31);   // 12/25 店長：前後1か月（前は今日から1週間）
     let more = [];
-    try{ more = q(await sb.from("kb_reservations").select("id,biz_date,start_at,cast_id,status,kb_customers!inner(name,phone,ng)").gte("biz_date", from).lte("biz_date", to).eq("deleted", false).like("kb_customers.phone", "%" + d + "%").order("biz_date").order("start_at").limit(50)) || []; }catch(e){ more = []; }
+    try{ more = q(await sb.from("kb_reservations").select("id,biz_date,start_at,cast_id,status,kb_customers!inner(name,phone,ng)").gte("biz_date", from).lte("biz_date", to).eq("deleted", false).like("kb_customers.phone", "%" + d + "%").order("biz_date").order("start_at").limit(200)) || []; }catch(e){ more = []; }
     if(seq !== telSeq) return;
     const seen = new Set(local.map(r => r.id));
     paintTel(d, local.concat(more.filter(r => !seen.has(r.id))), false);
@@ -53,8 +53,8 @@ function paintTel(d, hit, loading){
   hit = hit.slice().sort((a, b) => String(a.biz_date).localeCompare(String(b.biz_date)) || String(a.start_at).localeCompare(String(b.start_at)));
   const dl = bd => { const x = new Date(bd + "T12:00:00Z"); return `${x.getUTCMonth() + 1}/${x.getUTCDate()}(${DOW[x.getUTCDay()]})`; };
   el.innerHTML = (hit.length ? `<div class="l4list">${hit.map(r => `<button type="button" class="l4" onclick="jumpToRes(${r.id},'${r.biz_date}')">${r.kb_customers.ng ? "⚠️" : ""}<b>${esc(r.kb_customers.name || "名前なし")}</b> <small>${esc(r.kb_customers.phone || "")}　<b>${esc(dl(r.biz_date))}</b> ${r.start_at ? hm(r.start_at) : "時間未定"} ${esc(castName(r.cast_id))}${["cancel", "tobi", "flowed"].includes(r.status) ? "（" + esc(STATUS[r.status]) + "）" : ""}</small></button>`).join("")}</div>`
-    : loading ? "" : `<div class="hint2">今日から1週間の予約（と、見ている日の予約）に、${esc(d)} が入った電話番号のお客さんはいません</div>`)
-    + (loading ? `<div class="hint2">🔎 今日から1週間の予約も探しています…</div>` : `<div class="hint2">今日から1週間（${esc(dl(KB.realBizDateOf()))}〜${esc(dl(addDays(KB.realBizDateOf(), 7)))}）の予約から探しました</div>`);
+    : loading ? "" : `<div class="hint2">前後1か月の予約（と、見ている日の予約）に、${esc(d)} が入った電話番号のお客さんはいません</div>`)
+    + (loading ? `<div class="hint2">🔎 前後1か月の予約も探しています…</div>` : `<div class="hint2">前後1か月（${esc(dl(addDays(KB.realBizDateOf(), -31)))}〜${esc(dl(addDays(KB.realBizDateOf(), 31)))}）の予約から探しました</div>`);
 }
 { const __ldTel = loadDay; loadDay = async function(){ const r = await __ldTel.apply(this, arguments); telFind(); return r; }; }   // 日を変えたら探しなおす
 // 🧾 料金の内訳：筆算のように（名前は左・金額は右にそろえる・OPは1つずつ・総額の上に線）2026/11/27 店長（確認電話で読みあげやすく）
