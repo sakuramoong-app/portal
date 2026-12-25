@@ -36,7 +36,7 @@ function hnListPaint(){
   bg.innerHTML = `<div class="modal" style="max-width:640px"><button class="x" onclick="$('hnBg').remove()">×</button>
     <h2>📩 ヘブンネット予約（サクラムーン）<span style="color:#C0392B"> 🧪テスト中</span></h2>
     <div class="hnerr" style="margin:6px 0">🧪 いまテスト中です。店長以外は使わないでください（ヘブンの予約は、今までどおりヘブンの画面でやってください）</div>
-    <div class="hint">ロボットが5分ごとにヘブンを見て、新しい予約をここに出します。「受付に入れる」→ 中身を確認して登録 → 返信の文の下の「💬 ヘブンでチャットを送る」→ お客さんから返事が来たら「✔ 確定」</div>
+    <div class="hint">ロボットが5分ごとにヘブンを見て、新しい予約をここに出します。ヘブンの方で確定・キャンセルになったもの、日時から1日すぎたものは、自動で一覧から消えます（1回に10件ずつ見なおします）。「受付に入れる」→ 中身を確認して登録 → 返信の文の下の「💬 ヘブンでチャットを送る」→ お客さんから返事が来たら「✔ 確定」</div>
     <div style="display:flex;gap:6px;margin:8px 0"><button type="button" class="btn btn-ghost btn-sm" onclick="hnPollNow()">🔄 今すぐヘブンを見る</button></div>
     <div class="hnlist">${HN_ROWS.length ? HN_ROWS.map(hnRowHtml).join("") : "新しい予約はありません。"}</div>
     <div style="margin-top:12px;border-top:1px dashed #ccc;padding-top:8px"><button type="button" class="btn btn-ghost btn-sm" onclick="hnImapPing()">✉ ためし：ロボットがメールのサーバーにつなげるか</button><div id="hnImapRes" class="hint"></div></div></div>`;
@@ -87,7 +87,7 @@ async function hnSkip(id){
 async function hnPollNow(){
   if(HN_BUSY) return; HN_BUSY = true; toast("ヘブンを見ています…（30秒くらい）");
   try{ const { data, error } = await sb.functions.invoke("hp-shift-sync", { body: { action: "hn_poll", by: KB.operatorName() } });
-    const r = data || {}; toast(error ? "❌ " + error.message : r.ok === false ? "❌ " + (r.error || (r.errors || []).join(" / ")) : `✅ 見ました（新しい予約 ${(r.added || []).length}件）`); }
+    const r = data || {}; toast(error ? "❌ " + error.message : r.ok === false ? "❌ " + (r.error || (r.errors || []).join(" / ")) : `✅ 見ました（新しい予約 ${(r.added || []).length}件${r.sweep && r.sweep.closed && r.sweep.closed.length ? "・ヘブンで終わっていた " + r.sweep.closed.length + "件を一覧から消しました" : ""}）`); }
   catch(e){ toast("❌ " + (e.message || e)); }
   HN_BUSY = false; await hnLoad();
 }
