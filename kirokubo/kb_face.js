@@ -21,7 +21,7 @@
   function src(c, store){
     if(!c || !c.stores) return "";
     const keys = store ? [store].concat(ORDER.filter(k => k !== store)) : ORDER;
-    for(const k of keys){ const s = c.stores[k], no = s && Number(s.siteNo); if(no && SITE[k]) return `https://www.${SITE[k]}.com/galpic/gal180x240-${no}.jpg`; }
+    for(const k of keys){ const s = c.stores[k], no = s && Number(s.siteNo); if(no && SITE[k]) return `https://www.${SITE[k]}.com/galpic/gal180x240-${no}.jpg?d=${new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10).replace(/-/g, "")}`; }
     return "";
   }
   const nameOf = c => (c && (c.official_name || c.temp_name || c.shift_name)) || "";

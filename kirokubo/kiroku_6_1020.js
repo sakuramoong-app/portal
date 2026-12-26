@@ -687,7 +687,7 @@ function resCard(r, i){
   const c = r.kb_customers || {}, ed = KB.CAN_EDIT, cx = ["cancel", "tobi", "flowed"].includes(r.status);
   // キャストの枠の中の何番目の予約か：予約①〜⑥（色も6色。7件目からは色をくり返す）2026/11/4
   const no = Number.isInteger(i) ? i : null, noTxt = no == null ? "" : "予約" + ("①②③④⑤⑥⑦⑧⑨⑩"[no] || "(" + (no + 1) + ")");
-  const prices = M.prices.filter(p=>p.store_key === r.store_key);
+  const prices = M.prices.filter(p=>p.store_key === r.store_key && (typeof ccOk !== "function" || ccOk(p, r.cast_id)));   // ⭐ ほかの子の専用コースは出さない（12/27）
   const stSel = ed
     ? `<select class="stsel st ${r.status}" onchange="quickStatus(${r.id},this.value)">${stOpts(r)}</select>`
     : `<span class="st ${r.status}">${STATUS[r.status] || r.status}</span>`;

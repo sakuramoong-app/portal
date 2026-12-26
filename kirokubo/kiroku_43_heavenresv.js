@@ -11,9 +11,10 @@ async function hnLoad(){
   catch(e){ console.warn("hnLoad", e); }
   hnPaint();
 }
-function hnWhen(v){ const m = String(v || "").match(/(\d{4})\D(\d{1,2})\D(\d{1,2})\D+(\d{1,2}):(\d{2})/); return m ? { year: +m[1], month: +m[2], date: +m[3], hh: +m[4], mm: +m[5] } : null; }
+function hnWhen(v, day){ if(!/\d{4}\D\d{1,2}\D\d{1,2}/.test(String(v || "")) && /^\s*\d{1,2}:\d{2}/.test(String(v || "")) && day) v = String(day) + " " + String(v).trim();   // 12/27：ヘブンが「15:00」だけ → 日付は shop_date
+  const m = String(v || "").match(/(\d{4})\D(\d{1,2})\D(\d{1,2})\D+(\d{1,2}):(\d{2})/); return m ? { year: +m[1], month: +m[2], date: +m[3], hh: +m[4], mm: +m[5] } : null; }
 function hnHm(iso){ const t = new Date(Date.parse(iso) + 9 * 3600e3); return isNaN(t) ? "" : `${t.getUTCMonth() + 1}/${t.getUTCDate()} ${String(t.getUTCHours()).padStart(2, "0")}:${String(t.getUTCMinutes()).padStart(2, "0")}`; }
-function hnWhenText(d){ const w = hnWhen(d.reservation_start_datetime); return w ? `${w.month}/${w.date} ${String(w.hh).padStart(2, "0")}:${String(w.mm).padStart(2, "0")}` : "（日時？）"; }
+function hnWhenText(d, day){ const w = hnWhen(d.reservation_start_datetime, day || d.reservation_date); return w ? `${w.month}/${w.date} ${String(w.hh).padStart(2, "0")}:${String(w.mm).padStart(2, "0")}` : "（日時？）"; }
 function hnPaint(){
   let b = $("hnFab");
   const n = HN_ROWS.length;
@@ -46,7 +47,7 @@ function hnRowHtml(r){
   const ng = d.ngCustomerFlg || d.ourNgCustomerFlg;
   const did = [res.chat && "💬 チャット済", res.lana && "🐰 ラナ登録済", res.replied && !res.fix && `<b style="color:#1E7A3C">💬 お客さんから返事が来ました（${hnHm(res.replied.at)}）</b>`, res.fix && "✔ 確定済"].filter(Boolean).join("・");
   return `<div class="hnrow${r.status === "error" ? " err" : ""}">
-    <div class="hnh"><b>${esc(hnWhenText(d))}</b>　${esc(d.girl_name || "")}　${esc(String(d.course_basic_time || ""))}分　<span class="hnst">${HN_ST[r.status] || r.status}</span></div>
+    <div class="hnh"><b>${esc(hnWhenText(d, r.shop_date))}</b>　${esc(d.girl_name || "")}　${esc(String(d.course_basic_time || ""))}分　<span class="hnst">${HN_ST[r.status] || r.status}</span></div>
     <div class="hns">${esc(d.customer_name || "")} 様${d.price_list_name ? "・" + esc(d.price_list_name) : ""}${ng ? `　<b style="color:#c0392b">🚫 NG顧客</b>` : ""}</div>
     ${did ? `<div class="hns">${did}</div>` : ""}
     ${res.error || res.lanaError ? `<div class="hnerr">⚠️ ${esc(res.error || res.lanaError)}</div>` : ""}
@@ -56,7 +57,7 @@ function hnRowHtml(r){
 }
 // ヘブンの予約の中身 → メールを貼ったときと同じ形（mailApply にわたす）
 function hnToMail(r){
-  const d = r.detail || {}, w = hnWhen(d.reservation_start_datetime) || {};
+  const d = r.detail || {}, w = hnWhen(d.reservation_start_datetime, r.shop_date || d.reservation_date) || {};
   const o = { src: "heaven", media: "heaven_net", opts: typeof mailOptList === "function" ? mailOptList(String(d.reservOptionString || "")) : [] };
   Object.assign(o, w);
   o.store = d.shop_name || "サクラムーン"; o.storeKey = "sakuramoon";
@@ -105,7 +106,7 @@ function hnBarPaint(){
     : !res.fix ? `<button type="button" class="btn btn-primary" style="background:#1E7A3C" onclick="hnReply('fix')" ${HN_BUSY ? "disabled" : ""}>✔ お客さんから返事が来た → ヘブンで確定</button>
        <div class="hint">ヘブンのチャットでお客さんの返事を見てから押してください。ヘブンの予約を「確定」にします${res.lana ? "" : "（ラナの登録もやりなおします）"}</div>`
     : `<div class="hns">✅ ぜんぶ終わりました</div>`;
-  bar.innerHTML = `<div class="hnbar-h"><span style="color:#C0392B">🧪テスト中（店長以外は使わないでください）</span> 📩 ヘブンネット予約（${esc(hnWhenText(d))} ${esc(d.girl_name || "")}）</div>${btn}
+  bar.innerHTML = `<div class="hnbar-h"><span style="color:#C0392B">🧪テスト中（店長以外は使わないでください）</span> 📩 ヘブンネット予約（${esc(hnWhenText(d, HN_CUR.shop_date))} ${esc(d.girl_name || "")}）</div>${btn}
     ${did ? `<div class="hns">${did}</div>` : ""}${res.error || res.lanaError ? `<div class="hnerr">⚠️ ${esc(res.error || res.lanaError)}</div>` : ""}`;
 }
 async function hnReply(mode, id){

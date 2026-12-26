@@ -329,7 +329,7 @@ function dmProfUrl(d){ const site = DUMMY_SITE[d && d.store_key], no = d && Numb
 function dmPhoto(d, w){
   const site = DUMMY_SITE[d && d.store_key], no = d && Number(d.hp_no);
   if(!site || !no) return "";
-  return `<a href="https://www.${site}.com/gal/gal-${no}.html" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="flex:none;line-height:0"><img src="https://www.${site}.com/galpic/gal180x240-${no}.jpg" alt="" loading="lazy" onerror="this.parentNode.remove()" style="width:${w}px;height:${Math.round(w * 4 / 3)}px;object-fit:cover;border-radius:8px;background:#eee"></a>`;
+  return `<a href="https://www.${site}.com/gal/gal-${no}.html" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="flex:none;line-height:0"><img src="https://www.${site}.com/galpic/gal180x240-${no}.jpg?d=${new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10).replace(/-/g, "")}" alt="" loading="lazy" onerror="this.parentNode.remove()" style="width:${w}px;height:${Math.round(w * 4 / 3)}px;object-fit:cover;border-radius:8px;background:#eee"></a>`;
 }
 // 近さ（100 がいちばん近い）。比べられるものがなければ null
 // 見た目のタグ（SQL 157。ダミー名は kb_dummy_names.look、キャストは master_casts.look）
