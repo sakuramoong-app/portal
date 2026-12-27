@@ -1530,7 +1530,8 @@ function buildMsg(c){
   // 🎟 割引があるときは、金額と理由を【料金総額】（または【お支払い】）の下に1行（2026/11/19 店長）
   if(c.discount > 0){
     const dn = ($("f_discnote") && $("f_discnote").value.trim()) || "";
-    const line = `【割引】${yen0(c.discount)}円引き${dn ? "（" + dn + "）" : ""}`;
+    // 12/28 店長：キャストには金額を出さない（料金総額だけもらえばいい）。理由だけ「〇〇のため割引適用」
+    const line = dn ? `【割引】${dn}${/(ため|為|から)$/.test(dn) ? "" : "のため"}割引適用` : "【割引】割引適用";
     msg = /^【(料金総額|お支払い)】.*$/m.test(msg) ? msg.replace(/^【(料金総額|お支払い)】.*$/m, m => m + "\n" + line) : msg + "\n" + line;
   }
   $("msg").value = msg;
