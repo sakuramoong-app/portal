@@ -41,7 +41,7 @@ function ccStar(){
    ・kb_settings の cast_disc ＝ { キャストID: { label, store, rate, back_rate, floor } }（SQL 1107）
    ・その子の専用コースを選んだときだけ、割引のところに ☑ が出る
    ・☑ すると：（専用コースの料金＋指名料）の rate（20%）を割引に入れる。オプション・交通費・延長は割引しない
-   ・コースのバック：割引したあとの料金 × back_rate（60%）、floor 円未満は切り捨て（本指名でも同じ） */
+   ・料金は price_ceil 円単位に繰り上げ。コースのバック：（繰り上げる前の）割引した額 × back_rate（60%）、floor 円未満は切り捨て（本指名でも同じ） */
 const CD_OF = cid => (cid && ((M.set || {}).cast_disc || {})[cid]) || null;
 function cdNow(){
   const cid = $("f_cast") && $("f_cast").value, st = $("f_store") && $("f_store").value, co = $("f_course") && $("f_course").value;
@@ -80,12 +80,13 @@ function cdPaint(){
     const cb = $("f_cdisc"), d = cb && cb.checked ? cdNow() : null;
     let c = base.apply(this, arguments);
     if(!d) return c;
-    const full = c.price + c.nomination, off = Math.round(full * d.rate);
+    // 12/27 店長：リピ割の料金は 1,000円単位に繰り上げ（150分 41,600→42,000）、バックは割引の計算どおりの額×60%を 1,000円単位で切り捨て（24,960→24,000）
+    const full = c.price + c.nomination, net0 = full - Math.round(full * d.rate), pu = d.price_ceil || 1, off = full - Math.ceil(net0 / pu) * pu;
     if((Number($("f_discount").value) || 0) !== off){ $("f_discount").value = off; c = base.apply(this, arguments); }
-    const unit = d.floor || 100, back = Math.floor((full - off) * d.back_rate / unit) * unit;
+    const unit = d.floor || 100, back = Math.floor(net0 * d.back_rate / unit) * unit;
     c.courseBack = back; c.nomiBack = 0; c.backMissing = null;
     c.why = (c.why || []).filter(t => !/^コースのバック|^（うち本指名バック|^⚠️ バック表に/.test(t));
-    c.why.unshift(`${d.label}：${yen(full)} − ${yen(off)} ＝ ${yen(full - off)}／コースのバック ${Math.round(d.back_rate * 100)}%（${unit}円未満切り捨て）→ ${yen(back)}`);
+    c.why.unshift(`${d.label}：${yen(full)} − ${yen(off)} ＝ ${yen(full - off)}／コースのバック ${yen(net0)}×${Math.round(d.back_rate * 100)}%（${unit}円未満切り捨て）→ ${yen(back)}`);
     return c;
   };
   if(typeof recalc === "function"){ const rc = recalc; recalc = function(){ try{ cdPaint(); }catch(e){} return rc.apply(this, arguments); }; }
