@@ -78,3 +78,39 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   /* 顧客台帳の小窓は画面いっぱい */
   @media (max-width:700px){ #cwBg{padding:6px} #cwBg .modal{width:100%;height:calc(100vh - 12px);max-width:none;padding:8px} }
 </style>`);
+/* ☰ スマホの上のメニュー（12/29 店長：上のボタンの文字がほとんどかくれていた）
+   ・上の「シフトを読みなおす・説明・文字の大きさ・テンプレ・通知の設定・取りこぼし」は、スマホでは「☰ メニュー」1つに
+   ・押すと下から一覧（文字はぜんぶ見える）。ボタンは移動するだけ（PCでは もとの場所） */
+function mfMenuBox(){
+  let p = $("mfMenu");
+  if(!p){ p = document.createElement("div"); p.id = "mfMenu";
+    p.innerHTML = `<div class="mfbg" onclick="mfMenuHide()"></div><div class="mfbox"><div class="mfhd"><b>☰ メニュー</b><button type="button" onclick="mfMenuHide()">閉じる</button></div><div class="mfin" onclick="if(event.target.closest('button.hbtn,a'))setTimeout(mfMenuHide,50)"></div></div>`;
+    document.body.appendChild(p); }
+  return p;
+}
+function mfMenuShow(){ mfMenuPlace(); mfMenuBox().classList.add("show"); }
+function mfMenuHide(){ const p = $("mfMenu"); if(p) p.classList.remove("show"); }
+function mfMenuPlace(){
+  const g = $("hdrBtns"); if(!g) return;
+  mfMark(g, "hdr");
+  if(MF_ON()){
+    const inn = mfMenuBox().querySelector(".mfin"); if(g.parentNode !== inn) inn.appendChild(g);
+    const hd = document.querySelector("#mob .mhead");
+    if(hd && !$("mfMenuBtn")){ const b = document.createElement("button"); b.type = "button"; b.id = "mfMenuBtn"; b.textContent = "☰"; b.title = "メニュー"; b.onclick = mfMenuShow; hd.insertBefore(b, hd.firstChild); }
+  }else{ mfBack(g, "hdr"); mfMenuHide(); }
+}
+{ const __mr2 = mobRender; mobRender = function(){ const r = __mr2.apply(this, arguments); try{ mfMenuPlace(); }catch(e){} return r; }; }
+if(typeof MOB_Q !== "undefined" && MOB_Q.addEventListener) MOB_Q.addEventListener("change", () => setTimeout(mfMenuPlace, 60));
+setTimeout(mfMenuPlace, 1000); setTimeout(mfMenuPlace, 2500);
+document.head.insertAdjacentHTML("beforeend", `<style>
+  #mfMenu{display:none} #mfMenu.show{display:block}
+  #mfMenu .mfbg{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:990}
+  #mfMenu .mfbox{position:fixed;left:0;right:0;bottom:0;max-height:80vh;z-index:991;background:#fff;border-radius:18px 18px 0 0;box-shadow:0 -8px 26px rgba(0,0,0,.25);display:flex;flex-direction:column;color:#5C4B4F}
+  #mfMenu .mfhd{display:flex;align-items:center;padding:12px 14px 8px;font-size:16px;border-bottom:1px solid #F0E6EA}
+  #mfMenu .mfhd button{margin-left:auto;font-family:inherit;font-weight:900;font-size:14px;border:none;background:#E5638C;color:#fff;border-radius:99px;padding:8px 14px}
+  #mfMenu .mfin{overflow:auto;padding:12px 14px 28px}
+  #mfMenu #hdrBtns{display:flex !important;flex-direction:column;gap:8px;position:static !important;margin:0 !important;width:auto !important}
+  #mfMenu #hdrBtns > *{width:100% !important;max-width:none !important;box-sizing:border-box;white-space:normal !important;overflow:visible !important;text-overflow:clip !important;font-size:15px !important;min-height:46px;justify-content:center;text-align:center}
+  #mfMenuBtn{font-family:inherit;font-size:20px;font-weight:900;width:38px;height:38px;border-radius:10px;border:1.5px solid #FFC2D1;background:#fff;color:#E5638C;cursor:pointer;flex:0 0 auto}
+  html.kb-dark #mfMenu .mfbox{background:#24242A;color:#EEE} html.kb-dark #mfMenuBtn{background:#2C2C33;border-color:#555}
+</style>`);
