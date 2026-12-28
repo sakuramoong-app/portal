@@ -9,6 +9,9 @@ const DA = { biz: "", posts: [], asks: [], ok: false, at: 0, form: {} };
 const DA_KINDS = [["open", "📷 公開日記"], ["limit", "💗 マイガール限定"], ["movie", "🎬 動画日記"]];
 const DA_SLOTS = [13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28];   // 終わりの時刻（24＝0時 … 28＝4時）
 const daStartOf = e => e === 13 ? 11 : e - 1;
+// 営業時間にあわせる（12/29 店長）：さいごに見るのは「おわりの1時間前」。月曜は22時まで → 20〜21時を21時に。ふだんは翌5時まで → 3〜4時を4時に
+const daClose = biz => { const C = typeof AUTOTEA_CLOSE !== "undefined" ? AUTOTEA_CLOSE : { mon: 22, other: 29 }; return daBase(biz).getDay() === 1 ? C.mon : C.other; };
+const daSlots = biz => DA_SLOTS.filter(e => e <= daClose(biz) - 1);
 const daHm = h => (h % 24) + ":00";
 const daLabel = e => daHm(daStartOf(e)) + "〜" + daHm(e);
 function daBase(biz){ const [y, m, d] = String(biz).split("-").map(Number); return new Date(y, m - 1, d); }
@@ -34,7 +37,7 @@ const daDone = e => DA.asks.some(a => a.slot === e);
 function daDue(now){
   if(!DA.ok || DA.biz !== KB.bizDateOf()) return [];
   now = now || new Date();
-  return DA_SLOTS.filter(e => daAt(DA.biz, e).getTime() + 12 * 60000 <= now.getTime() && !daDone(e) && daCount(e) === 0);
+  return daSlots(DA.biz).filter(e => daAt(DA.biz, e).getTime() + 12 * 60000 <= now.getTime() && !daDone(e) && daCount(e) === 0);
 }
 // 待機中の子（サクラにいる子）・ほかの出勤中の子
 function daCasts(){
@@ -43,7 +46,7 @@ function daCasts(){
   tlRows().forEach(x => {
     if(!x.c || !(x.c.stores && x.c.stores.sakuramoon)) return;
     let st = ""; try{ st = boardState(x); }catch(e){}
-    const o = { id: x.c.id, name: typeof castLabel === "function" ? castLabel(x) : (x.c.name || x.c.official_name || "") };
+    const o = { id: x.c.id, name: typeof castLabel === "function" ? castLabel(x) : (x.c.name || x.c.official_name || ""), hv: (x.c.stores.sakuramoon.name || x.c.official_name || x.c.temp_name || "") };   // hv＝ヘブン（サクラ）での名前（集計で日記と照らす）
     if(st === "wait") wait.push(o); else if(st === "work" || st === "before" || st === "start") other.push(Object.assign(o, { st }));
   });
   return { wait, other };
@@ -102,7 +105,7 @@ async function daSave(e){
   const picks = Object.entries(F).filter(([, l]) => l.length);
   if(!picks.length){ alert("声をかけた子の「公開日記／マイガール限定／動画日記」を押してください。\n待機中の子がいないときは「待機中の子がいない」を押してください"); return; }
   const me = KB.operatorName() || "", memo = ($("daMemo") ? $("daMemo").value : "").trim();
-  const rows = picks.map(([cid, l]) => ({ biz_date: DA.biz, slot: e, cast_id: cid, cast_name: ((all.find(o => o.id === cid) || {}).name) || "", kinds: l.slice(), result: "ask", memo, staff: me }));
+  const rows = picks.map(([cid, l]) => ({ biz_date: DA.biz, slot: e, cast_id: cid, cast_name: (((o => o ? (o.hv || o.name) : "")(all.find(o => o.id === cid))) || ""), kinds: l.slice(), result: "ask", memo, staff: me }));
   try{ q(await sb.from("kb_diary_ask").insert(rows)); DA.asks.push(...rows); delete DA.form[e]; toast(`📷 声かけを記録しました（${rows.length}人）`); $("daBg").classList.remove("show"); }
   catch(x){ toast("保存できませんでした：" + (x.message || x)); }
   ncPaint();
