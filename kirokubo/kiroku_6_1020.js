@@ -31,8 +31,8 @@ function rcAllOpenToggle(on){ try{ localStorage.removeItem("kbRcAllOpen"); }catc
 // 📞 フィルターの電話番号：この日の予約のお客さんの番号に、入れた数字が入っていれば出す（一部でもOK）。押すとその予約へ
 // 2026/11/7 店長：今日（営業日）から1週間の予約も探す → 12/25 店長：前後1か月（31日前〜31日後）。見ている日の予約もいっしょに
 let telSeq = 0, telTimer = null;
-// 12/29 店長：探す範囲を選べる（前後1週間／前後1か月／期間指定）。ふだんは前後1か月（ページを開きなおすと前後1か月にもどる）
-let telRng = "m1", telFrom = "", telTo = "";
+// 12/29 店長：探す範囲を選べる（前後1週間／前後1か月／期間指定）。ふだんは前後1週間（ページを開きなおすと前後1週間にもどる）
+let telRng = "w1", telFrom = "", telTo = "";
 function telRange(){
   const t = KB.realBizDateOf();
   if(telRng === "w1") return { from: addDays(t, -7), to: addDays(t, 7), label: "前後1週間" };
