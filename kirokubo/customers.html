@@ -101,7 +101,10 @@
   /* 12/29 店長：受付から（小窓・別タブ）開いたときは左の一覧をかくして横いっぱい。「🔎 ほかのお客さんを探す」でまた出る */
   body.only1 .cols{grid-template-columns:1fr} body.only1 .cols>div:first-child{display:none}
   #only1Bar{display:none} body.only1 #only1Bar{display:flex;gap:8px;align-items:center;margin:0 0 8px}
+  /* 12/29：受付の小窓（iframe）の中では ☀ダークモード・ポータルのボタンは出さない（小窓の外のものと重なるので） */
+  html.inframe #kbDarkBtn, html.inframe a[title="ポータルに戻る"]{display:none !important}
 </style>
+<script>if(window.self !== window.top) document.documentElement.classList.add("inframe");</script>
 </head>
 <body>
 <div class="wrap wide">

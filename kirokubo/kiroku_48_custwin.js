@@ -3,6 +3,8 @@
    ・小窓＝記録簿の上に顧客台帳（customers.html?id=…）をそのまま出す。小窓の中にも「↗ 別タブで開く」
    ・あとから出てくるリンク（お客さんのカード・同じ番号の人・通知など）も、見つけしだい2つのボタンにする */
 document.head.insertAdjacentHTML("beforeend", `<style>
+  /* 12/29：顧客台帳の小窓を開いているあいだは、記録簿の ⬆・入力中・ヘブン予約・ダークモードのボタンをかくす（小窓の中の ⬆ だけ） */
+  body:has(#cwBg.show) #toTopBtn, body:has(#cwBg.show) #liveBar, body:has(#cwBg.show) .hnfab, body:has(#cwBg.show) #kbDarkBtn{display:none !important}
   .cwPair{display:inline-flex;flex-wrap:wrap;align-items:center;gap:5px;margin-right:10px}
   .cwPair .cwL{font-weight:800;color:var(--pink-deep,#C2185B);font-size:13px}
   .cwPair button{font-family:inherit;font-size:12.5px;font-weight:900;border-radius:10px;padding:4px 10px;cursor:pointer;white-space:nowrap;border:1.5px solid #6E5BD6}
