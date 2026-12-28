@@ -153,3 +153,42 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   body.mob #mobBody .madd{display:none}
   body.mob #mob #mfAdd{display:block;margin:6px 0 2px;padding:8px;font-size:15px}
 </style>`);
+/* 12/29（3回目）店長：
+   ・受付を開いているとき、左下の「✏️ 入力中」「📥 ヘブン予約」が下の登録バーにかさなって押せなかった → スマホで受付中はかくす（閉じたらまた出る）。⬆ は登録バーの上へ
+   ・📸 スクショ：スマホは「コピーしました」と出ても貼れないことがある → スマホでは画像の小窓を出して「📤 LINEなどに送る」「💾 保存」を選べる（画像を長押ししてコピーもできる） */
+document.head.insertAdjacentHTML("beforeend", `<style>
+  body.mob:has(#formBg.show) #liveBar, body.mob:has(#formBg.show) .hnfab{display:none !important}
+  body.mob:has(#formBg.show) #toTopBtn{bottom:118px}
+  #mfShot{position:fixed;inset:0;z-index:1200;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:12px}
+  #mfShot .bx{background:#fff;color:#5C4B4F;border-radius:16px;max-width:520px;width:100%;max-height:92vh;display:flex;flex-direction:column;gap:8px;padding:12px}
+  #mfShot img{max-width:100%;max-height:58vh;object-fit:contain;border:1px solid #eee;border-radius:8px;align-self:center}
+  #mfShot .bt{display:flex;gap:8px;flex-wrap:wrap} #mfShot .bt button{flex:1 1 30%;font-family:inherit;font-weight:900;font-size:15px;border:none;border-radius:99px;padding:10px 8px;background:#E5638C;color:#fff}
+  #mfShot .bt button.sub{background:#eee;color:#5C4B4F}
+  html.kb-dark #mfShot .bx{background:#24242A;color:#EEE}
+</style>`);
+function mfShotShow(blob){
+  const old = $("mfShot"); if(old) old.remove();
+  const url = URL.createObjectURL(blob), name = "kiroku_" + (KB.bizDateOf ? KB.bizDateOf() : "") + ".png";
+  const file = new File([blob], name, { type: "image/png" });
+  const d = document.createElement("div"); d.id = "mfShot";
+  d.innerHTML = `<div class="bx"><b>📸 スクショができました</b><small>スマホでは「📤 LINEなどに送る」から送ってください（画像を長押ししてコピーもできます）</small><img src="${url}" alt=""><div class="bt">${navigator.canShare && navigator.canShare({ files: [file] }) ? `<button type="button" data-a="share">📤 LINEなどに送る</button>` : ""}<button type="button" data-a="save">💾 保存</button><button type="button" class="sub" data-a="close">閉じる</button></div></div>`;
+  d.onclick = async ev => {
+    const a = ev.target.dataset && ev.target.dataset.a;
+    if(ev.target === d || a === "close"){ d.remove(); URL.revokeObjectURL(url); return; }
+    if(a === "share"){ try{ await navigator.share({ files: [file] }); }catch(e){} }
+    if(a === "save"){ const l = document.createElement("a"); l.href = url; l.download = name; l.click(); toast("💾 画像を保存しました"); }
+  };
+  document.body.appendChild(d);
+  setTimeout(() => { const t = $("kbToast"); if(t && /コピーしました/.test(t.textContent)) t.textContent = "📸 下の「📤 送る」か「💾 保存」を選んでください"; }, 0);
+}
+if(navigator.clipboard && navigator.clipboard.write){
+  const __cw = navigator.clipboard.write.bind(navigator.clipboard);
+  try{ Object.defineProperty(navigator.clipboard, "write", { configurable: true, writable: true, value: async function(items){
+    try{
+      if(MF_ON() && items && items.length === 1 && items[0].types && items[0].types.length === 1 && items[0].types[0] === "image/png"){
+        const b = await items[0].getType("image/png"); mfShotShow(b); return;
+      }
+    }catch(e){}
+    return __cw(items);
+  } }); }catch(e){}
+}
