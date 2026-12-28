@@ -31,6 +31,24 @@ function rcAllOpenToggle(on){ try{ localStorage.removeItem("kbRcAllOpen"); }catc
 // 📞 フィルターの電話番号：この日の予約のお客さんの番号に、入れた数字が入っていれば出す（一部でもOK）。押すとその予約へ
 // 2026/11/7 店長：今日（営業日）から1週間の予約も探す → 12/25 店長：前後1か月（31日前〜31日後）。見ている日の予約もいっしょに
 let telSeq = 0, telTimer = null;
+// 12/29 店長：探す範囲を選べる（前後1週間／前後1か月／期間指定）。ふだんは前後1か月（ページを開きなおすと前後1か月にもどる）
+let telRng = "m1", telFrom = "", telTo = "";
+function telRange(){
+  const t = KB.realBizDateOf();
+  if(telRng === "w1") return { from: addDays(t, -7), to: addDays(t, 7), label: "前後1週間" };
+  if(telRng === "c"){ let f = telFrom || addDays(t, -31), e = telTo || addDays(t, 31); if(f > e){ const x = f; f = e; e = x; } return { from: f, to: e, label: "期間指定" }; }
+  return { from: addDays(t, -31), to: addDays(t, 31), label: "前後1か月" };
+}
+function telSetRng(k){ if(k === "c" && !telFrom){ const t = KB.realBizDateOf(); telFrom = addDays(t, -31); telTo = addDays(t, 31); } telRng = k; telFind(); }
+function telSetDate(w, v){ if(!/^\d{4}-\d{2}-\d{2}$/.test(v)) return; if(w === "from") telFrom = v; else telTo = v; telFind(); }
+function telRngBar(){
+  const b = (k, l) => `<button type="button" class="telrb${telRng === k ? " on" : ""}" onclick="telSetRng('${k}')">${l}</button>`;
+  const R = telRange();
+  return `<div class="telrng"><span>🔎 探す範囲</span>${b("w1", "前後1週間")}${b("m1", "前後1か月")}${b("c", "期間指定")}${telRng === "c" ? `<input type="date" value="${R.from}" onchange="telSetDate('from',this.value)"> 〜 <input type="date" value="${R.to}" onchange="telSetDate('to',this.value)">` : ""}</div>`;
+}
+document.head.insertAdjacentHTML("beforeend", `<style>.telrng{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:4px 0;font-size:12.5px;font-weight:800}
+  .telrb{font-family:inherit;font-size:12.5px;font-weight:800;border:1.5px solid var(--line,#F3D6E0);background:#fff;border-radius:99px;padding:3px 10px;cursor:pointer;color:inherit}
+  .telrb.on{background:#E5638C;border-color:#E5638C;color:#fff} .telrng input[type=date]{font-family:inherit;font-size:13px;padding:2px 6px;border:1.5px solid var(--line,#F3D6E0);border-radius:8px}</style>`);
 function telFind(){
   const el = $("telResult"); if(!el) return;
   const d = digits($("s_tel").value);
@@ -40,7 +58,7 @@ function telFind(){
   clearTimeout(telTimer);
   const seq = ++telSeq;
   telTimer = setTimeout(async () => {
-    const from = addDays(KB.realBizDateOf(), -31), to = addDays(KB.realBizDateOf(), 31);   // 12/25 店長：前後1か月（前は今日から1週間）
+    const { from, to } = telRange();   // 12/25 店長：前後1か月（前は今日から1週間）→ 12/29 店長：範囲を選べる
     let more = [];
     try{ more = q(await sb.from("kb_reservations").select("id,biz_date,start_at,cast_id,status,kb_customers!inner(name,phone,ng)").gte("biz_date", from).lte("biz_date", to).eq("deleted", false).like("kb_customers.phone", "%" + d + "%").order("biz_date").order("start_at").limit(200)) || []; }catch(e){ more = []; }
     if(seq !== telSeq) return;
@@ -52,9 +70,10 @@ function paintTel(d, hit, loading){
   const el = $("telResult"); if(!el) return;
   hit = hit.slice().sort((a, b) => String(a.biz_date).localeCompare(String(b.biz_date)) || String(a.start_at).localeCompare(String(b.start_at)));
   const dl = bd => { const x = new Date(bd + "T12:00:00Z"); return `${x.getUTCMonth() + 1}/${x.getUTCDate()}(${DOW[x.getUTCDay()]})`; };
-  el.innerHTML = (hit.length ? `<div class="l4list">${hit.map(r => `<button type="button" class="l4" onclick="jumpToRes(${r.id},'${r.biz_date}')">${r.kb_customers.ng ? "⚠️" : ""}<b>${esc(r.kb_customers.name || "名前なし")}</b> <small>${esc(r.kb_customers.phone || "")}　<b>${esc(dl(r.biz_date))}</b> ${r.start_at ? hm(r.start_at) : "時間未定"} ${esc(castName(r.cast_id))}${["cancel", "tobi", "flowed"].includes(r.status) ? "（" + esc(STATUS[r.status]) + "）" : ""}</small></button>`).join("")}</div>`
-    : loading ? "" : `<div class="hint2">前後1か月の予約（と、見ている日の予約）に、${esc(d)} が入った電話番号のお客さんはいません</div>`)
-    + (loading ? `<div class="hint2">🔎 前後1か月の予約も探しています…</div>` : `<div class="hint2">前後1か月（${esc(dl(addDays(KB.realBizDateOf(), -31)))}〜${esc(dl(addDays(KB.realBizDateOf(), 31)))}）の予約から探しました</div>`);
+  const R = telRange(), rl = R.label === "期間指定" ? "指定した期間" : R.label;
+  el.innerHTML = telRngBar() + (hit.length ? `<div class="l4list">${hit.map(r => `<button type="button" class="l4" onclick="jumpToRes(${r.id},'${r.biz_date}')">${r.kb_customers.ng ? "⚠️" : ""}<b>${esc(r.kb_customers.name || "名前なし")}</b> <small>${esc(r.kb_customers.phone || "")}　<b>${esc(dl(r.biz_date))}</b> ${r.start_at ? hm(r.start_at) : "時間未定"} ${esc(castName(r.cast_id))}${["cancel", "tobi", "flowed"].includes(r.status) ? "（" + esc(STATUS[r.status]) + "）" : ""}</small></button>`).join("")}</div>`
+    : loading ? "" : `<div class="hint2">${rl}の予約（と、見ている日の予約）に、${esc(d)} が入った電話番号のお客さんはいません</div>`)
+    + (loading ? `<div class="hint2">🔎 ${rl}の予約も探しています…</div>` : `<div class="hint2">${rl}（${esc(dl(R.from))}〜${esc(dl(R.to))}）の予約から探しました${hit.length >= 200 ? "（多いので200件まで）" : ""}</div>`);
 }
 { const __ldTel = loadDay; loadDay = async function(){ const r = await __ldTel.apply(this, arguments); telFind(); return r; }; }   // 日を変えたら探しなおす
 // 🧾 料金の内訳：筆算のように（名前は左・金額は右にそろえる・OPは1つずつ・総額の上に線）2026/11/27 店長（確認電話で読みあげやすく）

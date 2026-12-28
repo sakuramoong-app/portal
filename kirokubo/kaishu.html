@@ -1768,7 +1768,8 @@ function staffMonthHtml(){
       const w = MO.sw.find(x => x.staff_id === id && x.biz_date === d);
       const hrs = w ? (w.hours != null ? Number(w.hours) : (w.clock_in != null && w.clock_out != null ? w.clock_out - w.clock_in : 0)) : 0;
       const rate = (w && w.hourly) || rateOn(id, d), total = Math.round(hrs * rate), paid = w && w.paid ? Number(w.day_paid) || 0 : 0;
-      return { d, w, hrs, rate, total, paid, rest: hrs ? total - paid : 0, unpaid: !!(w && !w.paid && Number(w.day_paid)) };
+      const unpaid = !!(w && !w.paid && Number(w.day_paid));   // 12/29 店長：金額だけ保存した日（どこからがまだ）は、その額を赤の（まだ払っていない）つきで出す（計算はそのまま）
+      return { d, w, hrs, rate, total, paid, rest: hrs ? total - paid : 0, unpaid, unpaidAmt: unpaid ? Number(w.day_paid) || 0 : 0 };
     });
     const work = rows.filter(r => r.hrs > 0);
     if(!work.length) return "";
@@ -1780,12 +1781,12 @@ function staffMonthHtml(){
     return `<div class="card"><h2>🕒 ${esc(nameOf(id))} <small style="font-size:12px;color:var(--sub)">時給 ${num(rate)}円・${work.length}日</small>
         <small style="font-size:12.5px;margin-left:8px;color:${tcN === work.length ? "#1a8a4a" : "#E0001B"}">⏱ タイムカード確認 ${tcN}／${work.length}日</small></h2>
       <div class="tbl"><table><tr><th class="l">月日</th><th>⏱ タイムカード</th><th>出勤</th><th>退勤</th><th>時間合計</th><th>日払い報酬</th><th>日払い残額</th><th>総報酬</th></tr>
-      <tr class="tot"><td class="l">合計</td><td>${tcN}／${work.length}</td><td></td><td></td><td>${Math.round(sum("hrs") * 100) / 100}</td><td>${num(sum("paid"))}</td><td>${num(sum("rest"))}</td><td>${num(sum("total"))}</td></tr>
+      <tr class="tot"><td class="l">合計</td><td>${tcN}／${work.length}</td><td></td><td></td><td>${Math.round(sum("hrs") * 100) / 100}</td><td>${num(sum("paid"))}${sum("unpaidAmt") ? `<br><small style="color:#E0001B">＋${num(sum("unpaidAmt"))}（まだ払っていない）</small>` : ""}</td><td>${num(sum("rest"))}</td><td>${num(sum("total"))}</td></tr>
       <tr><td class="l" colspan="8" style="padding:4px 6px"><button type="button" class="btn btn-ghost btn-sm" onclick="staffToggle('${id}',${open ? "false" : "true"});paintMonthKeep()">${open ? "▲ 日付をとじる" : `▼ 日付を開く（${work.length}日）`}</button></td></tr>
       ${open ? rows.map(r => { const dt = new Date(r.d + "T12:00:00Z"), on = !!(r.w && r.w.tc_checked_at);
         const tc = r.w && r.hrs ? `<label style="cursor:pointer;white-space:nowrap" title="${on ? esc((r.w.tc_checked_by || "") + " " + when(r.w.tc_checked_at)) : "タイムカードと合っていたら押す"}"><input type="checkbox" style="width:18px;height:18px;vertical-align:middle" ${on ? "checked" : ""} onchange="tcCheck('${r.w.staff_id}','${r.d}',this.checked)">${on ? ` <small style="color:var(--sub)">${esc(r.w.tc_checked_by || "")}</small>` : ""}</label>` : "";
         return `<tr${r.hrs ? (on ? ' style="background:#EEF9EE"' : "") : ' style="color:#bbb"'}><td class="l">${Number(r.d.slice(8))}(${DOW[dt.getUTCDay()]})</td><td>${tc}</td><td>${r.w ? hh(r.w.clock_in) : ""}</td><td>${r.w ? hh(r.w.clock_out) : ""}</td>
-          <td>${r.hrs || ""}</td><td>${r.hrs ? num(r.paid) + (r.unpaid ? ' <small style="color:#E0001B">（まだ払っていない）</small>' : "") : ""}</td><td>${r.hrs ? num(r.rest) : ""}</td><td>${r.hrs ? num(r.total) : ""}</td></tr>`; }).join("") : ""}
+          <td>${r.hrs || ""}</td><td>${r.hrs ? (r.unpaid ? num(r.unpaidAmt) + ' <small style="color:#E0001B">（まだ払っていない）</small>' : num(r.paid)) : ""}</td><td>${r.hrs ? num(r.rest) : ""}</td><td>${r.hrs ? num(r.total) : ""}</td></tr>`; }).join("") : ""}
       </table></div>
       <div class="leg">・記録簿の「💴 内勤の日払い」で入れた出勤・退勤から　・総報酬＝時間×時給　・日払い残額＝総報酬−その日に払った日払い</div></div>`;
   }).join("");
