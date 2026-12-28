@@ -16,16 +16,18 @@ async function pdLoad(){
     if(r.error) throw r.error;
     all.push(...(r.data || [])); if((r.data || []).length < 1000) break;
   }
-  const today = KB.bizDateOf(), days = {};
+  const today = KB.bizDateOf(), days = {}, ndays = {};   // ndays：⏰ 次に鳴らす で止めている予約をのぞいた数（鳴らすのはこちら。カレンダーのしるしは days のまま）12/29
+  const snz = id => typeof ncSnoozed === "function" && ncSnoozed(id);
   all.forEach(x => {
     const d = days[x.biz_date] = days[x.biz_date] || { kari: 0, reply: 0, transfer: 0 };
-    const live = !PD_END.includes(x.status);
-    if(live && x.kari_at) d.kari++;
-    else if(live && PD_REPLY.includes(x.status)) d.reply++;
-    if(x.transfer_status === "wait" && x.biz_date < today) d.transfer++;
+    const n = ndays[x.biz_date] = ndays[x.biz_date] || { kari: 0, reply: 0, transfer: 0 };
+    const live = !PD_END.includes(x.status), quiet = snz(x.id);
+    if(live && x.kari_at){ d.kari++; if(!quiet) n.kari++; }
+    else if(live && PD_REPLY.includes(x.status)){ d.reply++; if(!quiet) n.reply++; }
+    if(x.transfer_status === "wait" && x.biz_date < today){ d.transfer++; n.transfer++; }
   });
-  Object.keys(days).forEach(k => { const d = days[k]; if(!d.kari && !d.reply && !d.transfer) delete days[k]; });
-  PD = { days, at: Date.now() };
+  [days, ndays].forEach(o => Object.keys(o).forEach(k => { const d = o[k]; if(!d.kari && !d.reply && !d.transfer) delete o[k]; }));
+  PD = { days, ndays, at: Date.now() };
   return PD;
 }
 const pdMd = d => Number(d.slice(5, 7)) + "/" + Number(d.slice(8));
@@ -35,16 +37,19 @@ function pdText(days){
   const b = ks.filter(k => days[k].transfer).map(k => `${pdMd(k)}（${days[k].transfer}件）`);
   return [a.length ? "仮予約・返事待ち：" + a.join("、") : "", b.length ? "💸 前の振込待ち：" + b.join("、") : ""].filter(Boolean).join("　／　");
 }
-// 🔔 その日はじめて・中身が変わったときだけ（内勤ごと・このPC）
+// 🔔 その日はじめて・ふえたときだけ（内勤ごと・このPC）
+//   12/29 店長：⏰ 次に鳴らす で止めた予約は数えない。へっただけ（止めた・決まった）なら鳴らさない。ふえた（新しい・止めた時間が来た）ら鳴らす
+function pdSig(days){ const s = {}; Object.keys(days).forEach(k => { const d = days[k]; s[k] = [d.kari, d.reply, d.transfer]; }); return s; }
+function pdGrew(now, last){ return Object.keys(now).some(k => now[k].some((v, i) => v > ((last[k] || [])[i] || 0))); }
 async function pdCheck(){
   if(!M.casts || KB.PRACTICE) return;
   try{ await pdLoad(); }catch(e){ return; }
-  const t = pdText(PD.days), key = "kbPdSig:" + (KB.operatorName() || "-") + ":" + KB.bizDateOf();
-  let last = null; try{ last = localStorage.getItem(key); }catch(e){}
-  if(!t){ try{ localStorage.setItem(key, ""); }catch(e){} return; }
-  if(last === t) return;
-  try{ localStorage.setItem(key, t); }catch(e){}
-  const first = Object.keys(PD.days).sort().find(k => PD.days[k].kari || PD.days[k].reply) || Object.keys(PD.days).sort()[0];
+  const nd = PD.ndays || PD.days, t = pdText(nd), key = "kbPdSig2:" + (KB.operatorName() || "-") + ":" + KB.bizDateOf(), sig = pdSig(nd);
+  let last = null; try{ last = JSON.parse(localStorage.getItem(key) || "null"); }catch(e){ last = null; }
+  try{ localStorage.setItem(key, JSON.stringify(sig)); }catch(e){}
+  if(!t) return;
+  if(last && !pdGrew(sig, last)) return;
+  const first = Object.keys(nd).sort().find(k => nd[k].kari || nd[k].reply) || Object.keys(nd).sort()[0];
   notify("pending", { 内容: t, 名前: KB.operatorName() }, `$('day').value='${first}';loadDay()`);
 }
 setTimeout(pdCheck, 9000); setInterval(pdCheck, 10 * 60000);

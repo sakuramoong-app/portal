@@ -223,6 +223,9 @@
   .rvH{font-weight:800;font-size:13px;margin:10px 0 4px}.rvH small{font-weight:400;color:#9C8B8F;margin-left:6px}
   .rvTbl{border-collapse:collapse;font-size:12.5px;width:100%}.rvTbl th,.rvTbl td{border-bottom:1px solid #eee;padding:4px 6px;text-align:left;white-space:nowrap}
   .rvTbl th{color:#9C8B8F;font-weight:700}.rvTbl small{color:#9C8B8F;margin-left:4px}.rvTbl tr.rvOff td{color:#aaa;text-decoration:line-through}
+  /* 12/29 店長：記録簿の通知からとんだ先（更新された場所）を囲む */
+  .secHit{outline:3px solid #E5638C;outline-offset:3px;border-radius:12px;animation:secHitP 1s ease-in-out 4}
+  @keyframes secHitP{0%,100%{box-shadow:0 0 0 0 rgba(229,99,140,0)}50%{box-shadow:0 0 0 8px rgba(229,99,140,.35)}}
 </style>
 <script src="https://sakuramoong-app.github.io/cast-sakura-profile/pq_questions.js"></script>
 <link rel="stylesheet" href="kb_theme.css?v=1"></head>
@@ -605,7 +608,10 @@ async function load(){
   { const sp = new URLSearchParams(location.search), want = sp.get("cast"); if(want && casts.some(c => c.id === want)){ await openEdit(want);   // 記録簿の「📒 キャスト台帳を開く」から
       // 記録簿の「📝 台帳の更新」の「開く」から：その場所へ（11/30 rule・pop・terms・log）
       const sec = sp.get("sec"), go = { rule: () => jumpSub("rules", "rules"), pop: () => jumpSub("rules", "pops"), terms: () => jumpSub("rules", "terms"), log: () => jumpTo("logs") }[sec];
-      if(go) [400, 1200].forEach(ms => setTimeout(() => { try{ go(); }catch(e){} }, ms)); } }
+      if(go) [400, 1200].forEach(ms => setTimeout(() => { try{ go(); }catch(e){} }, ms));
+      // 12/29 店長：とんだ先（更新された場所）をピンクの枠で囲む。枠の中を押すと消える
+      const hitSel = { rule: '#editBg details.acc[data-acc="rules"] > details.pfPanel[data-p="rules"]', pop: '#editBg details.acc[data-acc="rules"] > details.pfPanel[data-p="pops"]', terms: '#editBg details.acc[data-acc="rules"] > details.pfPanel[data-p="terms"]', log: '#editBg details.acc[data-acc="logs"]' }[sec];
+      if(hitSel) setTimeout(() => { const el = document.querySelector(hitSel); if(!el) return; el.classList.add("secHit"); el.addEventListener("click", () => el.classList.remove("secHit"), { once: true }); }, 450); } }
   autoMoveInternal();   // プロフの内勤連絡で、まだ振り分けていないものを自動で
 }
 
