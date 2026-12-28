@@ -114,3 +114,42 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   #mfMenuBtn{font-family:inherit;font-size:20px;font-weight:900;width:38px;height:38px;border-radius:10px;border:1.5px solid #FFC2D1;background:#fff;color:#E5638C;cursor:pointer;flex:0 0 auto}
   html.kb-dark #mfMenu .mfbox{background:#24242A;color:#EEE} html.kb-dark #mfMenuBtn{background:#2C2C33;border-color:#555}
 </style>`);
+/* 12/29（2回目）店長：
+   ・スマホで予約を開いたら「キャストのこと」が空のまま出ていた → 移したあと「中身があるか」のしるし（v2empty）が古いままで、中身がかくれていた。ここで見なおす
+   ・予約を開いたときは小窓を出さない（キャストを選びなおしたときだけ出す。見たいときは「👤 キャストの情報」）
+   ・電話番号を入れて「🙋 お客さんのこと」に中身が入ったら、その枠を光らせて知らせる
+   ・「＋ 予約を追加」は日付の下へ */
+let mfOpening = false;
+function mfTidy(){
+  if(!MF_ON()) return;
+  document.querySelectorAll("#mfCastPop .v2s, .v2s.mfcust").forEach(s => {
+    const body = [...s.children].filter(c => c.tagName !== "H4");
+    const has = body.some(c => c.style.display !== "none" && (c.textContent.trim() || c.querySelector("img,canvas,svg,input,select,textarea,button")));
+    const was = s.dataset.mfHas === "1";
+    s.classList.remove("v2empty"); s.classList.remove("v2closed");
+    s.classList.toggle("mfnone", !has);
+    s.dataset.mfHas = has ? "1" : "0";
+    if(has && !was && s.classList.contains("mfcust") && !mfOpening){ s.classList.remove("mfflash"); void s.offsetWidth; s.classList.add("mfflash"); }
+  });
+}
+setInterval(mfTidy, 700);
+{ const __cs = mfCastShow; mfCastShow = function(){ if(mfOpening) return; const r = __cs.apply(this, arguments); mfTidy(); return r; }; }
+{ const __of2 = openForm; openForm = function(){ mfOpening = true; let r; try{ r = __of2.apply(this, arguments); } finally { setTimeout(() => { mfTidy(); mfOpening = false; }, 300); } return r; }; }
+function mfAddPlace(){
+  const d = document.querySelector("#mob .mday"); if(!d) return;
+  let b = $("mfAdd");
+  if(!MF_ON() || !(KB && KB.CAN_EDIT)){ if(b) b.remove(); return; }
+  if(!b){ b = document.createElement("button"); b.type = "button"; b.id = "mfAdd"; b.className = "madd"; b.textContent = "＋ 予約を追加"; b.onclick = () => openForm(); }
+  if(d.nextSibling !== b) d.parentNode.insertBefore(b, d.nextSibling);
+}
+{ const __mr3 = mobRender; mobRender = function(){ const r = __mr3.apply(this, arguments); try{ mfAddPlace(); }catch(e){} return r; }; }
+setTimeout(mfAddPlace, 900);
+document.head.insertAdjacentHTML("beforeend", `<style>
+  #mfCastPop .v2s.v2empty, .v2s.mfcust.v2empty{display:block !important}
+  #mfCastPop .v2s.mfnone::after{content:"まだ表示する情報がありません（キャストを選ぶと出ます）";display:block;color:#A08890;font-size:13px;padding:6px 2px}
+  body.mob .v2s.mfcust.mfnone::after{content:"電話番号・お客さんを入れると、ここに顧客台帳の情報が出ます";display:block;color:#A08890;font-size:13px;padding:4px 2px}
+  body.mob .v2s.mfcust.mfflash{animation:mfFl 1.6s ease 2}
+  @keyframes mfFl{0%,100%{box-shadow:none}40%{box-shadow:0 0 0 4px #5AA0E0}}
+  body.mob #mobBody .madd{display:none}
+  body.mob #mob #mfAdd{display:block;margin:6px 0 2px;padding:8px;font-size:15px}
+</style>`);
