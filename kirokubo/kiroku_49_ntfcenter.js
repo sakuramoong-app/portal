@@ -132,7 +132,8 @@ function ncSnzUntil(v){
 async function ncSnzSet(id, v){
   id = String(id);
   let until = null;
-  if(v === "time"){ const t = prompt("何時に鳴らしますか？（例 21:30・深夜は 1:30）", ""); if(!t) { ncRepaintSnz(); return; } until = ncSnzUntil(t.trim().replace(/[：]/g, ":").replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))); if(!until){ alert("時刻は 21:30 のように入れてください"); ncRepaintSnz(); return; } }
+  if(v === "time"){ ncSnzPick(id); ncRepaintSnz(); return; }   // 12/29 店長：時刻だけでなく日時を選ぶ（小窓）
+  if(/^at:/.test(v)){ const t = Date.parse(v.slice(3)); if(!isFinite(t) || t <= Date.now()){ alert("これから先の日時を選んでください"); return; } until = new Date(t).toISOString(); }
   else if(v) until = ncSnzUntil(v);
   await ncSnzLoad();
   const now = Date.now();
@@ -143,11 +144,25 @@ async function ncSnzSet(id, v){
   toast(until ? (until === "off" ? "🔕 この予約は、もう鳴らしません" : "⏰ " + ncSnzLabel(id)) : "🔔 いつもどおり鳴らします");
   ncRepaintSnz();
 }
+// 📅 日時を指定：日付と時刻をえらぶ小窓（はじめは1時間後）
+function ncSnzPick(id){
+  let bg = $("ncSnzBg");
+  if(!bg){ bg = document.createElement("div"); bg.id = "ncSnzBg"; bg.className = "modal-bg"; document.body.appendChild(bg); KB.closeOnBackdrop(bg, () => bg.classList.remove("show")); }
+  const d = new Date(Date.now() + 3600e3); d.setMinutes(Math.ceil(d.getMinutes() / 10) * 10, 0, 0);
+  const p = n => String(n).padStart(2, "0"), v0 = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+  bg.innerHTML = `<div class="modal" style="max-width:380px"><button class="x" onclick="$('ncSnzBg').classList.remove('show')">×</button>
+    <h2>⏰ 次に鳴らす日時</h2>
+    <p style="font-size:13px;margin:4px 0 10px">この日時まで、この予約の通知は鳴りません。</p>
+    <input type="datetime-local" id="ncSnzAt" value="${v0}" step="600" style="width:100%;box-sizing:border-box;font-family:inherit;font-size:17px;padding:8px 10px;border:2px solid #D9CFF5;border-radius:10px">
+    <button type="button" class="btn btn-primary" style="width:100%;margin-top:12px" onclick="ncSnzPickOk(${Number(id)})">この日時にする</button></div>`;
+  bg.classList.add("show");
+}
+function ncSnzPickOk(id){ const v = $("ncSnzAt").value; if(!v) return; const t = new Date(v).getTime(); if(!(t > Date.now())){ alert("これから先の日時を選んでください"); return; } $("ncSnzBg").classList.remove("show"); ncSnzSet(id, "at:" + new Date(t).toISOString()); }
 function ncRepaintSnz(){ if(typeof renderList === "function") try{ renderList(); }catch(e){} ncPaint(); }
 function ncSnzSel(id){
   const lab = ncSnzLabel(id);
   return `<span class="ncSnz" onclick="event.stopPropagation()">${lab ? `<b>${esc(lab)}</b>` : ""}<select onchange="ncSnzSet(${Number(id)},this.value)" title="この予約の通知を、次にいつ鳴らすか">
-    <option value="">${lab ? "🔔 いつもどおりにもどす" : "⏰ 次に鳴らす…"}</option><option value="30">30分後</option><option value="60">1時間後</option><option value="180">3時間後</option><option value="tomorrow">明日（13:00）</option><option value="time">時刻を指定…</option><option value="off">🔕 もう鳴らさない</option></select></span>`;
+    <option value="">${lab ? "🔔 いつもどおりにもどす" : "⏰ 次に鳴らす…"}</option><option value="30">30分後</option><option value="60">1時間後</option><option value="180">3時間後</option><option value="tomorrow">明日（13:00）</option><option value="time">📅 日時を指定…</option><option value="off">🔕 もう鳴らさない</option></select></span>`;
 }
 // 仮予約のお知らせ（1日4回）：止めている予約は鳴らさない
 { const __ka = kariAll; kariAll = function(){ return __ka.apply(this, arguments).filter(r => !ncSnoozed(r.id)); }; }
