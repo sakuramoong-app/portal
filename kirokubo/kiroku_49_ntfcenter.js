@@ -5,7 +5,7 @@
    ・新しい通知：赤・黄だけ、ベルの下に数秒（あとで・✓ 対応済み）。白はベルの数字だけ
    ・同じ時刻の出勤・退勤が何人か → 声は「3名、出勤の時間です」・一覧には名前を全部
    ・📌 仮予約・💬 返事待ち：予約ごとに「⏰ 次に鳴らす」（30分後・1時間後・3時間後・明日・時刻・もう鳴らさない）。内勤みんな同じ（kb_settings 'ntf_snooze'）
-   ・スマホ（body.mob）は今までどおり（上の 🔔）。中身（ntfLog・台帳の更新の読んだ）は今までのものをそのまま使う */
+   ・スマホ（body.mob）も同じ一覧（12/29 店長）。スマホは右上の 🔔（kiroku_14 の mobBell）で開く。中身（ntfLog・台帳の更新の読んだ）は今までのものをそのまま使う */
 const NC_CAT = {
   call:    { l: "確認電話",       i: "☎️", bg: "#E5484D" },
   daicho:  { l: "台帳の更新",     i: "📝", bg: "#5B8DEF" },
@@ -53,7 +53,7 @@ let ncShiftBuf = [];
     notify.__fromNotify = true;
     try{ __notify.apply(this, arguments); }finally{ notify.__fromNotify = false; }
     const n = ntfLog[0];
-    if(n && !ncMob()){ ncPaint(); if(ncLevel(n) >= 2) ncToast({ kind: n.kind, text: n.text, jump: n.jump, id: n.id }); }
+    if(n){ ncPaint(); if(ncLevel(n) >= 2) ncToast({ kind: n.kind, text: n.text, jump: n.jump, id: n.id }); }
   };
   notify.__raw = __notify;
   // 前の notify は「notify.batch / q / t」（まとめて鳴らす入れもの）を使う：前のものと同じ入れものを見る（読みこみのとちゅうで出た通知があっても、からにならない）
@@ -75,11 +75,11 @@ function ncShiftFlush(){
 { const __rnb = renderNtfBox;
   renderNtfBox = function(open){
     const r = __rnb.apply(this, arguments);
-    if(open && !notify.__fromNotify && !ncMob()){ ncOpen = true; ncTab = typeof ntfTab === "string" ? ntfTab : ""; ncPaint(); }
-    else if(!ncMob()) ncPaint();
+    if(open && !notify.__fromNotify){ ncOpen = true; ncTab = typeof ntfTab === "string" ? ntfTab : ""; ncPaint(); }
+    else ncPaint();
     return r;
   }; }
-{ const __dcp = dcPaint; dcPaint = function(){ const r = __dcp.apply(this, arguments); if(!ncMob()) ncPaint(); return r; }; }
+{ const __dcp = dcPaint; dcPaint = function(){ const r = __dcp.apply(this, arguments); ncPaint(); return r; }; }
 
 /* ---------- 📝 台帳の更新を一覧の行に ---------- */
 function ncDcRows(){
@@ -177,8 +177,10 @@ const NC_REPLY = ["wait_cast_reply", "wait_guest_reply", "wait_foreign_call", "c
 
 /* ---------- 左上のベル・一覧・ポップアップ ---------- */
 document.head.insertAdjacentHTML("beforeend", `<style>
-  body:not(.mob) #ntfBox, body:not(.mob) #dcBox{display:none !important}
-  body.mob #ncBell, body.mob #ncPanel, body.mob #ncToast{display:none !important}
+  #ntfBox, #dcBox{display:none !important}   /* 12/29 店長：スマホも左上（スマホは右上の 🔔）の一覧に */
+  body.mob #ncBell{display:none !important}
+  body.mob #ncPanel{left:8px;right:8px;width:auto;top:56px;max-height:calc(100vh - 68px)} body.mob #ncToast{left:8px;right:8px;width:auto;top:56px}
+  body.mob #ncPanel .ncCats button,body.mob #ncPanel .ncTabs button{font-size:13px;padding:5px 10px}
   body:not(.mob) header.kbh{padding-left:58px}
   #ncBell{position:fixed;left:10px;top:10px;z-index:960;width:46px;height:46px;border-radius:50%;border:2.5px solid #F3D6E0;background:#fff;font-size:22px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.15);display:flex;align-items:center;justify-content:center}
   #ncBell.has{border-color:#E5638C} #ncBell.red{border-color:#E5484D;animation:ncRing 1.4s ease-in-out 3}
@@ -233,7 +235,7 @@ function ncCounts(){
   return { dc, un, n: un.length + dc.length, red: un.some(n => ncLevel(n) === 3) || dc.length > 0 };
 }
 function ncPaint(){
-  if(!document.body || ncMob()) return;
+  if(!document.body) return;
   let bell = $("ncBell");
   if(!bell){ bell = document.createElement("button"); bell.type = "button"; bell.id = "ncBell"; bell.title = "通知"; bell.onclick = () => { ncOpen = !ncOpen; ncPaint(); }; document.body.appendChild(bell); }
   const C = ncCounts();
@@ -257,7 +259,7 @@ function ncPaint(){
 }
 // 🔔 新しい通知（赤・黄）：ベルの下に8秒
 function ncToast(x){
-  if(ncMob() || ncOpen) return;
+  if(ncOpen) return;
   let box = $("ncToast"); if(!box){ box = document.createElement("div"); box.id = "ncToast"; document.body.appendChild(box); }
   const C = NC_CAT[ncCatOf(x)], lv = ncLevel(x), el = document.createElement("div");
   const txt = String(x.text || "").replace(/^\s*(🔔|⏰|🌅|🌙|📢|📅|💸|👛|🧾|📌)\s*/u, "");
@@ -272,7 +274,7 @@ function ncToast(x){
 // 📝 台帳の更新が新しく来たら、ポップアップ（赤）
 let ncDcSeen = null;
 function ncDcWatch(){
-  if(ncMob()) return;
+
   const d = ncDcRows(), ids = new Set(d.map(g => g.ids));
   if(ncDcSeen){ d.filter(g => !ncDcSeen.has(g.ids)).slice(0, 2).forEach(g => ncToast({ kind: "dc", dc: true, ids: g.ids, text: `【${g.name || "?"}】${g.items.map(x => String(x.what || "").replace(/\s+/g, " ").slice(0, 40)).slice(0, 2).join("／")}`, jump: "" })); }
   ncDcSeen = ids; ncPaint();

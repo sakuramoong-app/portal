@@ -12,10 +12,10 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   #cwBg .cwHd button{font-family:inherit;font-size:12.5px;font-weight:900;border-radius:10px;padding:4px 10px;cursor:pointer;border:1.5px solid #6E5BD6;background:#fff;color:#6E5BD6}
   #cwBg iframe{flex:1;width:100%;border:1.5px solid var(--line,#F3D6E0);border-radius:12px;background:#fff}
 </style>`);
-const cwUrl = id => "customers.html?id=" + encodeURIComponent(id);
+const cwUrl = id => id ? "customers.html?id=" + encodeURIComponent(id) : "customers.html";   // id がなければ顧客台帳のはじめ（さがす画面）
 function custTab(id){ window.open(cwUrl(id), "_blank", "noopener"); }
 function custWin(id){
-  if(!id) return;
+  // 12/29：id がなくても開く（スマホの上の「👥 顧客台帳」）
   let bg = $("cwBg");
   if(!bg){ bg = document.createElement("div"); bg.id = "cwBg"; bg.className = "modal-bg"; document.body.appendChild(bg); KB.closeOnBackdrop(bg, () => cwClose()); }
   bg.innerHTML = `<div class="modal"><button class="x" onclick="cwClose()">×</button>

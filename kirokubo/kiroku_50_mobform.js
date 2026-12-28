@@ -1,0 +1,80 @@
+/* 📱 スマホの受付・ボタンの重なり（2026/12/29 店長）
+   ・受付の「🙋 お客さんのこと」（顧客情報）を、いちばん下から「お客様のこと（外国人・女装…）」のすぐ下へ
+   ・「👤 キャストのこと」（台帳の情報・確認事項・タイムライン…）は、キャストを選んだら下から出る小窓に。キャストの欄の下の「👤 キャストの情報」でまた開ける
+   ・下にかさなっていたボタン（⬆ いちばん上へ・一時保存・ヘブン予約・つながりの帯）をならべなおす（消さない）
+   ・上の「👥 顧客台帳」は小窓で開く
+   ・PC は今までどおり。入力欄・チェックは移動するだけ（id も動きも同じ） */
+const MF_ON = () => typeof mobOn === "function" && mobOn();
+const MF_MARK = {};   // もとの場所（PCにもどすとき用）
+function mfMark(node, key){ if(!node || MF_MARK[key]) return; const c = document.createComment("mf:" + key); node.parentNode.insertBefore(c, node); MF_MARK[key] = c; }
+function mfBack(node, key){ const c = MF_MARK[key]; if(node && c && c.parentNode && node.previousSibling !== c) c.parentNode.insertBefore(node, c.nextSibling); }
+const mfSec = id => { const e = $(id); return e ? e.closest(".v2s") : null; };
+function mfPop(){
+  let p = $("mfCastPop");
+  if(!p){ p = document.createElement("div"); p.id = "mfCastPop";
+    p.innerHTML = `<div class="mfbg" onclick="mfCastHide()"></div><div class="mfbox"><div class="mfhd"><b>👤 キャストのこと</b><button type="button" onclick="mfCastHide()">✓ 見た・閉じる</button></div><div class="mfin"></div></div>`;
+    document.body.appendChild(p); }
+  return p;
+}
+function mfLayout(){
+  const cust = mfSec("custInfo"), cast = mfSec("castInfo"), top = document.querySelector("#v2root .v2top");
+  if(!cust || !cast || !top) return;
+  mfMark(cust, "cust"); mfMark(cast, "cast");
+  if(MF_ON()){
+    if(cust.previousSibling !== top && top.nextSibling !== cust) top.parentNode.insertBefore(cust, top.nextSibling);
+    cust.classList.add("mfcust");
+    const inn = mfPop().querySelector(".mfin"); if(cast.parentNode !== inn) inn.appendChild(cast);
+    cast.classList.remove("v2closed");
+    mfBtn();
+  }else{
+    cust.classList.remove("mfcust"); mfBack(cust, "cust"); mfBack(cast, "cast"); mfCastHide();
+    const b = $("mfCastBtn"); if(b) b.remove();
+  }
+}
+// キャストの欄の下に「👤 キャストの情報」（小窓をまた開く）
+function mfBtn(){
+  const f = $("f_cast"); if(!f) return;
+  let b = $("mfCastBtn");
+  if(!b){ b = document.createElement("button"); b.type = "button"; b.id = "mfCastBtn"; b.onclick = () => mfCastShow(); }
+  const host = f.closest(".f") || f.parentNode; if(b.parentNode !== host) host.appendChild(b);
+  b.textContent = "👤 キャストの情報（台帳・確認事項）を見る";
+  b.style.display = f.value ? "" : "none";
+}
+function mfCastShow(){ if(!MF_ON()) return; mfLayout(); const p = mfPop(); p.classList.add("show"); const inn = p.querySelector(".mfin"); if(inn) inn.scrollTop = 0; }
+function mfCastHide(){ const p = $("mfCastPop"); if(p) p.classList.remove("show"); }
+// キャストを選んだら出す（同じキャストのままなら出さない）
+let mfLastCast = "";
+{ const __oc = onCast; onCast = function(){ const r = __oc.apply(this, arguments); try{ const v = $("f_cast") ? $("f_cast").value : ""; if(MF_ON()){ mfLayout(); if(v && v !== mfLastCast) setTimeout(mfCastShow, 120); } mfLastCast = v; mfBtn(); }catch(e){} return r; }; }
+{ const __of = openForm; openForm = function(){ const r = __of.apply(this, arguments); try{ mfLastCast = $("f_cast") ? $("f_cast").value : ""; mfCastHide(); setTimeout(mfLayout, 0); }catch(e){} return r; }; }
+{ const __cf = typeof closeForm === "function" ? closeForm : null; if(__cf) closeForm = function(){ mfCastHide(); return __cf.apply(this, arguments); }; }
+if(typeof MOB_Q !== "undefined" && MOB_Q.addEventListener) MOB_Q.addEventListener("change", () => setTimeout(mfLayout, 50));
+setTimeout(mfLayout, 800);
+// 👥 上の「顧客台帳」は小窓で
+document.addEventListener("click", ev => {
+  const a = ev.target.closest && ev.target.closest("#mob a.mcust"); if(!a || typeof custWin !== "function") return;
+  ev.preventDefault(); custWin("");
+}, true);
+// 🔔 上のベル → 新しい通知の一覧（PCと同じ）。数字もそちらに合わせる
+mobBell = function(){ ncOpen = !ncOpen; ncPaint(); };
+function mfBellN(){ const i = $("mobBellN"); if(!i || typeof ncCounts !== "function") return; const n = ncCounts().n; i.textContent = n ? (n > 99 ? "99+" : n) : ""; }
+{ const __np = ncPaint; ncPaint = function(){ const r = __np.apply(this, arguments); mfBellN(); return r; }; }
+{ const __mr = mobRender; mobRender = function(){ const r = __mr.apply(this, arguments); mfBellN(); return r; }; }
+document.head.insertAdjacentHTML("beforeend", `<style>
+  body.mob .mfcust{border-color:#9cc6ee;background:#F2F8FF;margin-top:10px}
+  #mfCastBtn{display:block;width:100%;margin-top:6px;font-family:inherit;font-weight:900;font-size:14px;border:2px solid #8a6fd1;background:#F6F2FF;color:#4B3A8A;border-radius:12px;padding:8px 10px;cursor:pointer}
+  #mfCastPop{display:none} #mfCastPop.show{display:block}
+  #mfCastPop .mfbg{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:990}
+  #mfCastPop .mfbox{position:fixed;left:0;right:0;bottom:0;max-height:82vh;z-index:991;background:#fff;border-radius:18px 18px 0 0;box-shadow:0 -8px 26px rgba(0,0,0,.25);display:flex;flex-direction:column;color:#5C4B4F}
+  #mfCastPop .mfhd{display:flex;align-items:center;gap:8px;padding:12px 14px 8px;font-size:16px;border-bottom:1px solid #F0E6EA}
+  #mfCastPop .mfhd button{margin-left:auto;font-family:inherit;font-weight:900;font-size:14px;border:none;background:#E5638C;color:#fff;border-radius:99px;padding:8px 14px;cursor:pointer}
+  #mfCastPop .mfin{overflow:auto;padding:10px 12px 24px}
+  #mfCastPop .v2s>h4 .v2tog{display:none}
+  html.kb-dark #mfCastPop .mfbox{background:#24242A;color:#EEE}
+  /* ⬇ 下のボタン：重ならないように（スマホだけ） */
+  body.mob #toTopBtn{right:10px;bottom:12px;width:44px;height:44px;font-size:19px}
+  body.mob #draftBtn, body.mob #sdrBtn{right:10px;bottom:64px}
+  body.mob .hnfab{left:10px;right:auto;transform:none;bottom:12px;font-size:13px;padding:7px 12px;max-width:calc(100vw - 80px)}
+  body.mob #liveBar{right:auto;left:10px;bottom:58px;font-size:12px;padding:5px 10px}
+  /* 顧客台帳の小窓は画面いっぱい */
+  @media (max-width:700px){ #cwBg{padding:6px} #cwBg .modal{width:100%;height:calc(100vh - 12px);max-width:none;padding:8px} }
+</style>`);
