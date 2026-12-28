@@ -41,7 +41,7 @@ let ncOpen = false, ncCat = "all", ncTab = "";
     return __def.apply(this, arguments);
   }; }
 { const __so = soundOf, __vo = voiceOn, base = k => k === "inN" ? "in" : k === "outN" ? "out" : k;
-  soundOf = k => __so(base(k)); voiceOn = k => __vo(base(k)); }   // 音・声のオン/オフは、ふつうの出勤・退勤と同じ
+  soundOf = k => __so(base(k)); voiceOn = k => !ncVoiceOff() && __vo(base(k)); }   // 音・声のオン/オフは、ふつうの出勤・退勤と同じ。12/29 店長：社長・「いつもオフ」にした人は読み上げぜんぶオフ
 let ncShiftBuf = [];
 { const __notify = notify;
   notify = function(kind, vars, jump){
@@ -282,3 +282,28 @@ function ncDcWatch(){
 setInterval(ncDcWatch, 20000); setTimeout(ncDcWatch, 6000);
 setTimeout(() => { ncSnzLoad().then(ncRepaintSnz); }, 1500); setInterval(ncSnzLoad, 60000);
 setTimeout(ncPaint, 500);
+/* 🔇 読み上げをいつもオフ（12/29 店長：社長は読み上げいらない・花井さんもオフでいい）
+   ・社長（Googleの社長）は、はじめからオフ
+   ・ほかの人は「🔔 通知の設定」のいちばん上の「🔇 このアカウントは読み上げをいつもオフ」で（名前ごと・PCもスマホも同じ・ログインしなおしても残る）
+   ・kb_settings 'voice_off' = ["名前", …] */
+const ncVoiceList = () => { const v = M.set && M.set.voice_off; return Array.isArray(v) ? v : []; };
+function ncVoiceOff(){ if(typeof KB !== "undefined" && KB.IS_OWNER) return true; const me = typeof KB !== "undefined" ? KB.operatorName() : ""; return !!me && ncVoiceList().includes(me); }
+async function ncVoiceOffSet(on){
+  const me = KB.operatorName(); if(!me){ toast("ポータルで自分の名前を選んでから押してください"); return; }
+  let l = [];
+  try{ const r = q(await sb.from("kb_settings").select("value").eq("key", "voice_off").maybeSingle()); l = Array.isArray(r && r.value) ? r.value : []; }catch(e){}
+  l = l.filter(x => x !== me); if(on) l.push(me);
+  try{ q(await sb.from("kb_settings").upsert({ key: "voice_off", value: l, note: "🔇 読み上げをいつもオフにする人（名前）" })); M.set.voice_off = l; toast(on ? "🔇 " + me + " は、読み上げをいつもオフにしました" : "🗣 " + me + " の読み上げをもとにもどしました"); }
+  catch(e){ toast("保存できませんでした：" + (e.message || e)); }
+  openSoundSet();
+}
+{ const __oss = openSoundSet;
+  openSoundSet = function(){
+    const r = __oss.apply(this, arguments);
+    const h = document.querySelector("#sndBg .modal h2"), me = KB.operatorName();
+    if(h && !$("ncVoBox")) h.insertAdjacentHTML("afterend", KB.IS_OWNER
+      ? `<div id="ncVoBox" class="ncVo">🔇 社長のアカウントは、読み上げはいつもオフです</div>`
+      : `<label id="ncVoBox" class="ncVo"><input type="checkbox" ${ncVoiceOff() ? "checked" : ""} onchange="ncVoiceOffSet(this.checked)"> 🔇 このアカウント（${esc(me || "名前なし")}）は、読み上げをいつもオフ<small>（PCもスマホも同じ。音はそのまま鳴ります）</small></label>`);
+    return r;
+  }; }
+document.head.insertAdjacentHTML("beforeend", `<style>.ncVo{display:block;background:#F6F2FF;border:1.5px solid #D9CFF5;border-radius:12px;padding:8px 12px;margin:0 0 10px;font-weight:800;font-size:13.5px;color:#4B3A8A;cursor:pointer} .ncVo small{display:block;font-weight:600;font-size:11.5px;color:#7a6a9a} .ncVo input{width:18px;height:18px;vertical-align:middle;margin-right:4px}</style>`);
