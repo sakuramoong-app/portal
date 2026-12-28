@@ -29,7 +29,7 @@ function ncCatOf(n){
   return "other";
 }
 // 3＝赤（いちばん大事）・2＝黄・1＝白
-const ncLevel = n => { const c = ncCatOf(n); return c === "call" || c === "daicho" || c === "remind" ? 3 : c === "shift" || c === "outcall" ? 2 : 1; };
+const ncLevel = n => { const c = ncCatOf(n); return c === "call" || c === "daicho" || c === "remind" || c === "diary" ? 3 : c === "shift" || c === "outcall" ? 2 : 1; };
 const ncMob = () => document.body.classList.contains("mob");
 let ncOpen = false, ncCat = "all", ncTab = "";
 
