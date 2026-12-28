@@ -307,3 +307,12 @@ async function ncVoiceOffSet(on){
     return r;
   }; }
 document.head.insertAdjacentHTML("beforeend", `<style>.ncVo{display:block;background:#F6F2FF;border:1.5px solid #D9CFF5;border-radius:12px;padding:8px 12px;margin:0 0 10px;font-weight:800;font-size:13.5px;color:#4B3A8A;cursor:pointer} .ncVo small{display:block;font-weight:600;font-size:11.5px;color:#7a6a9a} .ncVo input{width:18px;height:18px;vertical-align:middle;margin-right:4px}</style>`);
+/* ▶ 左の列（メニュー）をしまったとき、出すボタンを ベルの下にいつも出す（12/29 店長：しまったまま下にスクロールすると、ボタンがいなくなっていた）
+   ・ボタンは kiroku_8_layout.js の「◀ しまう／▶」と同じもの（場所だけ変える）。PCだけ */
+document.head.insertAdjacentHTML("beforeend", `<style>
+  body:not(.mob) .kblay.kbside-off .kbsidebtn{position:fixed;left:10px;top:62px;z-index:959;width:46px;height:46px;padding:0 !important;border-radius:14px;border:2.5px solid #F3D6E0;background:#fff;color:#E5638C;font-size:0 !important;box-shadow:0 4px 14px rgba(0,0,0,.15);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+  body:not(.mob) .kblay.kbside-off .kbsidebtn::before{content:"☰";font-size:19px;font-weight:900}
+  body:not(.mob) .kblay.kbside-off .kbsidebtn::after{content:"メニュー";font-size:8.5px;margin-top:2px;color:#8C7B80;font-weight:800}
+  body:not(.mob) .kblay.kbside-off .kbsidebtn:hover{background:#FFF0F6}
+  html.kb-dark body:not(.mob) .kblay.kbside-off .kbsidebtn{background:#2C2C33;border-color:#555}
+</style>`);

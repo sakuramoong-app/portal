@@ -22,9 +22,14 @@ function daBase(biz){ const [y, m, d] = String(biz).split("-").map(Number); retu
 const daAt = (biz, h) => new Date(daBase(biz).getTime() + h * 3600e3);
 const daKey = s => String(s || "").normalize("NFKC").replace(/[\s　]/g, "");
 const DA_DONE = ["ask", "fail", "none"];
+// 👀 見本（12/29 店長：本番でどう出るか見たい）：kiroku.html?dapreview=20 → その日の20時半のつもりで出す（保存・読み上げはしない）。&dadate=2026-12-28 で日にちも
+const DA_PV = (() => { try{ return Number(new URLSearchParams(location.search).get("dapreview")) || 0; }catch(e){ return 0; } })();
+const DA_PVD = (() => { try{ return new URLSearchParams(location.search).get("dadate") || ""; }catch(e){ return ""; } })();
+const daToday = () => (DA_PV && DA_PVD) || KB.bizDateOf();
+const daNow = () => DA_PV ? new Date(daAt(daToday(), DA_PV).getTime() + 30 * 60000) : new Date();
 async function daLoad(){
   if(typeof KB === "undefined" || !KB.CAN_EDIT) return;
-  const biz = KB.bizDateOf();
+  const biz = daToday();
   try{
     const out = [], since = daBase(biz).toISOString();   // その日の0時から（朝の分は「6時間以内」に使う）
     for(let from = 0;; from += 1000){
@@ -42,8 +47,8 @@ const daCount = e => daIn(daAt(DA.biz, daStartOf(e)).getTime(), daAt(DA.biz, e).
 const daDone = e => DA.asks.some(a => a.slot === e && DA_DONE.includes(a.result));
 // いまの時間（見る時刻をすぎて、次の見る時刻の前）
 function daCur(now){
-  if(!DA.ok || DA.biz !== KB.bizDateOf()) return 0;
-  now = now || new Date();
+  if(!DA.ok || DA.biz !== daToday()) return 0;
+  now = now || daNow();
   const t = now.getTime();
   return daSlots(DA.biz).find(e => daAt(DA.biz, e).getTime() <= t && t < daAt(DA.biz, e + 1).getTime()) || 0;
 }
@@ -58,14 +63,14 @@ function daGid(c){
 const daUrl = gid => `https://www.cityheaven.net/tokyo/A1305/A130506/sakura_moon/girlid-${encodeURIComponent(gid)}/diary/`;
 // 出勤中の子（サクラにいる子）：待機中か・6時間以内に上げたか・出勤してから上げたか
 function daCasts(now){
-  if(typeof day === "undefined" || day !== KB.bizDateOf() || typeof tlRows !== "function") return null;
-  now = now || new Date();
+  if(typeof day === "undefined" || day !== daToday() || typeof tlRows !== "function") return null;
+  now = now || daNow();
   const t = now.getTime(), out = [];
   tlRows().forEach(x => {
     if(!x.c || !(x.c.stores && x.c.stores.sakuramoon) || !x.shift) return;
-    let on = false; try{ on = onNowOf(x); }catch(e){}
+    let on = false; try{ on = DA_PV ? (x.shift.start <= DA_PV + .5 && DA_PV + .5 < x.shift.end) : onNowOf(x); }catch(e){}
     if(!on) return;
-    let st = ""; try{ st = boardState(x); }catch(e){}
+    let st = ""; try{ st = DA_PV ? ((x.bks || []).some(b => b.s <= DA_PV + .5 && DA_PV + .5 < b.e) ? "work" : "wait") : boardState(x); }catch(e){}
     const inAt = daAt(DA.biz, x.shift.start).getTime();
     out.push({ id: x.c.id, name: castLabel(x), hv: daHvNames(x.c)[0] || castLabel(x), gid: daGid(x.c), wait: st === "wait", st,
       in6: daPostsOf(x.c, t - 6 * 3600e3, t + 60000).length > 0, sinceIn: daPostsOf(x.c, inAt, t + 60000).length });
@@ -76,7 +81,8 @@ function daCasts(now){
 const daNeed = cs => (cs || []).filter(o => o.wait && !o.in6);
 // いま鳴らす時間（0本・まだ記録していない・必要な子がいる）
 function daDue(now){
-  const e = daCur(now); if(!e || daDone(e) || daCount(e) > 0) return [];
+  const e = daCur(now); if(DA_PV) return e ? [e] : [];   // 見本：本数があっても赤で見せる
+  if(!e || daDone(e) || daCount(e) > 0) return [];
   const cs = daCasts(now);
   if(cs && !daNeed(cs).length){ daSkip(e, cs); return []; }
   return [e];
@@ -84,7 +90,7 @@ function daDue(now){
 // 声かけ不要（必要な子がいない）→ 1回だけ記録（集計で「未実施」にしないため）
 let DA_SKIPPING = {};
 async function daSkip(e, cs){
-  if(DA.asks.some(a => a.slot === e) || DA_SKIPPING[e]) return;
+  if(DA_PV || DA.asks.some(a => a.slot === e) || DA_SKIPPING[e]) return;
   DA_SKIPPING[e] = 1;
   const w = cs.filter(o => o.wait);
   const row = { biz_date: DA.biz, slot: e, result: "skip", memo: w.length ? "待機中の子は6時間以内に上げていた：" + w.map(o => o.name).join("・") : "待機中の子がいない", staff: KB.operatorName() || "" };
@@ -93,7 +99,7 @@ async function daSkip(e, cs){
 // 1時間ごとの本数のバー
 function daBarHtml(){
   if(!DA.ok) return "";
-  const now = Date.now(), ss = daSlots(DA.biz).filter(e => daAt(DA.biz, daStartOf(e)).getTime() <= now);
+  const now = daNow().getTime(), ss = daSlots(DA.biz).filter(e => daAt(DA.biz, daStartOf(e)).getTime() <= now);
   if(!ss.length) return "";
   const ns = ss.map(e => ({ e, n: daCount(e) })), mx = Math.max(1, ...ns.map(x => x.n));
   return `<div class="daBar" title="1時間ごとの写メ日記の本数（ヘブン サクラムーン）">${ns.map(x => `<div class="daB${x.n ? "" : " z"}${x.e === daCur() ? " now" : ""}" title="${daLabel(x.e)}：${x.n}本"><i style="height:${Math.round(4 + 26 * x.n / mx)}px"></i><b>${x.n}</b><small>${daHm(x.e).replace(":00", "")}</small></div>`).join("")}</div>`;
@@ -107,15 +113,15 @@ function daNotYetHtml(cs){
 // 🔔 の一覧に出す
 //   12/29 店長：写メ日記の通知は いつも1枠だけ（声かけが必要なときは赤。それ以外は白で、いまの本数・バー・まだ上げていない子）
 function daRowsHtml(){
-  if(!DA.ok || DA.biz !== KB.bizDateOf()) return "";
-  const now = Date.now(), ss = daSlots(DA.biz);
+  if(!DA.ok || DA.biz !== daToday()) return "";
+  const now = daNow().getTime(), ss = daSlots(DA.biz);
   if(!ss.length || now < daAt(DA.biz, daStartOf(ss[0])).getTime() || now >= daAt(DA.biz, ss[ss.length - 1] + 1).getTime()) return "";   // 営業時間の外は出さない
   const e = daDue()[0], cs = daCasts(), need = daNeed(cs), cur = daCur();
   const tx = e ? `${daLabel(e)} に写メ日記が1本も上がっていません。${need.length ? `待機中の ${need.map(o => esc(o.name)).join("・")} に声かけを` : "待機中の子に声かけを"}`
     : cur ? (daCount(cur) ? `${daLabel(cur)}：${daCount(cur)}本 上がっています ✓` : daDone(cur) ? `${daLabel(cur)}：声かけを記録ずみ ✓` : `${daLabel(cur)}：声かけが必要な子はいません ✓`)
     : `いまの本数（${daLabel(ss[0])} は ${daHm(ss[0])} に見ます）`;
   return `<div class="ncRow ${e ? "lv3" : "lv1"} daRowNc"><span class="ncIc" style="--ncC:#B2456B">📷</span>
-    <div class="ncBody"><div class="ncT${e ? " go" : ""}" ${e ? `onclick="daOpen(${e})"` : ""}>写メ日記${e ? `<span class="ncTag lv3">大事</span>` : ""}</div><div class="ncTx${e ? " go" : ""}" ${e ? `onclick="daOpen(${e})"` : ""}>${tx}</div>
+    <div class="ncBody"><div class="ncT${e ? " go" : ""}" ${e ? `onclick="daOpen(${e})"` : ""}>写メ日記${e ? `<span class="ncTag lv3">大事</span>` : ""}</div>${DA_PV ? `<div class="daPv">👀 見本（${DA.biz} ${DA_PV}時半のつもり・保存はしません）${e && daCount(e) ? `：本当はこの時間 ${daCount(e)}本 上がっているので鳴りません` : ""}</div>` : ""}<div class="ncTx${e ? " go" : ""}" ${e ? `onclick="daOpen(${e})"` : ""}>${tx}</div>
       ${daNotYetHtml(cs)}${daBarHtml()}${e ? `<small>声かけを記録するまで10分ごとに鳴ります（次の時間になったら止まります）</small>` : ""}</div>
     ${e ? `<div class="ncBtns"><button type="button" class="ok" onclick="daOpen(${e})">📷 声かけを記録</button></div>` : ""}</div>`;
 }
@@ -131,6 +137,7 @@ NC_CAT.diary = { l: "写メ日記", i: "📷", bg: "#B2456B" };
 }; }
 // 鳴らす：いまの時間だけ。はじめて＋保存するまで10分ごと（この端末で）
 function daTick(){
+  if(DA_PV){ if(!daTick.pv){ daTick.pv = 1; ncOpen = true; } ncPaint(); return; }   // 見本：鳴らさない・一覧を開く
   const due = daDue(); ncPaint();
   if(!due.length) return;
   const e = due[0];
@@ -172,6 +179,7 @@ function daOpen(e){
 function daKind(e, cid, k){ const F = DA.form[e] || (DA.form[e] = {}); const l = F[cid] || (F[cid] = []); const i = l.indexOf(k); if(i >= 0) l.splice(i, 1); else l.push(k); if(l.length && DA.reason[e]) delete DA.reason[e][cid]; daOpen(e); }
 function daFail(e, cid){ const R = DA.reason[e] || (DA.reason[e] = {}); if(R[cid] != null) delete R[cid]; else { R[cid] = ""; if(DA.form[e]) delete DA.form[e][cid]; } daOpen(e); const w = document.querySelector(`.daWhy[data-cid="${CSS.escape(cid)}"]`); if(w) w.focus(); }
 async function daSave(e){
+  if(DA_PV){ alert("👀 見本なので保存しません"); return; }
   const F = DA.form[e] || {}, R = DA.reason[e] || {}, cs = daCasts() || [], need = daNeed(cs);
   const left = need.filter(o => !(F[o.id] || []).length && !(R[o.id] != null && String(R[o.id]).trim()));
   if(left.length){ alert("まだ入っていない子がいます：" + left.map(o => o.name).join("・") + "\n声をかけた子は「公開日記／マイガール限定／動画日記」を、声をかけられなかった子は「❌ 声かけできなかった」と理由を入れてください"); return; }
@@ -186,6 +194,7 @@ async function daSave(e){
   ncPaint();
 }
 async function daNone(e){
+  if(DA_PV){ alert("👀 見本なので保存しません"); return; }
   if(!confirm("いま待機中の子はいない、で記録しますか？")) return;
   const row = { biz_date: DA.biz, slot: e, result: "none", memo: ($("daMemo") ? $("daMemo").value : "").trim(), staff: KB.operatorName() || "" };
   try{ q(await sb.from("kb_diary_ask").insert(row)); DA.asks.push(row); toast("記録しました"); $("daBg").classList.remove("show"); }
@@ -219,6 +228,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .daNy{font-size:12.5px;margin:4px 0;display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center}
   .daNyC{background:#F6F0F3;border-radius:99px;padding:1px 8px} .daNyC.w{background:#FFF3C4;font-weight:800}
   .daNyC a{margin-left:3px;text-decoration:none}
+  .daPv{font-size:12px;font-weight:900;color:#6B4FBB;background:#F1ECFF;border-radius:8px;padding:2px 8px;margin:2px 0}
   .ncTx.go,.ncT.go{cursor:pointer}
   html.kb-dark .daRow{background:#2C2C33;border-color:#444} html.kb-dark .daRow.on{background:#1F3A2A} html.kb-dark .daNyC{background:#333} html.kb-dark .daNyC.w{background:#5a4a10}
 </style>`);
