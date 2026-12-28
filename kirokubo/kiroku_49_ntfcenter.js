@@ -316,3 +316,12 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   body:not(.mob) .kblay.kbside-off .kbsidebtn:hover{background:#FFF0F6}
   html.kb-dark body:not(.mob) .kblay.kbside-off .kbsidebtn{background:#2C2C33;border-color:#555}
 </style>`);
+/* 🔔 通知の一覧：外をクリックしたら閉じる（12/29 店長）
+   ・一覧の中・ベル・一覧から開いた小窓（声かけ・リマインド・設定・顧客台帳…）・ポップアップを押したときは閉じない */
+document.addEventListener("click", ev => {
+  if(!ncOpen) return;
+  const t = ev.target;
+  if(!t || !document.contains(t)) return;   // 押したとたんに描きなおされたボタン（一覧の中）
+  if(t.closest("#ncPanel,#ncBell,#ncToast,#mob .mbtn,#mfMenuBtn,.modal-bg,.modal,#cwBg,#daBg,#rmBg")) return;
+  ncOpen = false; ncPaint();
+});
