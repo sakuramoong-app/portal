@@ -341,3 +341,13 @@
   window.StaffIcons = { read, patch, refresh, html };
   setTimeout(() => { refresh().catch(() => {}); }, 300);
 })();
+
+/* 🔑 管理ページ・HP の一覧（2026/12/29 店長）：どの画面でも左下の 🔑 から。中身は kb_links.js（このファイルと同じ場所） */
+(function(){
+  try {
+    const me = document.currentScript && document.currentScript.src;
+    if (!me || window.__kbLinksLoad) return; window.__kbLinksLoad = true;
+    const s = document.createElement("script"); s.src = new URL("kb_links.js?v=1", me).href; s.defer = true;
+    (document.head || document.documentElement).appendChild(s);
+  } catch (e) {}
+})();
