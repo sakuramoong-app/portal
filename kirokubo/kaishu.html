@@ -1745,11 +1745,12 @@ async function loadMonth(){
   $("ymLabel").textContent = `${Number(ym.slice(0, 4))}年${Number(ym.slice(5))}月`;
   $("dayArea").innerHTML = `<div class="lead">読み込み中…</div>`;
   try{
-    const [R, sw, rates] = await Promise.all([readRange(from, to),
+    const [R, sw, rates, , swl] = await Promise.all([readRange(from, to),
       pageAll(() => sb.from("kb_staff_work").select("*").gte("biz_date", from).lt("biz_date", to).order("biz_date").order("staff_id")),
-      sb.from("kb_staff_rates").select("staff_id,record_name,from_date,hourly").order("from_date"), bagDiffLoad()]);
+      sb.from("kb_staff_rates").select("staff_id,record_name,from_date,hourly").order("from_date"), bagDiffLoad(),
+      pageAll(() => sb.from("kb_staff_work_log").select("*").gte("biz_date", from).lt("biz_date", to).order("at")).catch(() => ({ data: [] }))]);   // ✏️ 直した記録（SQL 1112）
     if(mode !== "month" || $("day").value.slice(0, 7) !== ym) return;
-    MO = Object.assign(R, { ym, from, to, sw: sw.error ? [] : (sw.data || []), rates: rates.error ? [] : (rates.data || []) });
+    MO = Object.assign(R, { ym, from, to, sw: sw.error ? [] : (sw.data || []), rates: rates.error ? [] : (rates.data || []), swlog: swl && !swl.error ? (swl.data || []) : [] });
   }catch(err){ $("dayArea").innerHTML = `<div class="warn">読めませんでした：${esc(err.message || err)}</div>`; return; }
   paintMonth();
 }
@@ -1785,13 +1786,33 @@ function staffMonthHtml(){
       <tr><td class="l" colspan="8" style="padding:4px 6px"><button type="button" class="btn btn-ghost btn-sm" onclick="staffToggle('${id}',${open ? "false" : "true"});paintMonthKeep()">${open ? "▲ 日付をとじる" : `▼ 日付を開く（${work.length}日）`}</button></td></tr>
       ${open ? rows.map(r => { const dt = new Date(r.d + "T12:00:00Z"), on = !!(r.w && r.w.tc_checked_at);
         const tc = r.w && r.hrs ? `<label style="cursor:pointer;white-space:nowrap" title="${on ? esc((r.w.tc_checked_by || "") + " " + when(r.w.tc_checked_at)) : "タイムカードと合っていたら押す"}"><input type="checkbox" style="width:18px;height:18px;vertical-align:middle" ${on ? "checked" : ""} onchange="tcCheck('${r.w.staff_id}','${r.d}',this.checked)">${on ? ` <small style="color:var(--sub)">${esc(r.w.tc_checked_by || "")}</small>` : ""}</label>` : "";
-        return `<tr${r.hrs ? (on ? ' style="background:#EEF9EE"' : "") : ' style="color:#bbb"'}><td class="l">${Number(r.d.slice(8))}(${DOW[dt.getUTCDay()]})${r.w && r.w.note ? `<br><small class="swNote" style="color:var(--sub);font-weight:400;white-space:normal">📝 ${esc(r.w.note)}</small>` : ""}</td><td>${tc}</td><td>${r.w ? hh(r.w.clock_in) : ""}</td><td>${r.w ? hh(r.w.clock_out) : ""}</td>
+        return `<tr${r.hrs ? (on ? ' style="background:#EEF9EE"' : "") : ' style="color:#bbb"'}><td class="l">${Number(r.d.slice(8))}(${DOW[dt.getUTCDay()]})${r.w && r.w.note ? `<br><small class="swNote" style="color:var(--sub);font-weight:400;white-space:normal">📝 ${esc(r.w.note)}</small>` : ""}${swEdits(id, r.d).length ? ` <button type="button" class="swEdit" onclick="swLogShow('${id}','${r.d}')" style="font-size:11.5px;border:1.5px solid #F2C200;background:#FFF6CC;color:#7a5a00;border-radius:99px;padding:0 7px;cursor:pointer">✏️ 直した ${swEdits(id, r.d).length}</button>` : ""}</td><td>${tc}</td><td>${r.w ? hh(r.w.clock_in) : ""}</td><td>${r.w ? hh(r.w.clock_out) : ""}</td>
           <td>${r.hrs || ""}</td><td>${r.hrs ? (r.unpaid ? num(r.unpaidAmt) + ' <small style="color:#E0001B">（まだ払っていない）</small>' : num(r.paid)) : ""}</td><td>${r.hrs ? num(r.rest) : ""}</td><td>${r.hrs ? num(r.total) : ""}</td></tr>`; }).join("") : ""}
       </table></div>
       <div class="leg">・記録簿の「💴 内勤の日払い」で入れた出勤・退勤から　・総報酬＝時間×時給　・日払い残額＝総報酬−その日に払った日払い</div></div>`;
   }).join("");
   return cards ? `<h2 style="margin:18px 4px 8px;font-size:17px">🕒 内勤の勤怠（${esc($("ymLabel").textContent)}）</h2>` + cards : "";
 }
+// ✏️ 内勤の勤怠を直した記録（SQL 1112 kb_staff_work_log）：直した日に「✏️ 直した」→ 押すと 前 → 後・だれが・いつ（2026/12/29 店長）
+function swEdits(id, d){ return ((MO && MO.swlog) || []).filter(x => x.staff_id === id && x.biz_date === d && x.kind === "edit"); }
+const SW_LBL = { clock_in: "出勤", clock_out: "退勤", hours: "時間", day_paid: "日払い", paid: "払った", pay_source: "どこから", paid_kiki: "キキララから", note: "メモ" };
+function swVal(k, v){
+  if(v == null || v === "") return "（なし）";
+  if(k === "clock_in" || k === "clock_out"){ const n = Number(v); return String(Math.round((n >= 24 ? n - 24 : n) * 100) / 100) + "時"; }
+  if(k === "day_paid" || k === "paid_kiki") return num(Number(v)) + "円";
+  if(k === "paid") return v ? "はい" : "いいえ";
+  if(k === "pay_source") return ({ drop: "その日の回収金", kikirara: "キキララ", split: "両方" })[v] || String(v);
+  return String(v);
+}
+function swLogText(id, d){
+  return swEdits(id, d).map(x => {
+    const b = x.before_v || {}, a = x.after_v || {};
+    const ch = Object.keys(SW_LBL).filter(k => JSON.stringify(b[k] ?? null) !== JSON.stringify(a[k] ?? null)).map(k => `${SW_LBL[k]} ${swVal(k, b[k])} → ${swVal(k, a[k])}`);
+    const t = new Date(x.at), when = `${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}`;
+    return `${when}　${x.by_name || "?"}：${ch.join("・") || "（変わったところなし）"}`;
+  }).join("\n");
+}
+function swLogShow(id, d){ alert(`✏️ ${Number(d.slice(5, 7))}/${Number(d.slice(8))} を直した記録\n\n` + swLogText(id, d)); }
 var staffOpen = new Set((() => { try{ return JSON.parse(localStorage.getItem("kaishuStaffOpen") || "[]"); }catch(e){ return []; } })());
 function staffToggle(id, open){ if(open) staffOpen.add(id); else staffOpen.delete(id); try{ localStorage.setItem("kaishuStaffOpen", JSON.stringify([...staffOpen])); }catch(e){} }
 function paintMonthKeep(){ const y = scrollY; paintMonth(); scrollTo(0, y); }

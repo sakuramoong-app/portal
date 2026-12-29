@@ -1831,7 +1831,7 @@ async function checkStaffPayMissing(){
   if(!list.length) return;
   const md = d => Number(String(d).slice(5, 7)) + "月" + Number(String(d).slice(8)) + "日";
   const what = list.map(w => md(w.biz_date) + (Number(w.day_paid) > 0 ? "（どこから払ったか）" : "（金額）")).join("・");
-  notify("alarm", { 時間: "👛 日払い", 内容: `${KB.operatorName()}さん、日払いの入れ忘れがあります：${what}。記録簿のその日の「内勤の日払い」で入れてください`, 名前: "" }, `$('day').value='${list[0].biz_date}';loadDay()`);
+  notify("alarm", { 時間: "👛 日払い", 内容: `${KB.operatorName()}さん、日払いの入れ忘れがあります：${what}。過去の日払いは自分では直せないので、店長に報告してください`, 名前: "" }, `$('day').value='${list[0].biz_date}';loadDay()`);
 }
 setTimeout(checkStaffPayMissing, 5000); setInterval(checkStaffPayMissing, 60000);   // 読みこみが終わるのを待って（1日1回だけ出す）
 

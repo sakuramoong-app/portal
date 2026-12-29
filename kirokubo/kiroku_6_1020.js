@@ -1158,6 +1158,20 @@ async function spSave(i){
     loadStaffPay();
   }catch(e){ toast("保存できませんでした（SQL 127 は実行ずみ？）：" + (e.message || e)); }
 }
+// 🔒 当日（今の営業日）より前の内勤の日払いは、店長だけ直せる（2026/12/29 店長「あとから勝手に変えられたら困る」）
+//   店長以外は見るだけ。直すときは店長に報告 → 店長が直す（直した記録は SQL 1112 の kb_staff_work_log）
+const spTencho = () => !!(KB.IS_BOSS && !KB.IS_OWNER);
+const spLocked = () => !spTencho() && typeof day === "string" && day < KB.bizDateOf();
+const SP_LOCK_MSG = "🔒 過去の日払いは店長だけ直せます。直すときは店長に報告してください";
+{ const __pSP = paintStaffPay; paintStaffPay = function(){ const r = __pSP.apply(this, arguments);
+    const box = $("staffPayGrid");
+    if(box && spLocked() && staffPay.rows.length){
+      box.querySelectorAll("select,input,button").forEach(el => { el.disabled = true; });
+      box.insertAdjacentHTML("afterbegin", `<div class="warn spLock" style="margin-bottom:6px;font-weight:800">${SP_LOCK_MSG}</div>`);
+    }
+    return r; }; }
+{ const __sSet = spSet; spSet = function(){ if(spLocked()){ toast(SP_LOCK_MSG); paintStaffPay(); return; } return __sSet.apply(this, arguments); }; }
+{ const __sSave = spSave; spSave = async function(){ if(spLocked()){ toast(SP_LOCK_MSG); return; } return __sSave.apply(this, arguments); }; }
 const __loadDaySP = loadDay;
 loadDay = async function(){ const r = await __loadDaySP.apply(this, arguments); loadStaffPay(); return r; };
 
