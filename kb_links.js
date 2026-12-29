@@ -61,7 +61,7 @@
     if (!p.classList.contains("show")) return;
     const gs = groups(); if (!gs.includes(L.grp)) L.grp = gs[0] || "";
     const q = L.q.trim().toLowerCase();
-    const list = L.rows.filter(r => q ? (r.name + " " + r.url + " " + r.grp + " " + r.memo).toLowerCase().includes(q) : r.grp === L.grp);
+    const list = L.rows.filter(r => q ? (r.name + " " + r.url + " " + r.grp + " " + r.memo + " " + (r.public_url || "")).toLowerCase().includes(q) : r.grp === L.grp);
     const f = L.form;
     p.innerHTML = `<div class="kblH"><b>🔑 管理ページ・HP</b><span>
         <button type="button" data-a="add">＋ 足す</button><button type="button" data-a="edit" class="${L.edit ? "on" : ""}">✏️ 直す</button><button type="button" data-a="x" title="閉じる">×</button></span></div>
@@ -72,9 +72,9 @@
       <div class="kblL">${list.map(r => `<div class="kblR">
           <span class="kblN" title="${esc(r.url)}">${esc(r.name || r.url)}${r.memo ? `<small>${esc(r.memo)}</small>` : ""}</span>
           <span class="kblB">${L.edit ? `<button type="button" data-e="${r.id}">✏️</button>` : ""}
-            <button type="button" data-o="${r.id}">開く</button>${r.login_pass ? `<button type="button" data-l="${r.id}" class="lg" title="${hasExt() ? "ID・パスワードを入れてログインまで" : "PCの Chrome に追加が入っているときだけ"}">🔑 ログイン</button>` : ""}</span></div>`).join("") || `<div class="kblNone">${L.ok ? "まだありません。「＋ 足す」か「⬇ ブックマークを取りこむ」で入れてください" : "読みこんでいます…"}</div>`}</div>
+            <button type="button" data-o="${r.id}">開く</button>${r.login_pass ? `<button type="button" data-l="${r.id}" class="lg" title="${hasExt() ? "ID・パスワードを入れてログインまで" : "PCの Chrome に追加が入っているときだけ"}">🔑 ログイン</button>` : ""}${r.public_url ? `<button type="button" data-p="${r.id}" class="pb" title="${esc(r.public_url)}">👀 お客さんのページ</button>` : ""}</span></div>`).join("") || `<div class="kblNone">${L.ok ? "まだありません。「＋ 足す」か「⬇ ブックマークを取りこむ」で入れてください" : "読みこんでいます…"}</div>`}</div>
       <div class="kblF">${!q && L.grp && list.length ? `<button type="button" data-all="${esc(L.grp)}">📂 「${esc(L.grp)}」をまとめて開く</button>` : ""}
-        ${isTencho() ? `<button type="button" data-a="robot" class="kblImp">🤖 ロボットのID・パスワードを取りこむ</button>` : ""}
+        ${isTencho() ? `<button type="button" data-a="robot" class="kblImp">🤖 ロボットのID・パスワードを取りこむ</button><button type="button" data-a="pub" class="kblImp">👀 お客さんのページをさがす</button>` : ""}
         <label class="kblImp">⬇ ブックマークを取りこむ<input type="file" accept=".html,.htm" hidden></label>
         <small>${hasExt() ? "✅ 自動ログインの追加が入っています" : "自動ログインは PC の Chrome に「一括在籍登録アプリ」1.7 を入れると使えます"}</small></div>`;
   }
@@ -83,6 +83,7 @@
       <label>グループ<input data-f="grp" list="kblGl" value="${esc(f.grp)}"><datalist id="kblGl">${gs.map(g => `<option value="${esc(g)}">`).join("")}</datalist></label>
       <label>名前<input data-f="name" value="${esc(f.name)}" placeholder="例：1池袋 管理"></label>
       <label>URL<input data-f="url" value="${esc(f.url)}" placeholder="https://…（ログインの画面のURL）"></label>
+      <label>お客さんのページ<input data-f="public_url" value="${esc(f.public_url || "")}" placeholder="https://…（お客さんが見るページ。なくてもOK）"></label>
       <label>ID<input data-f="login_id" value="${esc(f.login_id)}" autocomplete="off"></label>
       <label>パスワード<span class="kblPw"><input data-f="login_pass" type="password" value="${esc(f.login_pass)}" autocomplete="new-password"><button type="button" data-a="eye">👁</button></span></label>
       <label>メモ<input data-f="memo" value="${esc(f.memo)}"></label>
@@ -94,6 +95,7 @@
     p.querySelectorAll("[data-f]").forEach(el => { f[el.dataset.f] = el.value; });
     if (!f.url.trim()) { alert("URL を入れてください"); return; }
     const row = { grp: f.grp.trim() || "その他", name: f.name.trim(), url: f.url.trim(), login_id: f.login_id, login_pass: f.login_pass, memo: f.memo, sort: Number(f.sort) || 0, by_name: who(), at: new Date().toISOString() };
+    if (L.rows.some(r => "public_url" in r) || String(f.public_url || "").trim()) row.public_url = String(f.public_url || "").trim();   // SQL 1115 の列
     try {
       if (f.id) await api("kb_links?id=eq." + f.id, { method: "PATCH", body: JSON.stringify(row) });
       else await api("kb_links", { method: "POST", body: JSON.stringify(row) });
@@ -152,21 +154,51 @@
     } catch (e) { alert("入れられませんでした：" + (e.message || e)); }
   }
   window.kblFromRobot = fromRobot;   // テスト用
+  // 👀 ロボットが管理画面から「お客さんのページ」をさがす（店長だけ・12/30）。まだ空の行だけに入れる（手で入れた URL はそのまま）
+  const PUB_MEDIA = ["heaven", "pure", "joho", "nhf", "manzoku", "ekichika", "fuja", "delija"];
+  async function findPublic(){
+    if (!isTencho()) { alert("店長だけ使えます"); return; }
+    if (!confirm("ロボットが媒体の管理画面に1店ずつ入って、お客さんのページのURLをさがします（数分かかります。管理画面には何も書きません）。\nまだお客さんのページが空の行だけに入れます。よろしいですか？")) return;
+    const s = sess(); if (!s) return;
+    const got = [], miss = [];
+    for (const m of PUB_MEDIA) {
+      toast("👀 さがしています… " + (PUB_MEDIA.indexOf(m) + 1) + "／" + PUB_MEDIA.length);
+      let j = null;
+      try {
+        const r = await fetch(URL_ + "/functions/v1/hp-shift-sync", { method: "POST", headers: { apikey: KEY_, Authorization: "Bearer " + s.access_token, "Content-Type": "application/json" }, body: JSON.stringify({ action: "kb_links_public", media: m }) });
+        j = await r.json().catch(() => null);
+      } catch (e) { j = null; }
+      if (!j || !j.ok) { miss.push(m + "：" + ((j && j.error) || "ロボットが古いかも")); continue; }
+      for (const x of j.list || []) {
+        const row = L.rows.find(r => r.grp === j.grp && r.name === x.name);
+        if (!x.url) { miss.push(x.name + (x.error ? "（" + x.error + "）" : "")); continue; }
+        if (!row) { miss.push(x.name + "（一覧にない：先に 🤖 ID・パスワードを取りこむ）"); continue; }
+        if (row.public_url) continue;
+        try { await api("kb_links?id=eq." + row.id, { method: "PATCH", body: JSON.stringify({ public_url: x.url }) }); row.public_url = x.url; got.push(x.name); }
+        catch (e) { miss.push(x.name + "（" + (e.message || e) + "）"); }
+      }
+    }
+    await load();
+    alert(`👀 お客さんのページ\n入れた：${got.length}件\n${miss.length ? "見つからなかった：\n・" + miss.join("\n・") + "\n（✏️ 直す で手で入れてください）" : "全部見つかりました"}\n\n入ったURLは「👀 お客さんのページ」で開いて、合っているか見てください`);
+  }
+  window.kblFindPublic = findPublic;   // テスト用
   function onClick(ev){
     const t = ev.target.closest("button,[data-g]"); if (!t) return;
     const d = t.dataset;
     if (d.g != null){ L.grp = d.g; paint(); return; }
     if (d.o){ open1(Number(d.o), false); return; }
+    if (d.p){ const r = L.rows.find(x => x.id === Number(d.p)); if (r && r.public_url) window.open(r.public_url, "_blank", "noopener"); return; }
     if (d.l){ open1(Number(d.l), true); return; }
     if (d.all != null){ openAll(d.all); return; }
     if (d.e){ const r = L.rows.find(x => x.id === Number(d.e)); if (r) { L.form = Object.assign({}, r); paint(); } return; }
     if (d.a === "x"){ close(); return; }
     if (d.a === "edit"){ L.edit = !L.edit; paint(); return; }
-    if (d.a === "add"){ L.form = { id: 0, grp: L.grp || "", name: "", url: "", login_id: "", login_pass: "", memo: "", sort: 0 }; paint(); return; }
+    if (d.a === "add"){ L.form = { id: 0, grp: L.grp || "", name: "", url: "", public_url: "", login_id: "", login_pass: "", memo: "", sort: 0 }; paint(); return; }
     if (d.a === "cancel"){ L.form = null; paint(); return; }
     if (d.a === "save"){ save(); return; }
     if (d.a === "del"){ del(); return; }
     if (d.a === "robot"){ fromRobot(); return; }
+    if (d.a === "pub"){ findPublic(); return; }
     if (d.a === "eye"){ const i = t.parentNode.querySelector("input"); i.type = i.type === "password" ? "text" : "password"; return; }
   }
   function close(){ const p = document.getElementById("kblPanel"); if (p) p.classList.remove("show"); }
@@ -203,7 +235,7 @@
     .kblG{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}
     .kblR{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:5px 2px;border-bottom:1px dashed #F3D6E0}
     .kblN{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .kblN small{display:block;color:#8C7B80;font-size:11px}
-    .kblB{display:flex;gap:4px;flex:0 0 auto} #kblPanel button.lg{background:#FFF0F6;border-color:#E5638C;color:#C2185B}
+    .kblB{display:flex;gap:4px;flex:0 0 auto} #kblPanel button.lg{background:#FFF0F6;border-color:#E5638C;color:#C2185B} #kblPanel button.pb{background:#F2F7FF;border-color:#7FA6E6;color:#2457A8}
     .kblF{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px} .kblF small{color:#8C7B80;font-size:11px;width:100%}
     .kblImp{font-weight:700;font-size:12.5px;border:1.5px dashed #F3D6E0;border-radius:99px;padding:3px 10px;cursor:pointer}
     .kblE{border:1.5px solid #F3D6E0;border-radius:12px;padding:8px;margin:6px 0;background:#FFF8FB;display:grid;gap:4px}
