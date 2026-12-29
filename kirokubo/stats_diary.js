@@ -34,6 +34,9 @@ function dyAgg(rows){
   return Object.values(g).map(o => Object.assign(o, { all: o.open + o.limit + o.movie, daysOn: Object.keys(o.by).length }));
 }
 const dyVal = (d, k) => !d ? 0 : k === "all" ? d.open + d.limit + d.movie : d[k];
+// 🕘 21時まで／🌙 21時以降（12/29 店長：夜の本数が少ないので分けて見る）。営業日の0時から数えて21時より前か後か（朝6時〜20:59／21:00〜翌5:59）
+const dyLate = r => { const [y, m, d] = String(r.biz_date).split("-").map(Number); return Date.parse(r.posted_at) - new Date(y, m - 1, d).getTime() >= 21 * 3600e3; };
+function dyPart(rows, late){ const o = { open: 0, limit: 0, movie: 0, by: {} }; rows.forEach(r => { if(dyLate(r) !== late || o[r.kind] == null) return; o[r.kind]++; const d = o.by[r.biz_date] || (o.by[r.biz_date] = { open: 0, limit: 0, movie: 0 }); d[r.kind]++; }); o.all = o.open + o.limit + o.movie; return o; }
 async function renderDiary(){
   const v = $("v_diary"); if(!v) return;
   if(!DY.ym) DY.ym = dyYmNow();
@@ -46,6 +49,7 @@ async function renderDiary(){
   list.sort((a, b) => b[K] - a[K] || b.all - a.all || a.name.localeCompare(b.name, "ja"));
   const tot = { open: 0, limit: 0, movie: 0 }; list.forEach(o => { tot.open += o.open; tot.limit += o.limit; tot.movie += o.movie; }); tot.all = tot.open + tot.limit + tot.movie;
   const dayTot = days.map(d => list.reduce((a, o) => a + dyVal(o.by[d], K), 0));
+  const pE = dyPart(DY.rows, false), pL = dyPart(DY.rows, true);
   const max = Math.max(1, ...list.map(o => Math.max(0, ...days.map(d => dyVal(o.by[d], K)))));
   const wk = d => new Date(d + "T00:00:00Z").getUTCDay();
   const last = DY.rows.reduce((a, r) => String(r.posted_at) > a ? String(r.posted_at) : a, "");
@@ -61,7 +65,7 @@ async function renderDiary(){
         <span class="hint" id="dy_msg" style="margin:0"></span>
       </div>
       <div class="cards" style="margin:8px 0">
-        ${[["合計", tot.all], ["🌐 全体公開", tot.open], ["💗 マイガール限定", tot.limit], ["🎬 動画日記", tot.movie], ["書いたキャスト", list.length]].map(([l, n]) => `<div class="c"><div class="k">${l}</div><div class="v">${n.toLocaleString("ja-JP")}${l === "書いたキャスト" ? "人" : "本"}</div></div>`).join("")}
+        ${[["合計", tot.all], ["🌐 全体公開", tot.open], ["💗 マイガール限定", tot.limit], ["🎬 動画日記", tot.movie], ["🕘 21時まで", pE.all], ["🌙 21時以降", pL.all], ["書いたキャスト", list.length]].map(([l, n]) => `<div class="c"><div class="k">${l}</div><div class="v">${n.toLocaleString("ja-JP")}${l === "書いたキャスト" ? "人" : "本"}</div></div>`).join("")}
       </div>
       ${list.length ? `
       <div class="dyCharts">
@@ -75,6 +79,7 @@ async function renderDiary(){
           <td>${o.open || ""}</td><td>${o.limit || ""}</td><td>${o.movie || ""}</td><td><b>${o.all}</b></td><td>${o.daysOn}</td>
           ${days.map(d => { const n = dyVal(o.by[d], K); return `<td class="dyC" style="${heat(n)}" title="${esc(tip(o, d))}">${n || ""}</td>`; }).join("")}</tr>`).join("")}
         <tr class="sum"><td class="l dyN">日ごとの合計</td><td>${tot.open}</td><td>${tot.limit}</td><td>${tot.movie}</td><td>${tot.all}</td><td></td>${dayTot.map(n => `<td class="dyC">${n || ""}</td>`).join("")}</tr>
+        ${[["🕘 21時まで", pE, "朝6時〜20:59"], ["🌙 21時以降", pL, "21:00〜翌5:59"]].map(([l, p, t]) => `<tr class="sum dyPart"><td class="l dyN" title="${t}">${l}</td><td>${p.open}</td><td>${p.limit}</td><td>${p.movie}</td><td>${p.all}</td><td></td>${days.map(d => { const n = dyVal(p.by[d], K); return `<td class="dyC">${n || ""}</td>`; }).join("")}</tr>`).join("")}
       </table></div>` : `<div class="hint">この月の日記はまだ入っていません。「⬇ この月をヘブンから取りこむ」を押してください（ヘブンは約3か月前まで見られます）。</div>`}
       <div class="hint">右の日の数字は「${esc((DY_KINDS.find(x => x[0] === K) || [, ""])[1])}」の本数です（上のボタンで切りかえ）。数字にマウスをのせると、3種類の内わけが出ます。名前を押すと、ヘブンのその子の日記が開きます。<br>
         ロボットが1時間ごとに、きのう・きょうの分を入れています。${last ? `いちばん新しい日記：${esc(new Date(last).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }))}` : ""}</div>
