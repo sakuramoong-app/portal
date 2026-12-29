@@ -251,7 +251,8 @@ function ncPaint(){
   const catN = k => (k === "daicho" ? C.dc.length : 0) + ntfLog.filter(n => !n.st && ncCatOf(n) === k).length;
   const tabN = st => ntfLog.filter(n => (n.st || "") === st && (ncCat === "all" || ncCatOf(n) === ncCat)).length + (st === "" && showDc ? C.dc.length : 0);
   // 赤 → 黄 → 白、その中は新しい順
-  const rows = list.slice().sort((a, b) => (ncTab === "" ? ncLevel(b) - ncLevel(a) : 0) || String(b.at).localeCompare(String(a.at)));
+  // 12/29 店長：すべては 大事かどうかに関係なく、新しい順（時系列）。赤・黄は色でわかる
+  const rows = list.slice().sort((a, b) => String(b.at).localeCompare(String(a.at)));
   p.innerHTML = `<div class="ncH">🔔 通知${KB.operatorName() ? `<small>（${esc(KB.operatorName())}）</small>` : ""}<span><button type="button" onclick="openSoundSet()">⚙️ 設定</button><button type="button" onclick="ncOpen=false;ncPaint()">×</button></span></div>
     <div class="ncCats"><button type="button" class="${ncCat === "all" ? "on" : ""}" onclick="ncCat='all';ncPaint()">すべて ${C.n}</button>${NC_ORDER.filter(k => catN(k) || ncCat === k).map(k => `<button type="button" class="${ncCat === k ? "on" : ""}" onclick="ncCat='${k}';ncPaint()">${NC_CAT[k].i} ${esc(NC_CAT[k].l)} ${catN(k)}</button>`).join("")}</div>
     <div class="ncTabs">${[["", "未処理"], ["hold", "⏸ 保留"], ["done", "✓ 済"]].map(([k, l]) => `<button type="button" class="${ncTab === k ? "on" : ""}" onclick="ncTab='${k}';ncPaint()">${l} ${tabN(k)}</button>`).join("")}${ncTab === "" && C.un.length ? `<button type="button" class="alldone" onclick="ncAllDone()">ぜんぶ済</button>` : ""}</div>

@@ -40,7 +40,7 @@ async function daLoad(){
     }
     // 🎀 1週間以内にマイガール限定を上げた子（12/29 店長：上げていない子に 🎀 をつける）
     const lim = new Set(); { const since7 = new Date(daNow().getTime() - 7 * 864e5).toISOString();
-      for(let from = 0;; from += 1000){ const r = await sb.from("kb_heaven_diary").select("pd,name").eq("store_key", "sakuramoon").eq("kind", "limit").gte("posted_at", since7).order("pd").range(from, from + 999); if(r.error) throw r.error; (r.data || []).forEach(p => lim.add(daKey(p.name))); if((r.data || []).length < 1000) break; } }
+      for(let from = 0;; from += 1000){ const r = await sb.from("kb_heaven_diary").select("pd,name,girl_id").eq("store_key", "sakuramoon").eq("kind", "limit").gte("posted_at", since7).order("pd").range(from, from + 999); if(r.error) throw r.error; (r.data || []).forEach(p => { lim.add(daKey(p.name)); if(p.girl_id) lim.add("#" + p.girl_id); }); if((r.data || []).length < 1000) break; } }
     DA.lim7 = lim;
     // 🔗 ヘブンの女の子の番号：台帳に入っていない子は、この60日の日記から名前で（1日1回だけ読む）
     if(DA.gidDay !== biz){ const g = {}, s60 = new Date(daNow().getTime() - 60 * 864e5).toISOString();
@@ -64,14 +64,15 @@ function daCur(now){
 }
 // キャストのヘブンでの名前（日記と照らす）・女の子の番号
 const daHvNames = c => [c.stores && c.stores.sakuramoon && c.stores.sakuramoon.name, c.official_name, c.temp_name].filter(Boolean);
-function daPostsOf(c, s, t){ const ks = daHvNames(c).map(daKey); return daIn(s, t).filter(p => ks.includes(daKey(p.name))); }
+// 12/29 店長：名前が少しちがっても数える（ヘブンの女の子の番号でも照らす）。種類（公開・限定・動画）はどれでも1本
+function daPostsOf(c, s, t){ const ks = daHvNames(c).map(daKey), g = daGid(c); return daIn(s, t).filter(p => (g && String(p.girl_id || "") === g) || ks.includes(daKey(p.name))); }
 function daGid(c){
   const w = c.onboarding && c.onboarding.wid; if(w && w.hv_sakuramoon) return String(w.hv_sakuramoon);
   const ks = daHvNames(c).map(daKey), p = DA.posts.find(x => x.girl_id && ks.includes(daKey(x.name)));
   if(p) return String(p.girl_id);
   const g = DA.gids && ks.map(k => DA.gids[k]).find(Boolean); return g || "";
 }
-const daNoLim = c => DA.lim7 && !daHvNames(c).some(n => DA.lim7.has(daKey(n)));   // 🎀 1週間マイガール限定なし
+const daNoLim = c => DA.lim7 && !daHvNames(c).some(n => DA.lim7.has(daKey(n))) && !(daGid(c) && DA.lim7.has("#" + daGid(c)));   // 🎀 1週間マイガール限定なし
 const daUrl = gid => `https://www.cityheaven.net/tokyo/A1305/A130506/sakura_moon/girlid-${encodeURIComponent(gid)}/diary/`;
 // 出勤中の子（サクラにいる子）：待機中か・6時間以内に上げたか・出勤してから上げたか
 function daCasts(now){
@@ -98,7 +99,7 @@ function daToday1(now){
     if(!x.c || !(x.c.stores && x.c.stores.sakuramoon) || !x.shift || x.shift.start > h) return;
     if(x.cd && x.cd.status === "欠勤") return;
     let st = ""; try{ st = DA_PV ? ((x.shift.start <= DA_PV + .5 && DA_PV + .5 < x.shift.end) ? ((x.bks || []).some(b => b.s <= DA_PV + .5 && DA_PV + .5 < b.e) ? "work" : "wait") : "") : (onNowOf(x) ? boardState(x) : ""); }catch(e){}
-    out.push({ id: x.c.id, name: castLabel(x), gid: daGid(x.c), lim: daNoLim(x.c), wait: st === "wait", sinceIn: daPostsOf(x.c, daAt(DA.biz, x.shift.start).getTime(), t + 60000).length });
+    out.push({ id: x.c.id, name: castLabel(x), gid: daGid(x.c), lim: daNoLim(x.c), wait: st === "wait", sinceIn: daPostsOf(x.c, daAt(DA.biz, x.shift.start).getTime(), t + 60000).length, pre: daPostsOf(x.c, daAt(DA.biz, 6).getTime(), daAt(DA.biz, x.shift.start).getTime()).length });
   });
   return out;
 }
@@ -135,7 +136,8 @@ function daBarHtml(){
 function daNotYetHtml(cs){
   const l = (cs || []).filter(o => !o.sinceIn).sort((a, b) => b.wait - a.wait);
   if(!l.length) return `<div class="daNy"><b>出勤してから0本の子：</b><span class="daNyNone">いません ✓</span></div>`;
-  return `<div class="daNy"><b>出勤してから0本の子（${l.length}人）：</b>${l.map(o => `<span class="daNyC${o.wait ? " w" : ""}" title="${o.wait ? "いま待機中" : ""}${o.lim ? "　🎀 1週間マイガール限定なし" : ""}">${o.wait ? "🟡" : ""}${esc(o.name)}${o.lim ? "🎀" : ""}${o.gid ? `<a href="${esc(daUrl(o.gid))}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="ヘブンのこの子の写メ日記">🔗</a>` : ""}</span>`).join("")}<small>🟡＝いま待機中・🎀＝1週間マイガール限定なし</small></div>`;
+  // 12/29 店長：🎀 はここには出さない（「1週間マイガール限定なし」の一覧だけ）。出勤の前に上げていた子は（出勤前に○本）と出す
+  return `<div class="daNy"><b>出勤してから0本の子（${l.length}人）：</b>${l.map(o => `<span class="daNyC${o.wait ? " w" : ""}" title="${o.wait ? "いま待機中" : ""}">${o.wait ? "🟡" : ""}${esc(o.name)}${o.pre ? `<small class="daPre">（出勤前に${o.pre}本）</small>` : ""}${o.gid ? `<a href="${esc(daUrl(o.gid))}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="ヘブンのこの子の写メ日記">🔗</a>` : ""}</span>`).join("")}<small>🟡＝いま待機中</small></div>`;
 }
 // 🔔 の一覧の上にいつも出す（写メ日記の枠の外）：1時間ごとの本数・出勤してから0本の子
 function daSumHtml(){
