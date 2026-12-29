@@ -8,12 +8,13 @@ const DQ = { ym: "", rows: null, work: [], rates: [] };
 const DQ_START = "2026-12-29";   // この日（営業日）から記録している
 const dqKey = s => String(s || "").normalize("NFKC").replace(/[\s　]/g, "");
 const DQ_K = { open: "📷 公開", limit: "💗 限定", movie: "🎬 動画" };
-const DQ_SLOTS = [13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28];
+const DQ_SLOTS = [13, 15, 17, 19, 21, 22, 23, 24, 25, 26, 27, 28];   // 12/29 店長（2回め）：声かけは21時まで2時間ごと・そのあと1時間ごと（記録簿の kiroku_52 と同じ）
 const dqStart = e => e === 13 ? 11 : e - 1;
 const dqSlot = e => dqStart(e) % 24 + "〜" + (e % 24) + "時";
 const dqBase = d => { const [y, m, x] = String(d).split("-").map(Number); return new Date(y, m - 1, x); };
 const dqAt = (d, h) => dqBase(d).getTime() + h * 3600e3;
 const dqSlots = d => DQ_SLOTS.filter(e => e <= (dqBase(d).getDay() === 1 ? 22 : 29) - 1);   // 月曜は22時まで・ふだんは翌5時まで
+const dqNext = (d, e) => { const ss = dqSlots(d), i = ss.indexOf(e); return i >= 0 && i < ss.length - 1 ? ss[i + 1] : e + 1; };   // つぎの声かけの時刻まで＝声かけする時間
 async function dqLoad(){
   const days = dyDays(DY.ym), out = [];
   for(let from = 0;; from += 1000){
@@ -28,12 +29,12 @@ async function dqLoad(){
 }
 const dqName = id => (DQ.rates.filter(r => r.staff_id === id).slice(-1)[0] || {}).record_name || id;
 // その時間（見る時刻から1時間＝声かけする時間）に出勤していた内勤
-const dqOnDuty = (d, e) => DQ.work.filter(w => w.biz_date === d && w.clock_in != null && Number(w.clock_in) < e + 1 && (w.clock_out == null || Number(w.clock_out) > e)).map(w => dqName(w.staff_id));
+const dqOnDuty = (d, e) => DQ.work.filter(w => w.biz_date === d && w.clock_in != null && Number(w.clock_in) < dqNext(d, e) && (w.clock_out == null || Number(w.clock_out) > e)).map(w => dqName(w.staff_id));
 // 未実施：0本の時間・時間がすぎた・何も記録がない
 function dqMissed(){
   const now = Date.now(), days = dyDays(DY.ym).filter(d => d >= DQ_START), out = [];
   days.forEach(d => dqSlots(d).forEach(e => {
-    if(dqAt(d, e + 1) > now) return;
+    if(dqAt(d, dqNext(d, e)) > now) return;
     const s = dqAt(d, dqStart(e)), t = dqAt(d, e);
     const n = (DY.rows || []).filter(p => { const x = Date.parse(p.posted_at); return x >= s && x < t; }).length;
     if(n) return;

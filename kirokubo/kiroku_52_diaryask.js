@@ -1,17 +1,18 @@
 /* 📷 写メ日記の声かけ（2026/12/29 店長）
    ・ヘブン（サクラムーン池袋）の写メ日記が、その時間に1本も上がっていなければ鳴らす
-     見る時間：11〜13時を13時ちょうどに／そのあと1時間ごと（13〜14時を14時に…）／さいごは営業時間のおわりの1時間前
-     （月曜は22時まで → 20〜21時を21時に。ふだんは翌5時まで → 3〜4時を4時に）
+     見る時間：11〜13時を13時ちょうどに／そのあと声かけは21時まで2時間ごと（15・17・19・21時）、22時からは1時間ごと（さいごは4時）。どれも「その前の1時間」が0本なら
+     （月曜：声かけは21時がさいご・バーは23時まで。12/29 店長 2回め）
      ※ロボットは10分ごとにヘブンを読む。あとから日記が見つかったら、通知は自動で消える
    ・鳴らすのは「いまの時間」だけ。次の時間になったら前の時間は止まる（記録しなかったら、集計で「未実施」）
    ・声かけが必要な子＝待機中の子のうち、6時間以内に日記を上げていない子（上げていた子は声かけ不要）
      必要な子がいなければ鳴らさない（「声かけ不要」で記録）
-   ・必要な子 ぜんぶに「公開／マイガール限定／動画」か「❌ 声かけできなかった（理由）」を入れて保存するまで、10分ごとに鳴る
+   ・必要な子 ぜんぶに「公開／マイガール限定／動画」か「❌ 声かけできなかった（理由）」を入れて保存するまで、20分ごとに鳴る（12/29 10分→20分）
    ・通知には：1時間ごとの本数のバー／出勤してからまだ上げていない子（🟡＝いま待機中）とヘブンの日記ページ
    ・記録は kb_diary_ask（SQL 1109・1110）→ 集計の「📷 写メ日記」タブ */
 const DA = { biz: "", posts: [], asks: [], ok: false, at: 0, form: {}, reason: {} };
 const DA_KINDS = [["open", "📷 公開日記"], ["limit", "💗 マイガール限定"], ["movie", "🎬 動画日記"]];
-const DA_SLOTS = [13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28];   // 終わりの時刻（24＝0時 … 28＝4時）
+// 12/29 店長（2回め）：本数は1時間ごとに見る（バー）。声かけは21時までは2時間ごと（13・15・17・19・21時）、そのあとは1時間ごと（22時〜4時）
+const DA_SLOTS = [13, 15, 17, 19, 21, 22, 23, 24, 25, 26, 27, 28];   // 声かけする時刻（24＝0時 … 28＝4時）。月曜は21時がさいご
 const daStartOf = e => e === 13 ? 11 : e - 1;
 // 営業時間にあわせる：さいごに見るのは「おわりの1時間前」
 const daClose = biz => { const C = typeof AUTOTEA_CLOSE !== "undefined" ? AUTOTEA_CLOSE : { mon: 22, other: 29 }; return daBase(biz).getDay() === 1 ? C.mon : C.other; };
@@ -52,13 +53,14 @@ async function daLoad(){
 }
 const daIn = (s, t) => DA.posts.filter(p => { const x = Date.parse(p.posted_at); return x >= s && x < t; });
 const daCount = e => daIn(daAt(DA.biz, daStartOf(e)).getTime(), daAt(DA.biz, e).getTime()).length;
+const daNext = e => { const ss = daSlots(DA.biz), i = ss.indexOf(e); return i >= 0 && i < ss.length - 1 ? ss[i + 1] : e + 1; };   // つぎの声かけの時刻まで「いまの時間」
 const daDone = e => DA.asks.some(a => a.slot === e && DA_DONE.includes(a.result));
 // いまの時間（見る時刻をすぎて、次の見る時刻の前）
 function daCur(now){
   if(!DA.ok || DA.biz !== daToday()) return 0;
   now = now || daNow();
   const t = now.getTime();
-  return daSlots(DA.biz).find(e => daAt(DA.biz, e).getTime() <= t && t < daAt(DA.biz, e + 1).getTime()) || 0;
+  return daSlots(DA.biz).find(e => daAt(DA.biz, e).getTime() <= t && t < daAt(DA.biz, daNext(e)).getTime()) || 0;
 }
 // キャストのヘブンでの名前（日記と照らす）・女の子の番号
 const daHvNames = c => [c.stores && c.stores.sakuramoon && c.stores.sakuramoon.name, c.official_name, c.temp_name].filter(Boolean);
@@ -120,7 +122,8 @@ async function daSkip(e, cs){
   try{ q(await sb.from("kb_diary_ask").insert(row)); DA.asks.push(row); }catch(x){ delete DA_SKIPPING[e]; }
 }
 // 1時間ごとの本数のバー（12/29 店長：12時〜営業のおわりまで。ふだんは翌5時まで・月曜は22時まで）
-const daHours = biz => { const out = []; for(let h = 12; h < daClose(biz); h++) out.push(h); return out; };
+const daBarEnd = biz => daBase(biz).getDay() === 1 ? 23 : daClose(biz);   // 月曜は23時まで見る（声かけは21時がさいご）
+const daHours = biz => { const out = []; for(let h = 12; h < daBarEnd(biz); h++) out.push(h); return out; };
 function daBarHtml(){
   if(!DA.ok) return "";
   const now = daNow().getTime(), hs = daHours(DA.biz);
@@ -151,7 +154,7 @@ function daRowsHtml(){
     : `いまの本数（${daLabel(ss[0])} は ${daHm(ss[0])} に見ます）`;
   return `<div class="ncRow ${e ? "lv3" : "lv1"} daRowNc"><span class="ncIc" style="--ncC:#B2456B">📷</span>
     <div class="ncBody"><div class="ncT${e ? " go" : ""}" ${e ? `onclick="daOpen(${e})"` : ""}>写メ日記${e ? `<span class="ncTag lv3">大事</span>` : ""}</div>${DA_PV ? `<div class="daPv">👀 見本（${DA.biz} ${DA_PV}時半のつもり・保存はしません）${e && daCount(e) ? `：本当はこの時間 ${daCount(e)}本 上がっているので鳴りません` : ""}</div>` : ""}<div class="ncTx${e ? " go" : ""}" ${e ? `onclick="daOpen(${e})"` : ""}>${tx}</div>
-      ${e ? `<small>声かけを記録するまで10分ごとに鳴ります（次の時間になったら止まります）</small>` : ""}</div>
+      ${e ? `<small>声かけを記録するまで20分ごとに鳴ります（次の声かけの時間になったら止まります）</small>` : ""}</div>
     ${e ? `<div class="ncBtns"><button type="button" class="ok" onclick="daOpen(${e})">📷 声かけを記録</button></div>` : ""}</div>`;
 }
 NC_CAT.diary = { l: "写メ日記", i: "📷", bg: "#B2456B" };
@@ -165,7 +168,7 @@ NC_CAT.diary = { l: "写メ日記", i: "📷", bg: "#B2456B" };
   if(l && ncTab === "" && ncCat === "all"){ const html = daRowsHtml(); if(html){ l.querySelectorAll(".ncRow").forEach(x => { if(!x.querySelector(".ncBtns") && /ありません/.test(x.textContent)) x.remove(); }); l.insertAdjacentHTML("afterbegin", html); } }
   return r;
 }; }
-// 鳴らす：いまの時間だけ。はじめて＋保存するまで10分ごと（この端末で）
+// 鳴らす：いまの時間だけ。はじめて＋保存するまで20分ごと（この端末で）
 function daTick(){
   if(DA_PV){ if(!daTick.pv){ daTick.pv = 1; ncOpen = true; } ncPaint(); return; }   // 見本：鳴らさない・一覧を開く
   const due = daDue(); ncPaint();
@@ -173,7 +176,7 @@ function daTick(){
   const e = due[0];
   let last = {}; try{ last = JSON.parse(localStorage.getItem("kbDaRing2") || "{}"); }catch(x){}
   const k = DA.biz + "#" + e;
-  if(last.k === k && Date.now() - last.t < 10 * 60000) return;
+  if(last.k === k && Date.now() - last.t < 20 * 60000) return;
   try{ localStorage.setItem("kbDaRing2", JSON.stringify({ k, t: Date.now() })); }catch(x){}
   { const tb = $("ncToast"); if(tb) [...tb.children].forEach(c => { if(/写メ日記が0本/.test(c.textContent)) c.remove(); }); }   // ポップアップも1つだけ
   ncToast({ kind: "diary", id: "da:" + e, text: `📷 ${daLabel(e)} 写メ日記が0本。待機中の子に声かけを`, jump: `daOpen(${e})` });
