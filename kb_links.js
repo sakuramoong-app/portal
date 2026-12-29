@@ -48,6 +48,13 @@
     if (login && !hasExt()) toast("🔑 自動ログインは、PCの Chrome に「一括在籍登録アプリ」（1.7 から）が入っているときだけできます。ページだけ開きました");
     window.open(r.url, "_blank", "noopener");
   }
+  // 12/30 店長：媒体ごとに「お客さんのページ」もまとめて開く
+  function openAllPub(g){
+    const l = L.rows.filter(r => r.grp === g && r.public_url);
+    if (!l.length) return;
+    let n = 0; l.forEach(r => { if (window.open(r.public_url, "_blank", "noopener")) n++; });
+    if (n < l.length) toast("ブラウザが2つめから止めました。アドレスバーの右の「ポップアップ」の印で「常に許可」にすると、全部開けます");
+  }
   function openAll(g){
     const l = L.rows.filter(r => r.grp === g && r.url);
     if (!l.length) return;
@@ -76,7 +83,7 @@
           <span class="kblN" title="${esc(r.name + "　" + r.url)}">${esc(q ? (r.name || r.url) : shortName(r))}${r.memo ? `<small>${esc(r.memo)}</small>` : ""}</span>
           <span class="kblB">${L.edit ? `<button type="button" data-e="${r.id}">✏️</button>` : ""}
             <button type="button" data-o="${r.id}">開く</button>${r.login_pass ? `<button type="button" data-l="${r.id}" class="lg" title="${hasExt() ? "ID・パスワードを入れてログインまで" : "PCの Chrome に追加が入っているときだけ"}">🔑 ログイン</button>` : ""}${r.public_url ? `<button type="button" data-p="${r.id}" class="pb" title="${esc(r.public_url)}">👀 お客さんのページ</button>` : ""}</span></div>`).join("") || `<div class="kblNone">${L.ok ? "まだありません。「＋ 足す」か「⬇ ブックマークを取りこむ」で入れてください" : "読みこんでいます…"}</div>`}</div>
-      <div class="kblF">${!q && L.grp && list.length ? `<button type="button" data-all="${esc(L.grp)}">📂 「${esc(L.grp)}」をまとめて開く</button>` : ""}
+      <div class="kblF">${!q && L.grp && list.length ? `<button type="button" data-all="${esc(L.grp)}">📂 「${esc(L.grp)}」をまとめて開く</button>` : ""}${!q && L.grp && list.some(r => r.public_url) ? `<button type="button" data-allp="${esc(L.grp)}" class="pb">👀 「${esc(L.grp)}」のお客さんのページをまとめて開く</button>` : ""}
         ${isTencho() ? `<button type="button" data-a="robot" class="kblImp">🤖 ロボットのID・パスワードを取りこむ</button><button type="button" data-a="pub" class="kblImp">👀 お客さんのページをさがす</button>` : ""}
         <label class="kblImp">⬇ ブックマークを取りこむ<input type="file" accept=".html,.htm" hidden></label>
         <small>${hasExt() ? "✅ 自動ログインの追加が入っています" : "自動ログインは PC の Chrome に「一括在籍登録アプリ」1.7 を入れると使えます"}</small></div>
@@ -205,6 +212,7 @@
     if (d.p){ const r = L.rows.find(x => x.id === Number(d.p)); if (r && r.public_url) window.open(r.public_url, "_blank", "noopener"); return; }
     if (d.l){ open1(Number(d.l), true); return; }
     if (d.all != null){ openAll(d.all); return; }
+    if (d.allp != null){ openAllPub(d.allp); return; }
     if (d.e){ const r = L.rows.find(x => x.id === Number(d.e)); if (r) { L.form = Object.assign({}, r); paint(); } return; }
     if (d.a === "x"){ close(); return; }
     if (d.a === "edit"){ L.edit = !L.edit; paint(); return; }
