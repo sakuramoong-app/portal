@@ -9,7 +9,7 @@ const DQ_START = "2026-12-29";   // この日（営業日）から記録して�
 const dqKey = s => String(s || "").normalize("NFKC").replace(/[\s　]/g, "");
 const DQ_K = { open: "📷 公開", limit: "💗 限定", movie: "🎬 動画" };
 const DQ_SLOTS = [13, 15, 17, 19, 21, 22, 23, 24, 25, 26, 27, 28];   // 12/29 店長（2回め）：声かけは21時まで2時間ごと・そのあと1時間ごと（記録簿の kiroku_52 と同じ）
-const dqStart = e => e === 13 ? 11 : e - 1;
+const dqStart = e => e === 13 ? 11 : e <= 21 ? e - 2 : e - 1;   // 21時までは2時間分・22時からは1時間分（記録簿と同じ）
 const dqSlot = e => dqStart(e) % 24 + "〜" + (e % 24) + "時";
 const dqBase = d => { const [y, m, x] = String(d).split("-").map(Number); return new Date(y, m - 1, x); };
 const dqAt = (d, h) => dqBase(d).getTime() + h * 3600e3;
