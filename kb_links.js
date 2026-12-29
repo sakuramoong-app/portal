@@ -84,8 +84,8 @@
           <span class="kblB">${L.edit ? `<button type="button" data-e="${r.id}">✏️</button>` : ""}
             <button type="button" data-o="${r.id}">開く</button>${r.login_pass ? `<button type="button" data-l="${r.id}" class="lg" title="${hasExt() ? "ID・パスワードを入れてログインまで" : "PCの Chrome に追加が入っているときだけ"}">🔑 ログイン</button>` : ""}${r.public_url ? `<button type="button" data-p="${r.id}" class="pb" title="${esc(r.public_url)}">👀 お客さんのページ</button>` : ""}</span></div>`).join("") || `<div class="kblNone">${L.ok ? "まだありません。「＋ 足す」か「⬇ ブックマークを取りこむ」で入れてください" : "読みこんでいます…"}</div>`}</div>
       <div class="kblF">${!q && L.grp && list.length ? `<button type="button" data-all="${esc(L.grp)}">📂 「${esc(L.grp)}」をまとめて開く</button>` : ""}${!q && L.grp && list.some(r => r.public_url) ? `<button type="button" data-allp="${esc(L.grp)}" class="pb">👀 「${esc(L.grp)}」のお客さんのページをまとめて開く</button>` : ""}
-        ${isTencho() ? `<button type="button" data-a="robot" class="kblImp">🤖 ロボットのID・パスワードを取りこむ</button><button type="button" data-a="pub" class="kblImp">👀 お客さんのページをさがす</button>` : ""}
-        <label class="kblImp">⬇ ブックマークを取りこむ<input type="file" accept=".html,.htm" hidden></label>
+        ${L.edit && isTencho() ? `<button type="button" data-a="robot" class="kblImp">🤖 ロボットのID・パスワードを取りこむ</button><button type="button" data-a="pub" class="kblImp">👀 お客さんのページをさがす</button>` : ""}
+        ${L.edit ? `<label class="kblImp">⬇ ブックマークを取りこむ<input type="file" accept=".html,.htm" hidden></label>` : ""}
         <small>${hasExt() ? "✅ 自動ログインの追加が入っています" : "自動ログインは PC の Chrome に「一括在籍登録アプリ」1.7 を入れると使えます"}</small></div>
       ${L.dbg && isTencho() ? `<div class="kblDbg"><b>🔧 手がかり</b> <button type="button" data-a="dbgcopy">📋 コピー</button> <button type="button" data-a="dbgx">消す</button><textarea readonly rows="5">${esc(L.dbg)}</textarea></div>` : ""}`;
   }

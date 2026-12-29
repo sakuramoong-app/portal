@@ -347,7 +347,7 @@
   try {
     const me = document.currentScript && document.currentScript.src;
     if (!me || window.__kbLinksLoad) return; window.__kbLinksLoad = true;
-    const s = document.createElement("script"); s.src = new URL("kb_links.js?v=8", me).href; s.defer = true;
+    const s = document.createElement("script"); s.src = new URL("kb_links.js?v=9", me).href; s.defer = true;
     (document.head || document.documentElement).appendChild(s);
   } catch (e) {}
 })();
