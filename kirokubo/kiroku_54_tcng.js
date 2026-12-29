@@ -18,7 +18,7 @@ async function tcnCheck(){
     const list = r.data || [], yet = list.filter(x => !x.tc_ng_seen_at);
     if(!yet.length) return;
     const mo = Number(prevM.slice(5, 7));
-    notify("alarm", { 時間: "⏱ タイムカード", 内容: `${KB.operatorName()}さん、${mo}月にタイムカードとアプリの時刻がちがっていた日が ${list.length}回 ありました。次から、タイムカードと同じ時刻で入れてください`, 名前: "" }, "");
+    notify("alarm", { 時間: "⏱ タイムカード", 内容: `${KB.operatorName()}さん、${mo}月にタイムカードとアプリの時刻がちがっていた日が ${list.length}回 ありました。`, 名前: "" }, "");
     await sb.from("kb_staff_work").update({ tc_ng_seen_at: new Date().toISOString() }).eq("staff_id", me).in("biz_date", yet.map(x => x.biz_date));   // 1000件OK（日付を名ざし）
   }catch(e){ console.warn("tcnCheck", e); }
 }

@@ -14,6 +14,7 @@
   const claimOf = t => { try { let p = String(t || "").split(".")[1].replace(/-/g, "+").replace(/_/g, "/"); while (p.length % 4) p += "="; return JSON.parse(decodeURIComponent(escape(atob(p)))) || {}; } catch (e) { return {}; } };
   const sess = () => { try { const s = JSON.parse(localStorage.getItem(TOKEN_KEY) || "null"); return s && s.access_token ? s : null; } catch (e) { return null; } };
   const isStaff = s => !!s && !!s.user && (String(s.user.email || "").toLowerCase() === STAFF_EMAIL || ["staff", "manager", "owner"].includes(claimOf(s.access_token).staff_role));
+  const isTencho = () => { const s = sess(); return !!s && claimOf(s.access_token).staff_role === "manager"; };   // 🤖 ロボットの取りこみは店長だけ（12/30）
   const who = () => { const s = sess(); return claimOf(s && s.access_token).staff_name || (() => { try { return localStorage.getItem("currentOperator") || ""; } catch (e) { return ""; } })(); };
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const L = { rows: [], ok: false, grp: "", edit: false, q: "", form: null, err: "" };
@@ -73,7 +74,7 @@
           <span class="kblB">${L.edit ? `<button type="button" data-e="${r.id}">✏️</button>` : ""}
             <button type="button" data-o="${r.id}">開く</button>${r.login_pass ? `<button type="button" data-l="${r.id}" class="lg" title="${hasExt() ? "ID・パスワードを入れてログインまで" : "PCの Chrome に追加が入っているときだけ"}">🔑 ログイン</button>` : ""}</span></div>`).join("") || `<div class="kblNone">${L.ok ? "まだありません。「＋ 足す」か「⬇ ブックマークを取りこむ」で入れてください" : "読みこんでいます…"}</div>`}</div>
       <div class="kblF">${!q && L.grp && list.length ? `<button type="button" data-all="${esc(L.grp)}">📂 「${esc(L.grp)}」をまとめて開く</button>` : ""}
-        <button type="button" data-a="robot" class="kblImp">🤖 ロボットのID・パスワードを取りこむ</button>
+        ${isTencho() ? `<button type="button" data-a="robot" class="kblImp">🤖 ロボットのID・パスワードを取りこむ</button>` : ""}
         <label class="kblImp">⬇ ブックマークを取りこむ<input type="file" accept=".html,.htm" hidden></label>
         <small>${hasExt() ? "✅ 自動ログインの追加が入っています" : "自動ログインは PC の Chrome に「一括在籍登録アプリ」1.7 を入れると使えます"}</small></div>`;
   }
@@ -126,6 +127,7 @@
   }
   // 🤖 ロボット（hp-shift-sync）が使っている ID・パスワード（Supabase の Secrets）を一覧に入れる。同じグループ・同じ名前があれば ID・パスワード・URL を新しくする
   async function fromRobot(){
+    if (!isTencho()) { alert("店長だけ使えます"); return; }
     const s = sess(); if (!s) return;
     let j;
     try {
@@ -136,14 +138,16 @@
     if (!j.list.length) { alert("ロボットのID・パスワードが見つかりませんでした（Supabase の hp-shift-sync が古いかも）"); return; }
     const key = x => x.grp + "\n" + x.name, have = new Map(L.rows.map(r => [key(r), r]));
     const add = j.list.filter(x => !have.has(key(x)));
-    const upd = j.list.filter(x => { const r = have.get(key(x)); return r && (r.login_id !== x.login_id || r.login_pass !== x.login_pass || r.url !== x.url); });
+    // URL は、前のロボットのまちがった URL のときだけ新しくする（手で直した URL は残す）12/30
+    const oldUrl = u => /\/cgi-bin\/flogin\.cgi$|deli-fuzoku\.jp\/entry\/login$/.test(String(u || ""));
+    const upd = j.list.filter(x => { const r = have.get(key(x)); return r && (r.login_id !== x.login_id || r.login_pass !== x.login_pass || (oldUrl(r.url) && r.url !== x.url)); });
     if (!add.length && !upd.length) { alert("全部もう入っています（" + j.list.length + "件）"); return; }
     const gs = [...new Set(add.concat(upd).map(x => x.grp))];
     if (!confirm(`ロボットの ID・パスワードを入れます。\n新しく ${add.length}件・新しくする ${upd.length}件（${gs.join("・")}）\nよろしいですか？`)) return;
     try {
       const by = who(), at = new Date().toISOString();
       if (add.length) await api("kb_links", { method: "POST", body: JSON.stringify(add.map((x, i) => Object.assign({}, x, { sort: i, by_name: by, at }))) });
-      for (const x of upd) await api("kb_links?id=eq." + have.get(key(x)).id, { method: "PATCH", body: JSON.stringify({ url: x.url, login_id: x.login_id, login_pass: x.login_pass, by_name: by, at }) });
+      for (const x of upd) await api("kb_links?id=eq." + have.get(key(x)).id, { method: "PATCH", body: JSON.stringify(Object.assign({ login_id: x.login_id, login_pass: x.login_pass, by_name: by, at }, oldUrl(have.get(key(x)).url) ? { url: x.url } : {})) });
       L.grp = gs[0]; await load(); toast("🤖 " + (add.length + upd.length) + "件 入れました");
     } catch (e) { alert("入れられませんでした：" + (e.message || e)); }
   }
