@@ -162,22 +162,31 @@
     if (!confirm("ロボットが媒体の管理画面に1店ずつ入って、お客さんのページのURLをさがします（数分かかります。管理画面には何も書きません）。\nまだお客さんのページが空の行だけに入れます。よろしいですか？")) return;
     const s = sess(); if (!s) return;
     const got = [], miss = [], dbg = [];
+    const MED_GRP = { heaven: "ヘブン", pure: "ぴゅあらば", joho: "口コミ情報局", nhf: "NHF", manzoku: "マンゾク", ekichika: "駅チカ", fuja: "風俗じゃぱん", delija: "デリヘルじゃぱん" };
     for (const m of PUB_MEDIA) {
-      toast("👀 さがしています… " + (PUB_MEDIA.indexOf(m) + 1) + "／" + PUB_MEDIA.length);
-      let j = null;
-      try {
-        const r = await fetch(URL_ + "/functions/v1/hp-shift-sync", { method: "POST", headers: { apikey: KEY_, Authorization: "Bearer " + s.access_token, "Content-Type": "application/json" }, body: JSON.stringify({ action: "kb_links_public", media: m }) });
-        j = await r.json().catch(() => null);
-      } catch (e) { j = null; }
-      if (!j || !j.ok) { miss.push(m + "：" + ((j && j.error) || "ロボットが古いかも")); continue; }
-      for (const x of j.list || []) {
-        const row = L.rows.find(r => r.grp === j.grp && r.name === x.name);
-        if (!x.url) { miss.push(x.name + (x.error ? "（" + x.error + "）" : "")); if (x.seen || x.pages) dbg.push("■ " + x.name + "\n" + (x.pages || []).join("\n") + "\n" + (x.seen || []).join("\n")); continue; }
-        if (!row) { miss.push(x.name + "（一覧にない：先に 🤖 ID・パスワードを取りこむ）"); continue; }
-        if (row.public_url) continue;
-        try { await api("kb_links?id=eq." + row.id, { method: "PATCH", body: JSON.stringify({ public_url: x.url }) }); row.public_url = x.url; got.push(x.name); }
-        catch (e) { miss.push(x.name + "（" + (e.message || e) + "）"); }
-      }
+      // もう全部入っている媒体はとばす。入っているお店も、ロボットにとばしてもらう（skip）12/30
+      const mine = L.rows.filter(r => r.grp === MED_GRP[m]);
+      if (mine.length && mine.every(r => r.public_url)) continue;
+      const skip = mine.filter(r => r.public_url).map(r => r.name);
+      let keys = null, n = 0;
+      do {
+        toast("👀 さがしています… " + MED_GRP[m] + (n ? "（つづき）" : ""));
+        let j = null;
+        try {
+          const r = await fetch(URL_ + "/functions/v1/hp-shift-sync", { method: "POST", headers: { apikey: KEY_, Authorization: "Bearer " + s.access_token, "Content-Type": "application/json" }, body: JSON.stringify({ action: "kb_links_public", media: m, skip, keys }) });
+          j = await r.json().catch(() => null);
+        } catch (e) { j = null; }
+        if (!j || !j.ok) { miss.push(MED_GRP[m] + "：" + ((j && j.error) || "ロボットの返事がありません（時間切れかも）")); break; }
+        for (const x of j.list || []) {
+          const row = L.rows.find(r => r.grp === j.grp && r.name === x.name);
+          if (!x.url) { miss.push(x.name + (x.error ? "（" + x.error + "）" : "")); if (x.seen || x.pages || x.error) dbg.push("■ " + x.name + (x.error ? "\n" + x.error : "") + "\n" + (x.pages || []).join("\n") + "\n" + (x.seen || []).join("\n")); continue; }
+          if (!row) { miss.push(x.name + "（一覧にない：先に 🤖 ID・パスワードを取りこむ）"); continue; }
+          if (row.public_url) continue;
+          try { await api("kb_links?id=eq." + row.id, { method: "PATCH", body: JSON.stringify({ public_url: x.url }) }); row.public_url = x.url; got.push(x.name); }
+          catch (e) { miss.push(x.name + "（" + (e.message || e) + "）"); }
+        }
+        keys = Array.isArray(j.next) && j.next.length ? j.next : null; n++;
+      } while (keys && n < 10);
     }
     L.dbg = dbg.length ? "👀 お客さんのページ 手がかり（" + new Date().toLocaleString("ja-JP") + "）\n" + dbg.join("\n\n") : "";
     await load();
