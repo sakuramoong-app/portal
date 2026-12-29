@@ -1825,7 +1825,7 @@ async function tcNg(sid, d){
   let patch;
   if(w.tc_ng) patch = { tc_ng: false, tc_ng_note: "", tc_checked_at: null, tc_checked_by: "" };
   else {
-    const note = prompt("何がちがいましたか？（本人にお知らせします）\n例：退勤 アプリ 5:30 → カード 5:14", w.tc_ng_note || "");
+    const note = prompt("何がちがいましたか？（店長のメモ。本人には「ずれていた回数」だけお知らせします）\n例：退勤 アプリ 5:30 → カード 5:14", w.tc_ng_note || "");
     if(note == null) return;
     patch = { tc_ng: true, tc_ng_note: note.trim() || "タイムカードとちがっていました", tc_ng_seen_at: null, tc_checked_at: new Date().toISOString(), tc_checked_by: KB.operatorName() };
   }
