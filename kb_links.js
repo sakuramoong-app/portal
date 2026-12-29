@@ -76,7 +76,8 @@
       <div class="kblF">${!q && L.grp && list.length ? `<button type="button" data-all="${esc(L.grp)}">📂 「${esc(L.grp)}」をまとめて開く</button>` : ""}
         ${isTencho() ? `<button type="button" data-a="robot" class="kblImp">🤖 ロボットのID・パスワードを取りこむ</button><button type="button" data-a="pub" class="kblImp">👀 お客さんのページをさがす</button>` : ""}
         <label class="kblImp">⬇ ブックマークを取りこむ<input type="file" accept=".html,.htm" hidden></label>
-        <small>${hasExt() ? "✅ 自動ログインの追加が入っています" : "自動ログインは PC の Chrome に「一括在籍登録アプリ」1.7 を入れると使えます"}</small></div>`;
+        <small>${hasExt() ? "✅ 自動ログインの追加が入っています" : "自動ログインは PC の Chrome に「一括在籍登録アプリ」1.7 を入れると使えます"}</small></div>
+      ${L.dbg && isTencho() ? `<div class="kblDbg"><b>🔧 手がかり</b> <button type="button" data-a="dbgcopy">📋 コピー</button> <button type="button" data-a="dbgx">消す</button><textarea readonly rows="5">${esc(L.dbg)}</textarea></div>` : ""}`;
   }
   function formHtml(f, gs){
     return `<div class="kblE"><b>${f.id ? "✏️ 直す" : "＋ 足す"}</b>
@@ -160,7 +161,7 @@
     if (!isTencho()) { alert("店長だけ使えます"); return; }
     if (!confirm("ロボットが媒体の管理画面に1店ずつ入って、お客さんのページのURLをさがします（数分かかります。管理画面には何も書きません）。\nまだお客さんのページが空の行だけに入れます。よろしいですか？")) return;
     const s = sess(); if (!s) return;
-    const got = [], miss = [];
+    const got = [], miss = [], dbg = [];
     for (const m of PUB_MEDIA) {
       toast("👀 さがしています… " + (PUB_MEDIA.indexOf(m) + 1) + "／" + PUB_MEDIA.length);
       let j = null;
@@ -171,15 +172,16 @@
       if (!j || !j.ok) { miss.push(m + "：" + ((j && j.error) || "ロボットが古いかも")); continue; }
       for (const x of j.list || []) {
         const row = L.rows.find(r => r.grp === j.grp && r.name === x.name);
-        if (!x.url) { miss.push(x.name + (x.error ? "（" + x.error + "）" : "")); continue; }
+        if (!x.url) { miss.push(x.name + (x.error ? "（" + x.error + "）" : "")); if (x.seen || x.pages) dbg.push("■ " + x.name + "\n" + (x.pages || []).join("\n") + "\n" + (x.seen || []).join("\n")); continue; }
         if (!row) { miss.push(x.name + "（一覧にない：先に 🤖 ID・パスワードを取りこむ）"); continue; }
         if (row.public_url) continue;
         try { await api("kb_links?id=eq." + row.id, { method: "PATCH", body: JSON.stringify({ public_url: x.url }) }); row.public_url = x.url; got.push(x.name); }
         catch (e) { miss.push(x.name + "（" + (e.message || e) + "）"); }
       }
     }
+    L.dbg = dbg.length ? "👀 お客さんのページ 手がかり（" + new Date().toLocaleString("ja-JP") + "）\n" + dbg.join("\n\n") : "";
     await load();
-    alert(`👀 お客さんのページ\n入れた：${got.length}件\n${miss.length ? "見つからなかった：\n・" + miss.join("\n・") + "\n（✏️ 直す で手で入れてください）" : "全部見つかりました"}\n\n入ったURLは「👀 お客さんのページ」で開いて、合っているか見てください`);
+    alert(`👀 お客さんのページ\n入れた：${got.length}件\n${miss.length ? "見つからなかった：" + miss.length + "件" + (L.dbg ? "\n🔑 の小窓の下に「🔧 手がかり」が出ます。📋 コピーして、チャットに貼ってください" : "") : "全部見つかりました"}\n\n入ったURLは「👀 お客さんのページ」で開いて、合っているか見てください`);
   }
   window.kblFindPublic = findPublic;   // テスト用
   function onClick(ev){
@@ -199,6 +201,8 @@
     if (d.a === "del"){ del(); return; }
     if (d.a === "robot"){ fromRobot(); return; }
     if (d.a === "pub"){ findPublic(); return; }
+    if (d.a === "dbgcopy"){ const ta = t.parentNode.querySelector("textarea"); ta.select(); (navigator.clipboard ? navigator.clipboard.writeText(L.dbg) : Promise.reject()).then(() => toast("📋 コピーしました。チャットに貼ってください")).catch(() => { try { document.execCommand("copy"); toast("📋 コピーしました"); } catch (e) {} }); return; }
+    if (d.a === "dbgx"){ L.dbg = ""; paint(); return; }
     if (d.a === "eye"){ const i = t.parentNode.querySelector("input"); i.type = i.type === "password" ? "text" : "password"; return; }
   }
   function close(){ const p = document.getElementById("kblPanel"); if (p) p.classList.remove("show"); }
@@ -235,7 +239,7 @@
     .kblG{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}
     .kblR{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:5px 2px;border-bottom:1px dashed #F3D6E0}
     .kblN{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .kblN small{display:block;color:#8C7B80;font-size:11px}
-    .kblB{display:flex;gap:4px;flex:0 0 auto} #kblPanel button.lg{background:#FFF0F6;border-color:#E5638C;color:#C2185B} #kblPanel button.pb{background:#F2F7FF;border-color:#7FA6E6;color:#2457A8}
+    .kblB{display:flex;gap:4px;flex:0 0 auto} #kblPanel button.lg{background:#FFF0F6;border-color:#E5638C;color:#C2185B} #kblPanel button.pb{background:#F2F7FF;border-color:#7FA6E6;color:#2457A8} .kblDbg{margin-top:8px;font-size:12px} .kblDbg textarea{width:100%;box-sizing:border-box;font-size:11px;margin-top:4px}
     .kblF{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px} .kblF small{color:#8C7B80;font-size:11px;width:100%}
     .kblImp{font-weight:700;font-size:12.5px;border:1.5px dashed #F3D6E0;border-radius:99px;padding:3px 10px;cursor:pointer}
     .kblE{border:1.5px solid #F3D6E0;border-radius:12px;padding:8px;margin:6px 0;background:#FFF8FB;display:grid;gap:4px}
