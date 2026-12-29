@@ -56,6 +56,8 @@
     if (n < l.length) toast("ブラウザが2つめから止めました。アドレスバーの右の「ポップアップ」の印で「常に許可」にすると、全部開けます");
   }
   function toast(t){ const el = document.getElementById("kblToast") || document.body.appendChild(Object.assign(document.createElement("div"), { id: "kblToast" })); el.textContent = t; el.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("show"), 6000); }
+  // 12/30 店長：媒体の名前は上に1つだけ。行は「媒体（お店）」→「お店」だけにする（さがしているときは全部の名前）
+  function shortName(r){ const n = String(r.name || r.url || ""), g = String(r.grp || ""); const m = g && n.startsWith(g) ? n.slice(g.length).trim().match(/^[（(](.+)[）)]$/) : null; return m ? m[1] : (g && n.startsWith(g) && n.length > g.length ? n.slice(g.length).trim() : n); }
   function paint(){
     const p = document.getElementById("kblPanel"); if (!p) return;
     if (!p.classList.contains("show")) return;
@@ -69,8 +71,9 @@
       <input class="kblQ" type="search" placeholder="🔎 さがす（名前・URL）" value="${esc(L.q)}">
       ${q ? "" : `<div class="kblG">${gs.map(g => `<button type="button" data-g="${esc(g)}" class="${g === L.grp ? "on" : ""}">📁 ${esc(g)}</button>`).join("")}</div>`}
       ${f ? formHtml(f, gs) : ""}
+      ${!q && L.grp ? `<div class="kblGH">📁 ${esc(L.grp)}</div>` : ""}
       <div class="kblL">${list.map(r => `<div class="kblR">
-          <span class="kblN" title="${esc(r.url)}">${esc(r.name || r.url)}${r.memo ? `<small>${esc(r.memo)}</small>` : ""}</span>
+          <span class="kblN" title="${esc(r.name + "　" + r.url)}">${esc(q ? (r.name || r.url) : shortName(r))}${r.memo ? `<small>${esc(r.memo)}</small>` : ""}</span>
           <span class="kblB">${L.edit ? `<button type="button" data-e="${r.id}">✏️</button>` : ""}
             <button type="button" data-o="${r.id}">開く</button>${r.login_pass ? `<button type="button" data-l="${r.id}" class="lg" title="${hasExt() ? "ID・パスワードを入れてログインまで" : "PCの Chrome に追加が入っているときだけ"}">🔑 ログイン</button>` : ""}${r.public_url ? `<button type="button" data-p="${r.id}" class="pb" title="${esc(r.public_url)}">👀 お客さんのページ</button>` : ""}</span></div>`).join("") || `<div class="kblNone">${L.ok ? "まだありません。「＋ 足す」か「⬇ ブックマークを取りこむ」で入れてください" : "読みこんでいます…"}</div>`}</div>
       <div class="kblF">${!q && L.grp && list.length ? `<button type="button" data-all="${esc(L.grp)}">📂 「${esc(L.grp)}」をまとめて開く</button>` : ""}
@@ -161,6 +164,7 @@
     if (!isTencho()) { alert("店長だけ使えます"); return; }
     if (!confirm("ロボットが媒体の管理画面に1店ずつ入って、お客さんのページのURLをさがします（数分かかります。管理画面には何も書きません）。\nまだお客さんのページが空の行だけに入れます。よろしいですか？")) return;
     const s = sess(); if (!s) return;
+    await load();   // 12/30：SQL で空にしたあと、画面の古い一覧のままだと「全部見つかりました」になる → 先に読みなおす
     const got = [], miss = [], dbg = [];
     const MED_GRP = { heaven: "ヘブン", pure: "ぴゅあらば", joho: "口コミ情報局", nhf: "NHF", manzoku: "マンゾク", ekichika: "駅チカ", fuja: "風俗じゃぱん", delija: "デリヘルじゃぱん" };
     for (const m of PUB_MEDIA) {
@@ -247,7 +251,7 @@
     .kblQ{width:100%;box-sizing:border-box;border:1.5px solid #F3D6E0;border-radius:10px;padding:5px 8px;margin-bottom:6px;font-family:inherit}
     .kblG{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}
     .kblR{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:5px 2px;border-bottom:1px dashed #F3D6E0}
-    .kblN{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .kblN small{display:block;color:#8C7B80;font-size:11px}
+    .kblN{min-width:0;overflow-wrap:anywhere;font-weight:600} .kblGH{font-weight:700;color:#C2185B;padding:4px 2px;border-bottom:2px solid #F3D6E0} .kblN small{display:block;color:#8C7B80;font-size:11px}
     .kblB{display:flex;gap:4px;flex:0 0 auto} #kblPanel button.lg{background:#FFF0F6;border-color:#E5638C;color:#C2185B} #kblPanel button.pb{background:#F2F7FF;border-color:#7FA6E6;color:#2457A8} .kblDbg{margin-top:8px;font-size:12px} .kblDbg textarea{width:100%;box-sizing:border-box;font-size:11px;margin-top:4px}
     .kblF{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px} .kblF small{color:#8C7B80;font-size:11px;width:100%}
     .kblImp{font-weight:700;font-size:12.5px;border:1.5px dashed #F3D6E0;border-radius:99px;padding:3px 10px;cursor:pointer}
