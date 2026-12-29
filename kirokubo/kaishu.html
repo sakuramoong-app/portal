@@ -1777,16 +1777,17 @@ function staffMonthHtml(){
     const sum = k => work.reduce((s, r) => s + r[k], 0);
     const rate = rateOn(id, MO.to);
     const tcN = work.filter(r => r.w && r.w.tc_checked_at).length;
+    const ngN = work.filter(r => r.w && r.w.tc_ng).length;   // ❌ タイムカードとちがった（SQL 1114）
     // 見出し（月日…）のすぐ下に合計。日付の行だけたためる（押すと開く・閉じる。開いた人は覚えておく）2026/11/6
     const open = staffOpen.has(id);
     return `<div class="card"><h2>🕒 ${esc(nameOf(id))} <small style="font-size:12px;color:var(--sub)">時給 ${num(rate)}円・${work.length}日</small>
-        <small style="font-size:12.5px;margin-left:8px;color:${tcN === work.length ? "#1a8a4a" : "#E0001B"}">⏱ タイムカード確認 ${tcN}／${work.length}日</small></h2>
+        <small style="font-size:12.5px;margin-left:8px;color:${tcN === work.length ? "#1a8a4a" : "#E0001B"}">⏱ タイムカード確認 ${tcN}／${work.length}日</small>${ngN ? `<small class="tcNgN" style="font-size:12.5px;margin-left:8px;color:#E0001B;font-weight:800">❌ ずれ ${ngN}回</small>` : ""}</h2>
       <div class="tbl"><table><tr><th class="l">月日</th><th>⏱ タイムカード</th><th>出勤</th><th>退勤</th><th>時間合計</th><th>日払い報酬</th><th>日払い残額</th><th>総報酬</th></tr>
       <tr class="tot"><td class="l">合計</td><td>${tcN}／${work.length}</td><td></td><td></td><td>${Math.round(sum("hrs") * 100) / 100}</td><td>${num(sum("paid"))}${sum("unpaidAmt") ? `<br><small style="color:#E0001B">＋${num(sum("unpaidAmt"))}（まだ払っていない）</small>` : ""}</td><td>${num(sum("rest"))}</td><td>${num(sum("total"))}</td></tr>
       <tr><td class="l" colspan="8" style="padding:4px 6px"><button type="button" class="btn btn-ghost btn-sm" onclick="staffToggle('${id}',${open ? "false" : "true"});paintMonthKeep()">${open ? "▲ 日付をとじる" : `▼ 日付を開く（${work.length}日）`}</button></td></tr>
       ${open ? rows.map(r => { const dt = new Date(r.d + "T12:00:00Z"), on = !!(r.w && r.w.tc_checked_at);
-        const tc = r.w && r.hrs ? `<label style="cursor:pointer;white-space:nowrap" title="${on ? esc((r.w.tc_checked_by || "") + " " + when(r.w.tc_checked_at)) : "タイムカードと合っていたら押す"}"><input type="checkbox" style="width:18px;height:18px;vertical-align:middle" ${on ? "checked" : ""} onchange="tcCheck('${r.w.staff_id}','${r.d}',this.checked)">${on ? ` <small style="color:var(--sub)">${esc(r.w.tc_checked_by || "")}</small>` : ""}</label>` : "";
-        return `<tr${r.hrs ? (on ? ' style="background:#EEF9EE"' : "") : ' style="color:#bbb"'}><td class="l">${Number(r.d.slice(8))}(${DOW[dt.getUTCDay()]})${r.w && r.w.note ? `<br><small class="swNote" style="color:var(--sub);font-weight:400;white-space:normal">📝 ${esc(r.w.note)}</small>` : ""}${swEdits(id, r.d).length ? ` <button type="button" class="swEdit" onclick="swLogShow('${id}','${r.d}')" style="font-size:11.5px;border:1.5px solid #F2C200;background:#FFF6CC;color:#7a5a00;border-radius:99px;padding:0 7px;cursor:pointer">✏️ 直した ${swEdits(id, r.d).length}</button>` : ""}</td><td>${tc}</td><td>${r.w ? hh(r.w.clock_in) : ""}</td><td>${r.w ? hh(r.w.clock_out) : ""}</td>
+        const tc = r.w && r.hrs ? `<span style="white-space:nowrap"><label style="cursor:pointer;white-space:nowrap" title="${on ? esc((r.w.tc_checked_by || "") + " " + when(r.w.tc_checked_at)) : "タイムカードと合っていたら押す"}"><input type="checkbox" style="width:18px;height:18px;vertical-align:middle" ${on ? "checked" : ""} onchange="tcCheck('${r.w.staff_id}','${r.d}',this.checked)">${on ? ` <small style="color:var(--sub)">${esc(r.w.tc_checked_by || "")}</small>` : ""}</label> <button type="button" class="tcNg" title="タイムカードとちがった" onclick="tcNg('${r.w.staff_id}','${r.d}')" style="font-size:12px;border:1.5px solid ${r.w.tc_ng ? "#E02424" : "#ddd"};background:${r.w.tc_ng ? "#FFE8EC" : "transparent"};border-radius:99px;padding:0 5px;cursor:pointer">❌</button></span>${r.w.tc_ng ? `<br><small class="tcNgNote" style="color:#E0001B;white-space:normal">❌ ${esc(r.w.tc_ng_note || "ちがった")}</small>` : ""}` : "";
+        return `<tr${r.hrs ? (r.w && r.w.tc_ng ? ' style="background:#FFF0F2"' : on ? ' style="background:#EEF9EE"' : "") : ' style="color:#bbb"'}><td class="l">${Number(r.d.slice(8))}(${DOW[dt.getUTCDay()]})${r.w && r.w.note ? `<br><small class="swNote" style="color:var(--sub);font-weight:400;white-space:normal">📝 ${esc(r.w.note)}</small>` : ""}${swEdits(id, r.d).length ? ` <button type="button" class="swEdit" onclick="swLogShow('${id}','${r.d}')" style="font-size:11.5px;border:1.5px solid #F2C200;background:#FFF6CC;color:#7a5a00;border-radius:99px;padding:0 7px;cursor:pointer">✏️ 直した ${swEdits(id, r.d).length}</button>` : ""}</td><td>${tc}</td><td>${r.w ? hh(r.w.clock_in) : ""}</td><td>${r.w ? hh(r.w.clock_out) : ""}</td>
           <td>${r.hrs || ""}</td><td>${r.hrs ? (r.unpaid ? num(r.unpaidAmt) + ' <small style="color:#E0001B">（まだ払っていない）</small>' : num(r.paid)) : ""}</td><td>${r.hrs ? num(r.rest) : ""}</td><td>${r.hrs ? num(r.total) : ""}</td></tr>`; }).join("") : ""}
       </table></div>
       <div class="leg">・記録簿の「💴 内勤の日払い」で入れた出勤・退勤から　・総報酬＝時間×時給　・日払い残額＝総報酬−その日に払った日払い</div></div>`;
@@ -1817,8 +1818,26 @@ var staffOpen = new Set((() => { try{ return JSON.parse(localStorage.getItem("ka
 function staffToggle(id, open){ if(open) staffOpen.add(id); else staffOpen.delete(id); try{ localStorage.setItem("kaishuStaffOpen", JSON.stringify([...staffOpen])); }catch(e){} }
 function paintMonthKeep(){ const y = scrollY; paintMonth(); scrollTo(0, y); }
 // ⏱ タイムカードと見くらべたチェック（SQL 223）。数字にはさわらない。押した人・時刻を残す
+// ❌ タイムカードとちがった（SQL 1114 2026/12/30 店長）：何がちがったかを残す → 本人が記録簿を開いたときにお知らせ。数字にはさわらない
+async function tcNg(sid, d){
+  const w = MO.sw.find(x => x.staff_id === sid && x.biz_date === d); if(!w) return;
+  if(w.tc_ng && !confirm("❌ を消しますか？（タイムカード確認もはずします）")) return;
+  let patch;
+  if(w.tc_ng) patch = { tc_ng: false, tc_ng_note: "", tc_checked_at: null, tc_checked_by: "" };
+  else {
+    const note = prompt("何がちがいましたか？（本人にお知らせします）\n例：退勤 アプリ 5:30 → カード 5:14", w.tc_ng_note || "");
+    if(note == null) return;
+    patch = { tc_ng: true, tc_ng_note: note.trim() || "タイムカードとちがっていました", tc_ng_seen_at: null, tc_checked_at: new Date().toISOString(), tc_checked_by: KB.operatorName() };
+  }
+  try{
+    q(await sb.from("kb_staff_work").update(patch).eq("biz_date", d).eq("staff_id", sid));
+    Object.assign(w, patch);
+    const y = scrollY; paintMonth(); scrollTo(0, y);
+  }catch(e){ toast("保存できませんでした：" + (e.message || e) + "（SQL 1114 がまだかも）"); }
+}
 async function tcCheck(sid, d, on){
   const patch = on ? { tc_checked_at: new Date().toISOString(), tc_checked_by: KB.operatorName() } : { tc_checked_at: null, tc_checked_by: "" };
+  { const w0 = MO.sw.find(x => x.staff_id === sid && x.biz_date === d); if(w0 && w0.tc_ng) Object.assign(patch, { tc_ng: false, tc_ng_note: "" }); }   // ✅ にしたら・はずしたら ❌ も消す（SQL 1114）
   try{
     q(await sb.from("kb_staff_work").update(patch).eq("biz_date", d).eq("staff_id", sid));
     const w = MO.sw.find(x => x.staff_id === sid && x.biz_date === d); if(w) Object.assign(w, patch);
