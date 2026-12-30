@@ -35,7 +35,7 @@ function hnOpen(){
 function hnListPaint(){
   const bg = $("hnBg"); if(!bg) return;
   bg.innerHTML = `<div class="modal" style="max-width:640px"><button class="x" onclick="$('hnBg').remove()">×</button>
-    <h2>📩 ヘブンネット予約（サクラムーン）<span style="color:#C0392B"> 🧪テスト中</span></h2>
+    <h2>📩 ヘブンネット予約（サクラムーン・ラナ）<span style="color:#C0392B"> 🧪テスト中</span></h2>
     <div class="hnerr" style="margin:6px 0">🧪 いまテスト中です。店長以外は使わないでください（ヘブンの予約は、今までどおりヘブンの画面でやってください）</div>
     <div class="hint">ロボットが5分ごとにヘブンを見て、新しい予約をここに出します。ヘブンの方で確定・キャンセルになったもの、日時から1日すぎたものは、自動で一覧から消えます（1回に10件ずつ見なおします）。「受付に入れる」→ 中身を確認して登録 → 返信の文の下の「💬 ヘブンでチャットを送る」→ お客さんから返事が来たら「✔ 確定」</div>
     <div style="display:flex;gap:6px;margin:8px 0"><button type="button" class="btn btn-ghost btn-sm" onclick="hnPollNow()">🔄 今すぐヘブンを見る</button></div>
@@ -45,9 +45,9 @@ function hnListPaint(){
 function hnRowHtml(r){
   const d = r.detail || {}, res = r.result || {};
   const ng = d.ngCustomerFlg || d.ourNgCustomerFlg;
-  const did = [res.chat && "💬 チャット済", res.lana && "🐰 ラナ登録済", res.replied && !res.fix && `<b style="color:#1E7A3C">💬 お客さんから返事が来ました（${hnHm(res.replied.at)}）</b>`, res.fix && "✔ 確定済"].filter(Boolean).join("・");
+  const did = [res.chat && "💬 チャット済", res.lana && !res.lana.self && "🐰 ラナ登録済", res.replied && !res.fix && `<b style="color:#1E7A3C">💬 お客さんから返事が来ました（${hnHm(res.replied.at)}）</b>`, res.fix && "✔ 確定済"].filter(Boolean).join("・");
   return `<div class="hnrow${r.status === "error" ? " err" : ""}">
-    <div class="hnh"><b>${esc(hnWhenText(d, r.shop_date))}</b>　${esc(d.girl_name || "")}　${esc(String(d.course_basic_time || ""))}分　<span class="hnst">${HN_ST[r.status] || r.status}</span></div>
+    <div class="hnh">${hnShopTag(r)}<b>${esc(hnWhenText(d, r.shop_date))}</b>　${esc(d.girl_name || "")}　${esc(String(d.course_basic_time || ""))}分　<span class="hnst">${HN_ST[r.status] || r.status}</span></div>
     <div class="hns">${esc(d.customer_name || "")} 様${d.price_list_name ? "・" + esc(d.price_list_name) : ""}${ng ? `　<b style="color:#c0392b">🚫 NG顧客</b>` : ""}</div>
     ${did ? `<div class="hns">${did}</div>` : ""}
     ${res.error || res.lanaError ? `<div class="hnerr">⚠️ ${esc(res.error || res.lanaError)}</div>` : ""}
@@ -60,7 +60,7 @@ function hnToMail(r){
   const d = r.detail || {}, w = hnWhen(d.reservation_start_datetime, r.shop_date || d.reservation_date) || {};
   const o = { src: "heaven", media: "heaven_net", opts: typeof mailOptList === "function" ? mailOptList(String(d.reservOptionString || "")) : [] };
   Object.assign(o, w);
-  o.store = d.shop_name || "サクラムーン"; o.storeKey = "sakuramoon";
+  o.store = d.shop_name || (hnIsLana(r) ? "ラナ鶯谷" : "サクラムーン"); o.storeKey = hnIsLana(r) ? "lana_uguisu" : "sakuramoon";
   o.cast = String(d.girl_name || "").trim();
   o.course = String(d.course_basic_time || ""); o.courseText = String(d.price_list_name || "");
   o.name = String(d.customer_name || "").replace(/\s*様$/, "").trim();
@@ -99,9 +99,9 @@ function hnBarPaint(){
   if(!HN_CUR){ if(bar) bar.remove(); return; }
   if(!bar){ bar = document.createElement("div"); bar.id = "hnBar"; bar.className = "hnbar"; wrap.appendChild(bar); }
   const res = HN_CUR.result || {}, d = HN_CUR.detail || {};
-  const did = [res.chat && "💬 チャット済", res.lana && "🐰 ラナ登録済", res.replied && !res.fix && `<b style="color:#1E7A3C">💬 お客さんから返事が来ました（${hnHm(res.replied.at)}）</b>`, res.fix && "✔ 確定済"].filter(Boolean).join("・");
+  const did = [res.chat && "💬 チャット済", res.lana && !res.lana.self && "🐰 ラナ登録済", res.replied && !res.fix && `<b style="color:#1E7A3C">💬 お客さんから返事が来ました（${hnHm(res.replied.at)}）</b>`, res.fix && "✔ 確定済"].filter(Boolean).join("・");
   const btn = !res.chat
-    ? `<button type="button" class="btn btn-primary" onclick="hnReply('send')" ${HN_BUSY ? "disabled" : ""}>💬 ヘブンでチャットを送る（ラナにも登録）</button>
+    ? `<button type="button" class="btn btn-primary" onclick="hnReply('send')" ${HN_BUSY ? "disabled" : ""}>💬 ヘブンでチャットを送る${hnIsLana(HN_CUR) ? "" : "（ラナにも登録）"}</button>
        <div class="hint">上の返信の文を、ロボットがヘブンのチャットでお客さんに送って、ラナの受付台帳に簡単受付で同じ時間を登録します。<b>確定はまだしません</b>（お客さんから返事が来たら、下に出る「✔ 確定」を押す）</div>`
     : !res.fix ? `<button type="button" class="btn btn-primary" style="background:#1E7A3C" onclick="hnReply('fix')" ${HN_BUSY ? "disabled" : ""}>✔ お客さんから返事が来た → ヘブンで確定</button>
        <div class="hint">ヘブンのチャットでお客さんの返事を見てから押してください。ヘブンの予約を「確定」にします${res.lana ? "" : "（ラナの登録もやりなおします）"}</div>`
@@ -146,3 +146,8 @@ async function hnImapPing(){
     el.textContent = out.join("　／　");
   }
 }
+
+// 12/30 店長：ラナ（鶯谷）のヘブン予約も出す（shop＝lana_uguisu）。ラナの予約は、ラナへの簡単受付はしない
+function hnIsLana(r){ return !!r && r.shop === "lana_uguisu"; }
+function hnShopTag(r){ return hnIsLana(r) ? '<span class="hnshop hnlana">🐰 ラナ</span>' : '<span class="hnshop">🌙 サクラムーン</span>'; }
+document.head.insertAdjacentHTML("beforeend", '<style>.hnshop{display:inline-block;font-size:11.5px;font-weight:800;border-radius:99px;padding:1px 8px;margin-right:6px;background:#FFF0F6;color:#C2185B;border:1px solid #F3B6CB}.hnshop.hnlana{background:#F2F7FF;color:#2457A8;border-color:#9DB7E8}</style>');
