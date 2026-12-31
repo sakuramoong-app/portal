@@ -59,9 +59,7 @@ function owCollect(o){
     Object.entries(p.result || {}).forEach(([st, r]) => {
       if(!r || typeof r !== "object") return;
       const pub = r.pub || {}, at = `${t} ${owSt(st)}`;
-      if(pub.final && !pub.ok) add(`newspub:${p.id}:${st}`, `${at}：お客さんのページに載っていません「${owCut(pub.note, 60)}」`, "news.html");
-      else if(pub.final && pub.ok && Number(pub.fix) > 0) add(`newsfix:${p.id}:${st}`, `✅ ${at}：${owCut(pub.note, 60)}`, "news.html");
-      else if(!pub.final && Number(pub.fix) > 0) add(`newsfixing:${p.id}:${st}:${pub.n}`, `${at}：${owCut(pub.note, 60)}（ロボットがもう一度見ます）`, "news.html");
+      owPub(add, `newsp:${p.id}:${st}`, at, pub);
       if(r.ok && r.firstErr) add(`newsretry:${p.id}:${st}`, `✅ ${at}：1回目はエラー「${owCut(r.firstErr, 30)}」→ やりなおして入りました`, "news.html");
       if(r.ok && r.error) add(`newsnote:${p.id}:${st}`, `${at}：${owCut(r.error, 60)}`, "news.html");
     });
@@ -70,12 +68,16 @@ function owCollect(o){
     const t = `🎌 ヘッダー画像「${owCut(h.label, 20)}」`;
     if(h.status === "error") add("header:" + h.id, `${t}：入りませんでした${errOf(h.result) ? "「" + errOf(h.result) + "」" : ""}`, "news.html");
     else if(late(h, 30)) add("header:" + h.id, `${t}：予約の時間をすぎても入っていません`, "news.html");
+    if(h.status === "done"){ owPub(add, "headerp:" + h.id, t, (h.result || {}).pub); if(Number((h.result || {}).tries) > 1) add("headerretry:" + h.id, `✅ ${t}：1回目はうまくいかず → やりなおして入りました`, "news.html"); }
   });
   (o.sliders || []).forEach(s => {
     const t = `🖼 スライダー「${owCut(s.label, 20)}」`, pr = (s.result || {}).pairs || {};
     const bad = Object.entries(pr).filter(([, v]) => v && !v.ok).map(([k]) => { const [st, d] = k.split(":"); return owSt(st) + (d === "smt" ? "スマホ" : "PC"); });
     if(s.status === "error") add("slider:" + s.id, `${t}：入らなかったところがあります${bad.length ? "（" + bad.join("・") + "）" : ""}`, "news.html");
     else if(late(s, 30)) add("slider:" + s.id, `${t}：予約の時間をすぎても入っていません`, "news.html");
+    Object.entries(pr).forEach(([k, v]) => { if(!v || !v.ok) return; const [st, d] = k.split(":"), at = `${t} ${owSt(st)}${d === "smt" ? "スマホ" : "PC"}`;
+      owPub(add, `sliderp:${s.id}:${k}`, at, v.pub);
+      if(v.firstErr) add(`sliderretry:${s.id}:${k}`, `✅ ${at}：1回目はエラー「${owCut(v.firstErr, 30)}」→ やりなおして入りました`, "news.html"); });
   });
   return out;
 }
@@ -88,8 +90,8 @@ async function owLoad(){
       rd(sb.from("hp_pickup_conf").select("data").eq("id", 1).maybeSingle()),
       rd(sb.from("hp_pickup_runs").select("id,at,store_key,kind,ok,detail").gte("at", since2).in("kind", ["daily", "manual", "check"]).order("at", { ascending: false }).range(0, 299)),
       rd(sb.from("hp_news_posts").select("id,grp,title,run_at,status,result,updated_at").or(`status.eq.scheduled,updated_at.gte.${since7}`).range(0, 199)),   // 12/31：入ったもの（done）も見る（お客さんのページに載ったか）
-      rd(sb.from("hp_header_jobs").select("id,label,run_at,status,result,updated_at").or(`status.eq.scheduled,and(status.eq.error,updated_at.gte.${since7})`).range(0, 99)),
-      rd(sb.from("hp_slider_jobs").select("id,label,run_at,status,result,updated_at").or(`status.eq.scheduled,and(status.eq.error,updated_at.gte.${since7})`).range(0, 99)),
+      rd(sb.from("hp_header_jobs").select("id,label,run_at,status,result,updated_at").or(`status.eq.scheduled,updated_at.gte.${since7}`).range(0, 99)),
+      rd(sb.from("hp_slider_jobs").select("id,label,run_at,status,result,updated_at").or(`status.eq.scheduled,updated_at.gte.${since7}`).range(0, 99)),
       rd(sb.from("kb_settings").select("value").eq("key", "ops_warn_ok").maybeSingle())
     ]);
     OW_LAST = owCollect({ conf: (cf && cf.data) || {}, runs: runs || [], news: news || [], headers: headers || [], sliders: sliders || [], okKeys: ((okr && okr.value) || {}).keys || [] });
@@ -126,3 +128,10 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 </style>`);
 setTimeout(owLoad, 3000);
 setInterval(owLoad, 300000);   // 5分ごと
+// 12/31 店長：お客さんのページに載ったか（pub）・やりなおしの結果を🔔に（インフォ・BLOG・ヘッダー・スライダー共通）
+function owPub(add, key, at, pub){
+  pub = pub || {};
+  if(pub.final && !pub.ok) add(`${key}:pub`, `${at}：お客さんのページに載っていません「${owCut(pub.note, 60)}」`, "news.html");
+  else if(pub.final && pub.ok && Number(pub.fix) > 0) add(`${key}:fix`, `✅ ${at}：${owCut(pub.note, 60)}`, "news.html");
+  else if(!pub.final && Number(pub.fix) > 0) add(`${key}:fixing:${pub.n}`, `${at}：${owCut(pub.note, 60)}（ロボットがもう一度見ます）`, "news.html");
+}
