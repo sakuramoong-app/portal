@@ -16,8 +16,8 @@ const dxYmAdd = (ym, n) => { const [y, m] = ym.split("-").map(Number), t = new D
 const dxLast = ym => { const [y, m] = ym.split("-").map(Number); return new Date(Date.UTC(y, m, 0)).getUTCDate(); };
 function dxStore(s){
   s = String(s || "").normalize("NFKC");
-  return /サクラ/.test(s) ? "サクラ" : /鶯谷/.test(s) ? "Lana鶯谷" : /錦糸町/.test(s) ? "Lana錦糸町" : /ピーチ|五反田/.test(s) ? "ピーチ" : /ドレス|渋谷/.test(s) ? "ドレス"
-    : /キューティ/.test(s) ? "キューティー" : /18|エイティーン/.test(s) ? "18" : /極門/.test(s) ? "極門" : /逆/.test(s) ? "逆AF" : (s.trim() || "（店なし）");
+  return /逆/.test(s) ? "逆AF" : /サクラ/.test(s) ? "サクラ" : /鶯谷/.test(s) ? "Lana鶯谷" : /錦糸町/.test(s) ? "Lana錦糸町" : /ピーチ|五反田/.test(s) ? "ピーチ" : /ドレス|渋谷/.test(s) ? "ドレス"
+    : /キューティ/.test(s) ? "キューティー" : /18|エイティーン/.test(s) ? "18" : /極門/.test(s) ? "極門" : (s.trim() || "（店なし）");
 }
 // 写メ日記の昼／夜：営業日（朝6時〜）の中で 6〜21時＝昼、21時〜翌6時＝夜（日本時間）
 const dxNight = posted => { const t = new Date(posted); if(isNaN(t)) return false; const h = (t.getUTCHours() + 9) % 24; return h >= 21 || h < 6; };
