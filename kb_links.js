@@ -52,7 +52,9 @@
   function openAllPub(g){
     const l = L.rows.filter(r => r.grp === g && r.public_url);
     if (!l.length) return;
-    let n = 0; l.forEach(r => { if (window.open(r.public_url, "_blank", "noopener")) n++; });
+    // 1/1 店長：1つ目しか開かない（ブラウザが2つめから止める）→ 追加が入っていれば、追加に開いてもらう（止められない）
+    if (hasExt()) { l.forEach(r => extLogin({ url: r.public_url })); return; }
+    let n = 0; l.forEach(r => { const w = window.open(r.public_url, "_blank"); if (w) { try { w.opener = null; } catch (_e) {} n++; } });
     if (n < l.length) toast("ブラウザが2つめから止めました。アドレスバーの右の「ポップアップ」の印で「常に許可」にすると、全部開けます");
   }
   function openAll(g){
