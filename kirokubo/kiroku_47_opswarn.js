@@ -58,7 +58,7 @@ function owCollect(o){
     // 12/31 店長：お店ごとに「お客さんのページに載ったか」と「エラーのあと、どうなったか」
     Object.entries(p.result || {}).forEach(([st, r]) => {
       if(!r || typeof r !== "object") return;
-      const pub = r.pub || {}, at = `${t} ${owSt(st)}`;
+      const pub = r.pub || {}, at = `【${owSt(st)}】${t}`;
       owPub(add, `newsp:${p.id}:${st}`, at, pub);
       if(r.ok && r.firstErr) add(`newsretry:${p.id}:${st}`, `✅ ${at}：1回目はエラー「${owCut(r.firstErr, 30)}」→ やりなおして入りました`, "news.html");
       if(r.ok && r.error) add(`newsnote:${p.id}:${st}`, `${at}：${owCut(r.error, 60)}`, "news.html");
@@ -75,7 +75,7 @@ function owCollect(o){
     const bad = Object.entries(pr).filter(([, v]) => v && !v.ok).map(([k]) => { const [st, d] = k.split(":"); return owSt(st) + (d === "smt" ? "スマホ" : "PC"); });
     if(s.status === "error") add("slider:" + s.id, `${t}：入らなかったところがあります${bad.length ? "（" + bad.join("・") + "）" : ""}`, "news.html");
     else if(late(s, 30)) add("slider:" + s.id, `${t}：予約の時間をすぎても入っていません`, "news.html");
-    Object.entries(pr).forEach(([k, v]) => { if(!v || !v.ok) return; const [st, d] = k.split(":"), at = `${t} ${owSt(st)}${d === "smt" ? "スマホ" : "PC"}`;
+    Object.entries(pr).forEach(([k, v]) => { if(!v || !v.ok) return; const [st, d] = k.split(":"), at = `【${owSt(st)}・${d === "smt" ? "スマホ" : "PC"}】${t}`;
       owPub(add, `sliderp:${s.id}:${k}`, at, v.pub);
       if(v.firstErr) add(`sliderretry:${s.id}:${k}`, `✅ ${at}：1回目はエラー「${owCut(v.firstErr, 30)}」→ やりなおして入りました`, "news.html"); });
   });
