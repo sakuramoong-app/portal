@@ -74,6 +74,13 @@ function daGid(c){
 }
 const daNoLim = c => DA.lim7 && !daHvNames(c).some(n => DA.lim7.has(daKey(n))) && !(daGid(c) && DA.lim7.has("#" + daGid(c)));   // 🎀 1週間マイガール限定なし
 const daUrl = gid => `https://www.cityheaven.net/tokyo/A1305/A130506/sakura_moon/girlid-${encodeURIComponent(gid)}/diary/`;
+// ⏹ 1/1 店長：仕事終了（振り分け待ち）で、1時間以内に次の仕事がない子も「待機中」として数える
+function daWaitOf(x, st){
+  if(st === "wait") return true;
+  if(st !== "ended") return false;
+  let h = 0; try{ h = DA_PV ? DA_PV + .5 : nowHour(); }catch(e){ return false; }
+  return !(x.bks || []).some(b => b.r && !["cancel", "tobi", "flowed", "done"].includes(b.r.status) && b.e > h && b.s < h + 1);
+}
 // 出勤中の子（サクラにいる子）：待機中か・6時間以内に上げたか・出勤してから上げたか
 function daCasts(now){
   if(typeof day === "undefined" || day !== daToday() || typeof tlRows !== "function") return null;
@@ -85,7 +92,7 @@ function daCasts(now){
     if(!on) return;
     let st = ""; try{ st = DA_PV ? ((x.bks || []).some(b => b.s <= DA_PV + .5 && DA_PV + .5 < b.e) ? "work" : "wait") : boardState(x); }catch(e){}
     const inAt = daAt(DA.biz, x.shift.start).getTime();
-    out.push({ id: x.c.id, name: castLabel(x), hv: daHvNames(x.c)[0] || castLabel(x), gid: daGid(x.c), lim: daNoLim(x.c), wait: st === "wait", st,
+    out.push({ id: x.c.id, name: castLabel(x), hv: daHvNames(x.c)[0] || castLabel(x), gid: daGid(x.c), lim: daNoLim(x.c), wait: daWaitOf(x, st), end: st === "ended", st,
       in6: daPostsOf(x.c, t - 6 * 3600e3, t + 60000).length > 0, sinceIn: daPostsOf(x.c, inAt, t + 60000).length });
   });
   return out;
@@ -99,7 +106,7 @@ function daToday1(now){
     if(!x.c || !(x.c.stores && x.c.stores.sakuramoon) || !x.shift || x.shift.start > h) return;
     if(x.cd && x.cd.status === "欠勤") return;
     let st = ""; try{ st = DA_PV ? ((x.shift.start <= DA_PV + .5 && DA_PV + .5 < x.shift.end) ? ((x.bks || []).some(b => b.s <= DA_PV + .5 && DA_PV + .5 < b.e) ? "work" : "wait") : "") : (onNowOf(x) ? boardState(x) : ""); }catch(e){}
-    out.push({ id: x.c.id, name: castLabel(x), gid: daGid(x.c), lim: daNoLim(x.c), wait: st === "wait", sinceIn: daPostsOf(x.c, daAt(DA.biz, x.shift.start).getTime(), t + 60000).length, pre: daPostsOf(x.c, daAt(DA.biz, 6).getTime(), daAt(DA.biz, x.shift.start).getTime()).length });
+    out.push({ id: x.c.id, name: castLabel(x), gid: daGid(x.c), lim: daNoLim(x.c), wait: daWaitOf(x, st), sinceIn: daPostsOf(x.c, daAt(DA.biz, x.shift.start).getTime(), t + 60000).length, pre: daPostsOf(x.c, daAt(DA.biz, 6).getTime(), daAt(DA.biz, x.shift.start).getTime()).length });
   });
   return out;
 }
@@ -119,7 +126,7 @@ async function daSkip(e, cs){
   if(DA_PV || DA.asks.some(a => a.slot === e) || DA_SKIPPING[e]) return;
   DA_SKIPPING[e] = 1;
   const w = cs.filter(o => o.wait);
-  const row = { biz_date: DA.biz, slot: e, result: "skip", memo: w.length ? "待機中の子は6時間以内に上げていた：" + w.map(o => o.name).join("・") : "待機中の子がいない", staff: KB.operatorName() || "" };
+  const row = { biz_date: DA.biz, slot: e, result: "skip", memo: w.length ? "待機中の子は6時間以内に上げていた：" + w.map(o => o.name + (o.end ? "（振り分け待ち）" : "")).join("・") : "待機中の子がいない", staff: KB.operatorName() || "" };
   try{ q(await sb.from("kb_diary_ask").insert(row)); DA.asks.push(row); }catch(x){ delete DA_SKIPPING[e]; }
 }
 // 1時間ごとの本数のバー（12/29 店長：12時〜営業のおわりまで。ふだんは翌5時まで・月曜は22時まで）

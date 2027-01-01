@@ -73,7 +73,7 @@ function dqHtml(){
   const hist = rows.slice().sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 40);
   const hm = s => new Date(s).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
   const md = d => Number(d.slice(5, 7)) + "/" + Number(d.slice(8));
-  const res = a => a.result === "skip" ? `<span class="hint" style="margin:0">声かけ不要</span>` : a.result === "none" ? `<span class="hint" style="margin:0">待機中の子がいない</span>` : a.result === "fail" ? `<b style="color:#B42318">❌ できなかった</b>` : (a.kinds || []).map(k => DQ_K[k] || k).join("・");
+  const res = a => a.result === "skip" ? `<span class="hint" style="margin:0" title="記録簿が自動で記録（内勤が選んだのではありません）">🤖自動 声かけ不要</span>` : a.result === "none" ? `<span class="hint" style="margin:0">待機中の子がいない</span>` : a.result === "fail" ? `<b style="color:#B42318">❌ できなかった</b>` : (a.kinds || []).map(k => DQ_K[k] || k).join("・");
   return `<div class="box" id="dqBox">
     <h3>📣 写メ日記の声かけ <small>記録簿で「1本も上がっていない時間」に内勤が押した記録（この月・${md(DQ_START)}から）</small></h3>
     ${rows.length || missed.length ? `
@@ -89,7 +89,7 @@ function dqHtml(){
     ${hist.length ? `<details class="dqH" open><summary>🕘 さいきんの声かけ（${hist.length}件${rows.length > hist.length ? `／全部で${rows.length}件` : ""}）</summary>
       <div class="tw"><table class="t dqT">
         <tr><th class="l">押した時刻</th><th>見た時間帯</th><th class="l">内勤</th><th class="l">キャスト</th><th class="l">お願いしたもの</th><th>1時間以内</th><th class="l">理由・メモ</th></tr>
-        ${hist.map(a => { const f = a.result === "ask" ? dqAfter(a) : null; return `<tr><td class="l">${hm(a.at)}</td><td>${dqSlot(a.slot)}</td><td class="l">${esc(a.staff || "")}</td>
+        ${hist.map(a => { const f = a.result === "ask" ? dqAfter(a) : null; return `<tr><td class="l">${hm(a.at)}</td><td>${dqSlot(a.slot)}</td><td class="l">${esc(a.staff || "")}${a.result === "skip" ? `<br><small class="hint" style="margin:0">（開いていた人）</small>` : ""}</td>
           <td class="l">${esc(a.cast_name || "")}</td><td class="l">${res(a)}</td>
           <td>${f ? (f.any ? `<b style="color:#2e8b57">✓ 上がった</b>${[...f.kinds].length ? `<small>（${[...f.kinds].map(k => DQ_K[k] || k).join("・")}）</small>` : ""}` : `<span style="color:#B42318">まだ</span>`) : ""}</td>
           <td class="l">${esc(a.memo || "")}</td></tr>`; }).join("")}
